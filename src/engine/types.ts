@@ -91,14 +91,36 @@ export interface TextStyle {
   color: Rgb;
 }
 
-/** One horizontal line of text in the page's own content. */
-export interface TextLine {
-  bounds: Rect;
+/** A stretch of a line set in one style. */
+export interface TextRun {
   text: string;
+  style: TextStyle;
+}
+
+/** One line of text in the page's own content. */
+export interface TextLine {
+  /** The smallest upright rectangle around the line. */
+  bounds: Rect;
+  /** The line's own box, which is tilted when the text is. */
+  quad: Quad;
   /** Where the line's baseline starts. */
   origin: Point;
-  /** Taken from the line's first character. */
-  style: TextStyle;
+  /** Direction of the baseline in degrees, clockwise on screen; 0 is ordinary text. */
+  angle: number;
+  text: string;
+  runs: TextRun[];
+}
+
+/** Consecutive lines that read as one paragraph, with their text joined. */
+export interface TextParagraph extends TextLine {
+  lineCount: number;
+}
+
+/** New text for part of a line, in the style of one of the line's runs. */
+export interface TextPart {
+  text: string;
+  /** Index into the line's runs. */
+  run: number;
 }
 
 export interface RenderResult {
@@ -158,10 +180,28 @@ export interface EngineApi {
   getTextLines(page: number): TextLine[];
   /**
    * Replace a line of page text, given as getTextLines returned it. The new
-   * text is set in a standard font resembling the original, starting at the
-   * same place; nothing around it moves. Empty text deletes the line.
+   * text starts at the same place and nothing around it moves. It is set in
+   * the document's own fonts where they have the characters, and otherwise
+   * in a standard font of similar style. No parts, or only blank ones,
+   * deletes the line.
    */
-  replaceTextLine(page: number, line: TextLine, text: string): DocInfo;
+  replaceTextLine(page: number, line: TextLine, parts: TextPart[]): DocInfo;
+
+  /** The page's text grouped into paragraphs, for replaceParagraph. */
+  getParagraphs(page: number): TextParagraph[];
+  /**
+   * Replace a paragraph, given as getParagraphs returned it. The new text is
+   * wrapped to the paragraph's width at its own line spacing. Text around
+   * the paragraph does not move: a paragraph that grows needs empty space
+   * below it, and one that shrinks leaves a gap.
+   */
+  replaceParagraph(page: number, paragraph: TextParagraph, parts: TextPart[]): DocInfo;
+
+  /**
+   * Offer a font for characters that neither the document's fonts nor the
+   * standard ones have. `index` picks a face within a font collection.
+   */
+  addFallbackFont(name: string, bytes: Uint8Array, index: number): void;
 
   undo(): DocInfo;
   redo(): DocInfo;
@@ -183,3 +223,9 @@ export type EngineResponse =
 
 /** Error message the engine throws when a document needs a (correct) password. */
 export const PASSWORD_REQUIRED = "PASSWORD_REQUIRED";
+
+/**
+ * Prefix of the error replaceTextLine throws when no available font has some
+ * of the new text's characters; the characters follow the prefix.
+ */
+export const MISSING_GLYPHS = "MISSING_GLYPHS:";

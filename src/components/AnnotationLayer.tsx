@@ -11,7 +11,10 @@ import type {
   Rect,
   Rgb,
   TextLine,
+  TextParagraph,
+  TextPart,
   TextSelection,
+  TextStyle,
 } from "../engine/types";
 
 export type Tool =
@@ -29,7 +32,8 @@ export type Tool =
   | "tick"
   | "cross"
   | "sign"
-  | "edittext";
+  | "edittext"
+  | "editpara";
 
 const MARKUP: Partial<Record<Tool, MarkupType>> = {
   highlight: "Highlight",
@@ -79,7 +83,7 @@ type Drag =
   | ({ mode: "move"; id: number } & Press)
   | ({ mode: "resize"; annot: AnnotInfo } & Press)
   | { mode: "field"; field: FieldInfo }
-  | { mode: "textline"; line: TextLine };
+  | { mode: "textline"; line: TextLine | TextParagraph };
 
 /** An open in-place editor: annotation text, or a form field's value. */
 interface Editor {
@@ -90,11 +94,14 @@ interface Editor {
     | { create: "Text"; at: Point }
     | { edit: number; freeText: boolean }
     | { field: FieldInfo }
-    | { line: TextLine };
+    /** A line of page text, or a whole paragraph of it. */
+    | { line: TextLine | TextParagraph };
 }
 
+export const isParagraph = (text: TextLine | TextParagraph): text is TextParagraph => "lineCount" in text;
+
 /** Screen fonts close to the standard fonts replacement text is set in. */
-const FONT_FAMILY: Record<TextLine["style"]["family"], string> = {
+const FONT_FAMILY: Record<TextStyle["family"], string> = {
   sans: "Helvetica, Arial, sans-serif",
   serif: '"Times New Roman", Times, serif',
   mono: '"Courier New", Courier, monospace',
@@ -126,7 +133,7 @@ interface Props {
   onEditText: (id: number, text: string) => void;
   onSetField: (id: number, value: string) => void;
   onToggleField: (id: number) => void;
-  onReplaceText: (line: TextLine, text: string) => void;
+  onReplaceText: (line: TextLine | TextParagraph, parts: TextPart[]) => void;
 }
 
 /**
@@ -140,7 +147,7 @@ export function AnnotationLayer(props: Props) {
   const [annots, setAnnots] = useState<AnnotInfo[]>([]);
   const [fields, setFields] = useState<FieldInfo[]>([]);
   /** The page's own text, read only while the Edit text tool is in use. */
-  const [lines, setLines] = useState<TextLine[]>([]);
+  const [lines, setLines] = useState<(TextLine | TextParagraph)[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -164,18 +171,18 @@ export function AnnotationLayer(props: Props) {
     };
   }, [engine, index, revision, visible]);
 
-  const editingText = tool === "edittext";
+  const editingText = tool === "edittext" || tool === "editpara";
   useEffect(() => {
     if (!visible || !editingText) return setLines([]);
     let stale = false;
     engine
-      .call("getTextLines", index)
+      .call(tool === "editpara" ? "getParagraphs" : "getTextLines", index)
       .then((found) => !stale && setLines(found))
       .catch((err) => console.error(`Reading text on page ${index + 1} failed`, err));
     return () => {
       stale = true;
     };
-  }, [engine, index, revision, visible, editingText]);
+  }, [engine, index, revision, visible, editingText, tool]);
 
   const openEditor = (next: Editor) => {
     editorDone.current = false;
@@ -266,7 +273,7 @@ export function AnnotationLayer(props: Props) {
     }
 
     props.onSelect(null);
-    if (tool === "edittext") {
+    if (tool === "edittext" || tool === "editpara") {
       const at = idAttr(e, "data-line");
       if (at !== null && lines[at]) drag.current = { mode: "textline", line: lines[at] };
     } else if (tool === "note") {
@@ -421,13 +428,11 @@ export function AnnotationLayer(props: Props) {
     if (cancel) return;
 
     const { target, rect } = current;
-    if ("line" in target) {
-      if (text !== current.text) props.onReplaceText(target.line, text);
-    } else if ("field" in target) {
+    if ("field" in target) {
       if (text !== current.text) props.onSetField(target.field.id, text);
     } else if ("edit" in target) {
       if (text !== current.text) props.onEditText(target.edit, text);
-    } else if (text.trim()) {
+    } else if ("create" in target && text.trim()) {
       if (target.create === "Text") {
         props.onCreate({ type: "Text", at: target.at, text, color });
       } else {
@@ -442,6 +447,32 @@ export function AnnotationLayer(props: Props) {
         });
       }
     }
+  };
+
+  /**
+   * Close the editor for a line of page text. Each stretch of the edited text
+   * keeps the style of the run it was typed into.
+   */
+  const closeLineEditor = (el: HTMLElement, cancel = false) => {
+    const line = editorLine;
+    if (!line || editorDone.current) return;
+    editorDone.current = true;
+    setEditor(null);
+    if (cancel) return;
+    const parts: TextPart[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const text = node.nodeValue ?? "";
+      const span = node.parentElement?.closest<HTMLElement>("[data-run]");
+      // Text the browser put outside every span continues the run before it.
+      const run = span ? Number(span.dataset.run) : (parts[parts.length - 1]?.run ?? 0);
+      const last = parts[parts.length - 1];
+      if (last?.run === run) last.text += text;
+      else if (text) parts.push({ text, run });
+    }
+    const unchanged =
+      parts.length === line.runs.length && parts.every((p, i) => p.run === i && p.text === line.runs[i].text);
+    if (!unchanged) props.onReplaceText(line, parts);
   };
 
   /** The next text field after `field` that can be typed into, for Tab. */
@@ -522,15 +553,7 @@ export function AnnotationLayer(props: Props) {
           ))}
 
         {lines.map((l, i) => (
-          <rect
-            key={i}
-            data-line={i}
-            className="line-hit"
-            x={l.bounds[0] - 1}
-            y={l.bounds[1]}
-            width={l.bounds[2] - l.bounds[0] + 2}
-            height={l.bounds[3] - l.bounds[1]}
-          />
+          <polygon key={i} data-line={i} className="line-hit" points={quadPoints(l.quad)} />
         ))}
 
         {annots.map((a) => {
@@ -636,31 +659,75 @@ export function AnnotationLayer(props: Props) {
             <option key={option}>{option}</option>
           ))}
         </select>
-      ) : editor && editorStyle && editorLine ? (
-        // A line of page text, edited at the size and in a font like its own.
-        <input
-          className="annot-editor line"
-          aria-label="Line of text"
-          autoFocus
-          autoComplete="off"
+      ) : editor && editorLine ? (
+        // A line of page text, edited where it lies: at its own angle and
+        // size, with each run in a font like its own.
+        <div
+          className={`annot-editor line${isParagraph(editorLine) ? " paragraph" : ""}`}
+          role="textbox"
+          aria-label={isParagraph(editorLine) ? "Paragraph of text" : "Line of text"}
+          contentEditable
+          suppressContentEditableWarning
           spellCheck={false}
-          defaultValue={editor.text}
+          ref={(el) => {
+            if (!el || el === document.activeElement) return;
+            el.focus();
+            // Start with the caret at the end of the line.
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            range.collapse(false);
+            getSelection()?.removeAllRanges();
+            getSelection()?.addRange(range);
+          }}
           style={{
-            left: editorStyle.left - 3,
-            top: editorStyle.top - 2,
-            height: (editor.rect[3] - editor.rect[1]) * cssScale + 4,
-            // Room to type more than was there, up to the page's right edge.
-            width: Math.max(editorStyle.width + 40, (page.width - editor.rect[0]) * cssScale - 12),
-            fontSize: editorLine.style.size * cssScale,
-            fontFamily: FONT_FAMILY[editorLine.style.family],
-            fontWeight: editorLine.style.bold ? 700 : 400,
-            fontStyle: editorLine.style.italic ? "italic" : "normal",
-            color: cssColor(editorLine.style.color),
+            left: editorLine.quad[0] * cssScale,
+            top: editorLine.quad[1] * cssScale,
+            ...(isParagraph(editorLine)
+              ? {
+                  // A paragraph wraps at its own width and grows downwards.
+                  width: Math.hypot(editorLine.quad[2] - editorLine.quad[0], editorLine.quad[3] - editorLine.quad[1]) * cssScale + 10,
+                  minHeight: Math.hypot(editorLine.quad[4] - editorLine.quad[0], editorLine.quad[5] - editorLine.quad[1]) * cssScale,
+                  lineHeight: `${(Math.hypot(editorLine.quad[4] - editorLine.quad[0], editorLine.quad[5] - editorLine.quad[1]) / editorLine.lineCount) * cssScale}px`,
+                }
+              : {
+                  height: Math.hypot(editorLine.quad[4] - editorLine.quad[0], editorLine.quad[5] - editorLine.quad[1]) * cssScale,
+                  minWidth: Math.hypot(editorLine.quad[2] - editorLine.quad[0], editorLine.quad[3] - editorLine.quad[1]) * cssScale + 24,
+                }),
+            transform: `translate(-3px, -1.5px) rotate(${editorLine.angle}deg)`,
           }}
           onPointerDown={(e) => e.stopPropagation()}
-          onKeyDown={(e) => onEditorKeyDown(e, true)}
-          onBlur={(e) => closeEditor(e.currentTarget.value, 0)}
-        />
+          onPaste={(e) => {
+            // Plain text only, on one line.
+            e.preventDefault();
+            const text = e.clipboardData.getData("text/plain").replace(/s+/g, " ");
+            document.execCommand("insertText", false, text);
+          }}
+          onKeyDown={(e) => {
+            e.stopPropagation();
+            if (e.key === "Escape") closeLineEditor(e.currentTarget, true);
+            else if (e.key === "Enter") {
+              e.preventDefault();
+              closeLineEditor(e.currentTarget);
+            }
+          }}
+          onBlur={(e) => closeLineEditor(e.currentTarget)}
+        >
+          {editorLine.runs.map((run, i) => (
+            <span
+              key={i}
+              data-run={i}
+              style={{
+                fontSize: run.style.size * cssScale,
+                fontFamily: FONT_FAMILY[run.style.family],
+                fontWeight: run.style.bold ? 700 : 400,
+                fontStyle: run.style.italic ? "italic" : "normal",
+                color: cssColor(run.style.color),
+              }}
+            >
+              {run.text}
+            </span>
+          ))}
+        </div>
       ) : editor && editorStyle && editorField && !editorField.multiline ? (
         <input
           key={editorField.id}

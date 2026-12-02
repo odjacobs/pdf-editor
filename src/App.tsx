@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AnnotationLayer, cssColor, type Tool } from "./components/AnnotationLayer";
+import { AnnotationLayer,
+  isParagraph, cssColor, type Tool } from "./components/AnnotationLayer";
 import { useDialogs, type Dialogs } from "./components/Dialog";
 import { PageCanvas } from "./components/PageCanvas";
 import {
@@ -10,6 +11,7 @@ import {
 } from "./components/SignatureDialog";
 import { EngineClient } from "./engine/client";
 import {
+  MISSING_GLYPHS,
   PASSWORD_REQUIRED,
   type AnnotInfo,
   type AnnotSpec,
@@ -19,8 +21,10 @@ import {
   type Quad,
   type Rgb,
   type TextLine,
+  type TextParagraph,
+  type TextPart,
 } from "./engine/types";
-import { guardWindowClose, isDesktop } from "./platform/desktop";
+import { findSystemFont, guardWindowClose, isDesktop } from "./platform/desktop";
 import {
   chooseSaveTarget,
   ensureWritable,
@@ -59,7 +63,8 @@ const TOOLS: { id: Tool; label: string; hint: string }[] = [
   { id: "tick", label: "Tick", hint: "Click to place a tick, for forms without real fields" },
   { id: "cross", label: "Cross", hint: "Click to place a cross" },
   { id: "sign", label: "Sign", hint: "Draw or choose a signature, then click to place it" },
-  { id: "edittext", label: "Edit text", hint: "Click a line of the page's own text to change it" },
+  { id: "edittext", label: "Edit line", hint: "Click a line of the page's own text to change it; nothing else moves" },
+  { id: "editpara", label: "Edit paragraph", hint: "Click a paragraph to rewrite it; the text is re-wrapped to fit" },
 ];
 /** Tools that stay active after use, because they are usually used repeatedly. */
 const STICKY_TOOLS: Tool[] = ["highlight", "underline", "strikeout", "ink", "tick", "cross"];
@@ -407,8 +412,33 @@ export function App() {
     editInPlace(() => engine.call("setFieldValue", page, id, value));
   const toggleField = (page: number, id: number) =>
     editInPlace(() => engine.call("toggleField", page, id));
-  const replaceText = (page: number, line: TextLine, text: string) =>
-    editInPlace(() => engine.call("replaceTextLine", page, line, text));
+  const replaceText = (page: number, line: TextLine | TextParagraph, parts: TextPart[]) =>
+    editInPlace(async () => {
+      // When no font in hand has some character, look for an installed font
+      // that does, hand it to the engine and try again.
+      const tried: string[] = [];
+      for (;;) {
+        try {
+          return isParagraph(line)
+            ? await engine.call("replaceParagraph", page, line, parts)
+            : await engine.call("replaceTextLine", page, line, parts);
+        } catch (err) {
+          const message = (err as Error).message;
+          if (!message.startsWith(MISSING_GLYPHS)) throw err;
+          const chars = message.slice(MISSING_GLYPHS.length);
+          const font = await findSystemFont(chars, tried);
+          if (!font) {
+            throw new Error(
+              isDesktop
+                ? `No installed font could be found for: ${chars}`
+                : `These characters need a system font, which only the desktop app can use: ${chars}`,
+            );
+          }
+          tried.push(font.file);
+          await engine.call("addFallbackFont", font.file, font.bytes, font.index);
+        }
+      }
+    });
 
   /** Place a tick, cross or the chosen signature, centred on a point. */
   const place = (page: number, [x, y]: Point) => {
@@ -888,7 +918,7 @@ export function App() {
                     onResize={(id, sx, sy) => resizeAnnotation(i, id, sx, sy)}
                     onSetField={(id, value) => setField(i, id, value)}
                     onToggleField={(id) => toggleField(i, id)}
-                    onReplaceText={(line, text) => replaceText(i, line, text)}
+                    onReplaceText={(line, parts) => replaceText(i, line, parts)}
                   />
                 )}
               />

@@ -15,19 +15,21 @@ import {
   type RenderResult,
   type Rgb,
   type SaveResult,
-  type TextLine,
-  type TextStyle,
 } from "./types";
+import { createTextEditor } from "./text-edit";
 
 // Loaded lazily (not as a static import) so the message handler below is
 // installed before mupdf's top-level await on its WASM binary resolves.
 const mupdfReady: Promise<typeof MuPDF> = import("mupdf");
 
 // garbage=4 also merges identical objects, such as a replacement font that
-// ended up in the document more than once.
-const SAVE_OPTIONS = "garbage=4,compress=yes";
+// ended up in the document more than once. Object streams pack the file's
+// structure compactly; without them a saved file can outgrow its original.
+const SAVE_OPTIONS = "garbage=4,compress=yes,objstms=yes";
 
 let mupdf: typeof MuPDF;
+let textEditor: ReturnType<typeof createTextEditor> | null = null;
+const texts = () => (textEditor ??= createTextEditor(mupdf));
 let doc: MuPDF.PDFDocument | null = null;
 /** Kept so the document can be reloaded after a save. */
 let docPassword: string | undefined;
@@ -36,25 +38,12 @@ let pageCache: PageInfo[] | null = null;
 /** Extracted text of the page most recently used for text selection. */
 let textCache: { index: number; text: MuPDF.StructuredText } | null = null;
 
-/**
- * Replacement fonts already added to the document, by name. Emptied whenever
- * the document's objects may have been rolled back or renumbered.
- */
-const fontCache = new Map<string, MuPDF.PDFObject>();
-/**
- * A scratch document where replacement fonts are built, to be copied into
- * the open one. Fonts are never added to the open document directly: MuPDF
- * remembers the fonts it has added to a document, and after an undo that
- * memory points at objects that no longer exist.
- */
-let fontSource: { doc: MuPDF.PDFDocument; fonts: Map<string, MuPDF.PDFObject> } | null = null;
-
 function dropCaches(pagesToo: boolean) {
   textCache?.text.destroy();
   textCache = null;
   if (pagesToo) {
     pageCache = null;
-    fontCache.clear();
+    textEditor?.reset();
   }
 }
 
@@ -113,7 +102,7 @@ function edit(name: string, run: (d: MuPDF.PDFDocument) => void, changesPages = 
     d.endOperation();
   } catch (err) {
     d.abandonOperation();
-    fontCache.clear();
+    textEditor?.reset();
     throw err;
   }
   return docInfo();
@@ -231,162 +220,6 @@ function scalePoints(points: Point[], all: Point[], sx: number, sy: number): Poi
   const x0 = Math.min(...all.map((p) => p[0]));
   const y0 = Math.min(...all.map((p) => p[1]));
   return points.map(([x, y]) => [x0 + (x - x0) * sx, y0 + (y - y0) * sy]);
-}
-
-/** The standard fonts used for replacement text, by family and style. */
-const STANDARD_FONTS: Record<TextStyle["family"], [string, string, string, string]> = {
-  sans: ["Helvetica", "Helvetica-Bold", "Helvetica-Oblique", "Helvetica-BoldOblique"],
-  serif: ["Times-Roman", "Times-Bold", "Times-Italic", "Times-BoldItalic"],
-  mono: ["Courier", "Courier-Bold", "Courier-Oblique", "Courier-BoldOblique"],
-};
-
-const standardFontName = (style: TextStyle) =>
-  STANDARD_FONTS[style.family]?.[(style.bold ? 1 : 0) + (style.italic ? 2 : 0)] ?? "Helvetica";
-
-/** Embedded fonts often report no style flags, so the name is consulted too. */
-function textStyle(font: MuPDF.Font, size: number, color: number[]): TextStyle {
-  const name = font.getName().replace(/^[A-Z]{6}\+/, "");
-  const family = font.isMono() || /courier|mono|consolas|menlo|typewriter/i.test(name)
-    ? "mono"
-    : font.isSerif() || /times|georgia|garamond|cambria|minion|palatino|book|roman|serif|century|cmr/i.test(name)
-      ? /sans/i.test(name) ? "sans" : "serif"
-      : "sans";
-  return {
-    family,
-    bold: font.isBold() || /bold|black|heavy|semibold|demi/i.test(name),
-    italic: font.isItalic() || /italic|oblique/i.test(name),
-    size,
-    color: toRgb(color) ?? [0, 0, 0],
-  };
-}
-
-interface PageLine extends TextLine {
-  /** Centre of every character, to test what a redaction left behind. */
-  centres: Point[];
-}
-
-/** The page's text lines that run left to right as the page is viewed. */
-function readLines(page: MuPDF.PDFPage): PageLine[] {
-  const text = page.toStructuredText("preserve-whitespace");
-  const lines: PageLine[] = [];
-  let line: PageLine | null = null;
-  try {
-    text.walk({
-      beginLine(bounds, wmode, [dx, dy]) {
-        line = null;
-        if (wmode !== 0 || dx < 0.999 || Math.abs(dy) > 0.02) return;
-        line = {
-          bounds,
-          text: "",
-          origin: [bounds[0], bounds[3]],
-          style: { family: "sans", bold: false, italic: false, size: 0, color: [0, 0, 0] },
-          centres: [],
-        };
-        lines.push(line);
-      },
-      onChar(c, origin, font, size, quad, color) {
-        if (!line) return;
-        if (!line.text && c.trim()) {
-          line.origin = origin;
-          line.style = textStyle(font, size, color);
-        }
-        // Leading spaces are dropped so the line starts at its first glyph.
-        if (line.text || c.trim()) line.text += c;
-        line.centres.push([(quad[0] + quad[6]) / 2, (quad[1] + quad[7]) / 2]);
-      },
-    });
-  } finally {
-    text.destroy();
-  }
-  for (const l of lines) l.text = l.text.trimEnd();
-  return lines.filter((l) => l.text && l.style.size > 0);
-}
-
-/**
- * The middle band of a line. Removing text by this band rather than the
- * line's whole box leaves tightly set neighbouring lines alone.
- */
-function lineBand([x0, y0, x1, y1]: MuPDF.Rect): MuPDF.Rect {
-  const inset = (y1 - y0) * 0.3;
-  return [x0 - 0.5, y0 + inset, x1 + 0.5, y1 - inset];
-}
-
-/** Add a standard font to the document, or reuse one added earlier. */
-function replacementFont(d: MuPDF.PDFDocument, name: string): { font: MuPDF.Font; ref: MuPDF.PDFObject } {
-  const font = new mupdf.Font(name);
-  let ref = fontCache.get(name);
-  if (!ref) {
-    fontSource ??= { doc: new mupdf.PDFDocument(), fonts: new Map() };
-    let built = fontSource.fonts.get(name);
-    if (!built) {
-      // Embedded with a Unicode mapping, so any character the font has can
-      // be used and the new text stays searchable and copyable.
-      built = fontSource.doc.addFont(font);
-      fontSource.fonts.set(name, built);
-    }
-    ref = d.graftObject(built);
-    fontCache.set(name, ref);
-  }
-  return { font, ref };
-}
-
-/** Content stream operators that draw `text` from `origin` in page space. */
-function textOperators(
-  page: MuPDF.PDFPage,
-  font: MuPDF.Font,
-  fontKey: string,
-  line: TextLine,
-  text: string,
-): string {
-  let glyphs = "";
-  for (const ch of text) {
-    const glyph = font.encodeCharacter(ch);
-    if (!glyph) throw new Error(`The replacement font has no “${ch}” character`);
-    glyphs += glyph.toString(16).padStart(4, "0");
-  }
-  // Page space has y running down; a text matrix that is upright there is
-  // mapped through the page's transform into the PDF's own coordinates.
-  const upright: MuPDF.Matrix = [1, 0, 0, -1, line.origin[0], line.origin[1]];
-  const matrix = mupdf.Matrix.concat(upright, mupdf.Matrix.invert(page.getTransform()));
-  const num = (n: number) => String(+n.toFixed(4));
-  return [
-    "q BT",
-    `/${fontKey} ${num(line.style.size)} Tf`,
-    `${matrix.map(num).join(" ")} Tm`,
-    `${line.style.color.map(num).join(" ")} rg`,
-    `<${glyphs}> Tj`,
-    "ET Q",
-  ].join("\n");
-}
-
-/** Append operators to a page's content, isolated from what is already there. */
-function appendContent(d: MuPDF.PDFDocument, page: MuPDF.PDFPage, operators: string) {
-  const obj = page.getObject();
-  const existing = obj.get("Contents");
-  const contents = d.newArray();
-  // Existing content is wrapped in q … Q so any graphics state it leaves
-  // behind cannot affect what is added.
-  contents.push(d.addStream("q\n", {}));
-  if (existing.isArray()) for (let i = 0; i < existing.length; i++) contents.push(existing.get(i));
-  else if (!existing.isNull()) contents.push(existing);
-  contents.push(d.addStream(`\nQ\n${operators}\n`, {}));
-  obj.put("Contents", contents);
-}
-
-/** The page's font resources, created if the page has none of its own. */
-function pageFonts(d: MuPDF.PDFDocument, page: MuPDF.PDFPage): MuPDF.PDFObject {
-  const obj = page.getObject();
-  let resources = obj.getInheritable("Resources");
-  if (!resources.isDictionary()) {
-    resources = d.newDictionary();
-    obj.put("Resources", resources);
-  }
-  let fonts = resources.get("Font");
-  if (!fonts.isDictionary()) {
-    fonts = d.newDictionary();
-    resources.put("Font", fonts);
-  }
-  return fonts;
 }
 
 function checkIndices(indices: number[], count: number): number[] {
@@ -698,52 +531,35 @@ const api: EngineApi = {
   getTextLines(index) {
     const page = requireDoc().loadPage(index);
     try {
-      return readLines(page).map(({ centres: _centres, ...line }) => line);
+      return texts().readLines(page).map(texts().toPublic);
     } finally {
       page.destroy();
     }
   },
 
-  replaceTextLine(index, line, text) {
-    const replacement = text.replace(/\s+/g, " ").trim();
+  replaceTextLine(index, line, parts) {
+    return edit("Edit text", (d) => withPage(index, (page) => texts().replaceLine(d, page, line, parts)), false);
+  },
+
+  getParagraphs(index) {
+    const page = requireDoc().loadPage(index);
+    try {
+      return texts().readParagraphs(page).map(texts().paragraphToPublic);
+    } finally {
+      page.destroy();
+    }
+  },
+
+  replaceParagraph(index, paragraph, parts) {
     return edit(
-      "Edit text",
-      (d) =>
-        withPage(index, (page) => {
-          const close = (a: number, b: number) => Math.abs(a - b) < 0.5;
-          const current = readLines(page).find(
-            (l) => l.text === line.text && l.bounds.every((v, i) => close(v, line.bounds[i])),
-          );
-          if (!current) throw new Error("That text has changed; try again");
-          const band = lineBand(current.bounds);
-
-          const redaction = page.createAnnotation("Redact");
-          redaction.setRect(band);
-          redaction.destroy();
-          page.applyRedactions(
-            false,
-            mupdf.PDFPage.REDACT_IMAGE_NONE,
-            mupdf.PDFPage.REDACT_LINE_ART_NONE,
-            mupdf.PDFPage.REDACT_TEXT_REMOVE,
-          );
-          const inBand = ([x, y]: Point) => x > band[0] && x < band[2] && y > band[1] && y < band[3];
-          if (readLines(page).some((l) => l.centres.some(inBand))) {
-            throw new Error("This text is drawn in a way that cannot be edited");
-          }
-          if (!replacement) return;
-
-          const name = standardFontName(current.style);
-          const { font, ref } = replacementFont(d, name);
-          try {
-            const key = `PdfEd-${name}`;
-            pageFonts(d, page).put(key, ref);
-            appendContent(d, page, textOperators(page, font, key, current, replacement));
-          } finally {
-            font.destroy();
-          }
-        }),
+      "Edit paragraph",
+      (d) => withPage(index, (page) => texts().replaceParagraph(d, page, paragraph, parts)),
       false,
     );
+  },
+
+  addFallbackFont(name, bytes, index) {
+    texts().addFallbackFont(name, bytes, index);
   },
 
   undo() {
@@ -769,6 +585,9 @@ const api: EngineApi = {
     const copy = openPdf(snapshot, docPassword);
     let bytes: Uint8Array;
     try {
+      // A system font embedded for new text is many megabytes until it is
+      // cut down to the glyphs actually used.
+      if (texts().takeSubsetFlag()) copy.subsetFonts();
       bytes = toBytes(copy.saveToBuffer(SAVE_OPTIONS));
     } finally {
       copy.destroy();

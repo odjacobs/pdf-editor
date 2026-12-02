@@ -4,3 +4,6 @@ src-tauri/target/
 src-tauri/gen/
 *.log
 .DS_Store
+
+# PDFs dropped in the project root for testing
+/*.pdf

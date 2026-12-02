@@ -268,5 +268,19 @@ select.annot-editor.field { padding: 0 2px; }
 .line-hit { fill: transparent; stroke: #4c8dff66; stroke-width: 0.5; stroke-dasharray: 2 2; pointer-events: all; cursor: text; }
 .line-hit:hover { fill: #4c8dff26; stroke: #4c8dff; }
 .annot-layer.tool-edittext { cursor: default; }
-input.annot-editor.line { padding: 0 2px; line-height: 1; background: #fff; }
+.annot-editor.line {
+  padding: 0 2px;
+  background: #fff;
+  white-space: pre;
+  overflow: visible;
+  transform-origin: 3px 1.5px;
+  display: flex;
+  align-items: baseline;
+  outline: none;
+  cursor: text;
+}
+.annot-editor.line span { line-height: 1; }
+.annot-editor.line.paragraph { display: block; white-space: pre-wrap; overflow-wrap: break-word; text-align: justify; }
+.annot-editor.line.paragraph span { line-height: inherit; }
+.annot-layer.tool-editpara { cursor: default; }
 .toolbar .group { display: flex; align-items: center; gap: 6px; flex: none; }

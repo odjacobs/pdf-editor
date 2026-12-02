@@ -27,3 +27,60 @@ export function guardWindowClose(mayClose: () => Promise<boolean>): () => void {
     unlisten?.();
   };
 }
+
+/** A font to try for characters of some script: a file in the system's font folder. */
+interface FontChoice {
+  file: string;
+  /** Face within a font collection (.ttc). */
+  index: number;
+}
+
+/** Windows fonts that cover each script the standard fonts do not, best first. */
+const SCRIPT_FONTS: { test: RegExp; fonts: FontChoice[] }[] = [
+  { test: /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/, fonts: [{ file: "malgun.ttf", index: 0 }] },
+  {
+    test: /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f]/,
+    fonts: [
+      { file: "YuGothR.ttc", index: 0 },
+      { file: "msgothic.ttc", index: 0 },
+      { file: "meiryo.ttc", index: 0 },
+    ],
+  },
+  {
+    test: /[\u2e80-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/,
+    fonts: [
+      { file: "msyh.ttc", index: 0 },
+      { file: "simsun.ttc", index: 0 },
+      { file: "msjh.ttc", index: 0 },
+      { file: "YuGothR.ttc", index: 0 },
+      { file: "malgun.ttf", index: 0 },
+    ],
+  },
+];
+
+export interface SystemFont extends FontChoice {
+  bytes: Uint8Array;
+}
+
+/**
+ * Find an installed font that can draw the given characters, for scripts
+ * this app knows how to set (Chinese, Japanese, Korean). Returns null when
+ * there is none, or when not running as the desktop app.
+ */
+export async function findSystemFont(chars: string, skip: string[]): Promise<SystemFont | null> {
+  if (!isDesktop) return null;
+  const { invoke } = await import("@tauri-apps/api/core");
+  for (const { test, fonts } of SCRIPT_FONTS) {
+    if (!test.test(chars)) continue;
+    for (const choice of fonts) {
+      if (skip.includes(choice.file)) continue;
+      try {
+        const data = await invoke<ArrayBuffer>("system_font", { name: choice.file });
+        return { ...choice, bytes: new Uint8Array(data) };
+      } catch {
+        // Not installed; try the next one.
+      }
+    }
+  }
+  return null;
+}
