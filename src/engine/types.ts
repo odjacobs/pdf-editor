@@ -81,6 +81,26 @@ export interface TextSelection {
   text: string;
 }
 
+/** The look of a run of page text, as closely as the engine can tell. */
+export interface TextStyle {
+  family: "sans" | "serif" | "mono";
+  bold: boolean;
+  italic: boolean;
+  /** In points. */
+  size: number;
+  color: Rgb;
+}
+
+/** One horizontal line of text in the page's own content. */
+export interface TextLine {
+  bounds: Rect;
+  text: string;
+  /** Where the line's baseline starts. */
+  origin: Point;
+  /** Taken from the line's first character. */
+  style: TextStyle;
+}
+
 export interface RenderResult {
   width: number;
   height: number;
@@ -133,6 +153,15 @@ export interface EngineApi {
   flatten(): DocInfo;
   /** The text between two points on a page, in reading order. */
   selectText(page: number, from: Point, to: Point): TextSelection;
+
+  /** The lines of page text that replaceTextLine can change. */
+  getTextLines(page: number): TextLine[];
+  /**
+   * Replace a line of page text, given as getTextLines returned it. The new
+   * text is set in a standard font resembling the original, starting at the
+   * same place; nothing around it moves. Empty text deletes the line.
+   */
+  replaceTextLine(page: number, line: TextLine, text: string): DocInfo;
 
   undo(): DocInfo;
   redo(): DocInfo;

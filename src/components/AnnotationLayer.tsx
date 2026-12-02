@@ -10,6 +10,7 @@ import type {
   Quad,
   Rect,
   Rgb,
+  TextLine,
   TextSelection,
 } from "../engine/types";
 
@@ -27,7 +28,8 @@ export type Tool =
   | "note"
   | "tick"
   | "cross"
-  | "sign";
+  | "sign"
+  | "edittext";
 
 const MARKUP: Partial<Record<Tool, MarkupType>> = {
   highlight: "Highlight",
@@ -76,7 +78,8 @@ type Drag =
   | { mode: "ink" | "box" | "line" | "text" | "note" | "place"; start: Point }
   | ({ mode: "move"; id: number } & Press)
   | ({ mode: "resize"; annot: AnnotInfo } & Press)
-  | { mode: "field"; field: FieldInfo };
+  | { mode: "field"; field: FieldInfo }
+  | { mode: "textline"; line: TextLine };
 
 /** An open in-place editor: annotation text, or a form field's value. */
 interface Editor {
@@ -86,8 +89,16 @@ interface Editor {
     | { create: "FreeText" }
     | { create: "Text"; at: Point }
     | { edit: number; freeText: boolean }
-    | { field: FieldInfo };
+    | { field: FieldInfo }
+    | { line: TextLine };
 }
+
+/** Screen fonts close to the standard fonts replacement text is set in. */
+const FONT_FAMILY: Record<TextLine["style"]["family"], string> = {
+  sans: "Helvetica, Arial, sans-serif",
+  serif: '"Times New Roman", Times, serif',
+  mono: '"Courier New", Courier, monospace',
+};
 
 interface Props {
   engine: EngineClient;
@@ -115,6 +126,7 @@ interface Props {
   onEditText: (id: number, text: string) => void;
   onSetField: (id: number, value: string) => void;
   onToggleField: (id: number) => void;
+  onReplaceText: (line: TextLine, text: string) => void;
 }
 
 /**
@@ -127,6 +139,8 @@ export function AnnotationLayer(props: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [annots, setAnnots] = useState<AnnotInfo[]>([]);
   const [fields, setFields] = useState<FieldInfo[]>([]);
+  /** The page's own text, read only while the Edit text tool is in use. */
+  const [lines, setLines] = useState<TextLine[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const drag = useRef<Drag | null>(null);
@@ -149,6 +163,19 @@ export function AnnotationLayer(props: Props) {
       stale = true;
     };
   }, [engine, index, revision, visible]);
+
+  const editingText = tool === "edittext";
+  useEffect(() => {
+    if (!visible || !editingText) return setLines([]);
+    let stale = false;
+    engine
+      .call("getTextLines", index)
+      .then((found) => !stale && setLines(found))
+      .catch((err) => console.error(`Reading text on page ${index + 1} failed`, err));
+    return () => {
+      stale = true;
+    };
+  }, [engine, index, revision, visible, editingText]);
 
   const openEditor = (next: Editor) => {
     editorDone.current = false;
@@ -239,7 +266,10 @@ export function AnnotationLayer(props: Props) {
     }
 
     props.onSelect(null);
-    if (tool === "note") {
+    if (tool === "edittext") {
+      const at = idAttr(e, "data-line");
+      if (at !== null && lines[at]) drag.current = { mode: "textline", line: lines[at] };
+    } else if (tool === "note") {
       drag.current = { mode: "note", start: p };
     } else if (PLACE_TOOLS.includes(tool)) {
       drag.current = { mode: "place", start: p };
@@ -310,6 +340,9 @@ export function AnnotationLayer(props: Props) {
       }
       case "field":
         activateField(d.field);
+        break;
+      case "textline":
+        openEditor({ rect: d.line.bounds, text: d.line.text, target: { line: d.line } });
         break;
       case "place":
         props.onPlace(p);
@@ -388,7 +421,9 @@ export function AnnotationLayer(props: Props) {
     if (cancel) return;
 
     const { target, rect } = current;
-    if ("field" in target) {
+    if ("line" in target) {
+      if (text !== current.text) props.onReplaceText(target.line, text);
+    } else if ("field" in target) {
       if (text !== current.text) props.onSetField(target.field.id, text);
     } else if ("edit" in target) {
       if (text !== current.text) props.onEditText(target.edit, text);
@@ -429,6 +464,7 @@ export function AnnotationLayer(props: Props) {
     height: Math.max(22, (editor.rect[3] - editor.rect[1]) * cssScale),
   };
   const editorField = editor && "field" in editor.target ? editor.target.field : null;
+  const editorLine = editor && "line" in editor.target ? editor.target.line : null;
   const editingFreeText =
     editor &&
     ("create" in editor.target
@@ -484,6 +520,18 @@ export function AnnotationLayer(props: Props) {
               <title>{f.name}</title>
             </rect>
           ))}
+
+        {lines.map((l, i) => (
+          <rect
+            key={i}
+            data-line={i}
+            className="line-hit"
+            x={l.bounds[0] - 1}
+            y={l.bounds[1]}
+            width={l.bounds[2] - l.bounds[0] + 2}
+            height={l.bounds[3] - l.bounds[1]}
+          />
+        ))}
 
         {annots.map((a) => {
           const active = draft && "id" in draft && draft.id === a.id ? draft : null;
@@ -588,6 +636,31 @@ export function AnnotationLayer(props: Props) {
             <option key={option}>{option}</option>
           ))}
         </select>
+      ) : editor && editorStyle && editorLine ? (
+        // A line of page text, edited at the size and in a font like its own.
+        <input
+          className="annot-editor line"
+          aria-label="Line of text"
+          autoFocus
+          autoComplete="off"
+          spellCheck={false}
+          defaultValue={editor.text}
+          style={{
+            left: editorStyle.left - 3,
+            top: editorStyle.top - 2,
+            height: (editor.rect[3] - editor.rect[1]) * cssScale + 4,
+            // Room to type more than was there, up to the page's right edge.
+            width: Math.max(editorStyle.width + 40, (page.width - editor.rect[0]) * cssScale - 12),
+            fontSize: editorLine.style.size * cssScale,
+            fontFamily: FONT_FAMILY[editorLine.style.family],
+            fontWeight: editorLine.style.bold ? 700 : 400,
+            fontStyle: editorLine.style.italic ? "italic" : "normal",
+            color: cssColor(editorLine.style.color),
+          }}
+          onPointerDown={(e) => e.stopPropagation()}
+          onKeyDown={(e) => onEditorKeyDown(e, true)}
+          onBlur={(e) => closeEditor(e.currentTarget.value, 0)}
+        />
       ) : editor && editorStyle && editorField && !editorField.multiline ? (
         <input
           key={editorField.id}

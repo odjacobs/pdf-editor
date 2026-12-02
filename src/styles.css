@@ -263,3 +263,10 @@ select.annot-editor.field { padding: 0 2px; }
 /* Pushes the buttons after it to the right-hand side. */
 .modal-buttons .push-right { margin-right: auto; }
 .modal-buttons button:disabled { opacity: 0.5; }
+
+/* Lines of page text, while the Edit text tool is in use. */
+.line-hit { fill: transparent; stroke: #4c8dff66; stroke-width: 0.5; stroke-dasharray: 2 2; pointer-events: all; cursor: text; }
+.line-hit:hover { fill: #4c8dff26; stroke: #4c8dff; }
+.annot-layer.tool-edittext { cursor: default; }
+input.annot-editor.line { padding: 0 2px; line-height: 1; background: #fff; }
+.toolbar .group { display: flex; align-items: center; gap: 6px; flex: none; }

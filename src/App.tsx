@@ -18,6 +18,7 @@ import {
   type Point,
   type Quad,
   type Rgb,
+  type TextLine,
 } from "./engine/types";
 import { guardWindowClose, isDesktop } from "./platform/desktop";
 import {
@@ -58,6 +59,7 @@ const TOOLS: { id: Tool; label: string; hint: string }[] = [
   { id: "tick", label: "Tick", hint: "Click to place a tick, for forms without real fields" },
   { id: "cross", label: "Cross", hint: "Click to place a cross" },
   { id: "sign", label: "Sign", hint: "Draw or choose a signature, then click to place it" },
+  { id: "edittext", label: "Edit text", hint: "Click a line of the page's own text to change it" },
 ];
 /** Tools that stay active after use, because they are usually used repeatedly. */
 const STICKY_TOOLS: Tool[] = ["highlight", "underline", "strikeout", "ink", "tick", "cross"];
@@ -405,6 +407,8 @@ export function App() {
     editInPlace(() => engine.call("setFieldValue", page, id, value));
   const toggleField = (page: number, id: number) =>
     editInPlace(() => engine.call("toggleField", page, id));
+  const replaceText = (page: number, line: TextLine, text: string) =>
+    editInPlace(() => engine.call("replaceTextLine", page, line, text));
 
   /** Place a tick, cross or the chosen signature, centred on a point. */
   const place = (page: number, [x, y]: Point) => {
@@ -738,6 +742,8 @@ export function App() {
             </button>
           ))}
           <span className="separator" />
+          {/* Kept together so wrapping never splits the palette across rows. */}
+          <span className="group">
           {PALETTE.map((c) => (
             <button
               key={c.name}
@@ -750,6 +756,7 @@ export function App() {
               onClick={() => pickColor(c.rgb)}
             />
           ))}
+          </span>
           <label className="stroke-width" title="Line thickness for drawing tools">
             Width
             <select value={strokeWidth} onChange={(e) => setStrokeWidth(Number(e.target.value))}>
@@ -881,6 +888,7 @@ export function App() {
                     onResize={(id, sx, sy) => resizeAnnotation(i, id, sx, sy)}
                     onSetField={(id, value) => setField(i, id, value)}
                     onToggleField={(id) => toggleField(i, id)}
+                    onReplaceText={(line, text) => replaceText(i, line, text)}
                   />
                 )}
               />
