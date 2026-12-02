@@ -35,7 +35,7 @@ import {
   type TextParagraph,
   type TextPart,
 } from "./engine/types";
-import { findSystemFont, guardWindowClose, isDesktop, readClipboardText } from "./platform/desktop";
+import { findSystemFont, guardWindowClose, isDesktop, readClipboard } from "./platform/desktop";
 import {
   chooseSaveTarget,
   ensureWritable,
@@ -407,21 +407,60 @@ export function App() {
 
   /** Paste from the Edit menu, which has to ask the system for the clipboard. */
   const paste = async () => {
-    let text: string;
+    let content: Awaited<ReturnType<typeof readClipboard>>;
     try {
-      text = await readClipboardText();
+      content = await readClipboard();
     } catch {
       return setError("The clipboard could not be read. Press Ctrl+V instead.");
     }
-    await pasteText(text);
+    if (!content) return setError("There is no text or picture on the clipboard to paste");
+    await ("text" in content ? pasteText(content.text) : pasteImage(content.image));
   };
+
+  /** Add a picture to the middle of the current page, as a stamp that can be moved and resized. */
+  const pasteImage = (picture: Blob) =>
+    run(async () => {
+      if (!doc) return;
+      let bitmap: ImageBitmap;
+      try {
+        bitmap = await createImageBitmap(picture);
+      } catch {
+        throw new Error("The picture on the clipboard is not one this app can read");
+      }
+      const { width: w, height: h } = bitmap;
+      // PDFs hold PNG and JPEG data; anything else is redrawn as a PNG.
+      let png = picture;
+      if (picture.type !== "image/png" && picture.type !== "image/jpeg") {
+        const canvas = document.createElement("canvas");
+        [canvas.width, canvas.height] = [w, h];
+        canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
+        png = await new Promise<Blob>((resolve, reject) =>
+          canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The picture could not be converted"))), "image/png"),
+        );
+      }
+      bitmap.close();
+      const page = doc.pages[current];
+      // Screen pixels are 1/96 inch and points 1/72; shrink to fit the page with a margin.
+      const scale = Math.min(0.75, (page.width * 0.8) / w, (page.height * 0.8) / h);
+      const [width, height] = [w * scale, h * scale];
+      const [left, top] = [(page.width - width) / 2, (page.height - height) / 2];
+      applyInfo(
+        await engine.call("addAnnotation", current, {
+          type: "Stamp",
+          rect: [left, top, left + width, top + height],
+          image: new Uint8Array(await png.arrayBuffer()),
+        }),
+        { select: [...selection] },
+      );
+      setTool("select");
+    });
 
   /** Add text to the current page as a text box. */
   const pasteText = (pasted: string) =>
     run(async () => {
       if (!doc) return;
       const text = pasted.replace(/\r\n?/g, "\n").trim();
-      if (!text) throw new Error("There is no text on the clipboard to paste");
+      if (!text) return;
       const page = doc.pages[current];
       // Sized to hold the text at roughly half an em per character.
       const width = Math.min(300, page.width - 72);
@@ -711,17 +750,20 @@ export function App() {
   };
 
   // The listeners below are attached once but always call the latest handlers.
-  /** Ctrl+V anywhere but in a text field: the pasted text becomes a text box. */
+  /** Ctrl+V anywhere but in a text field: text becomes a text box, a picture a stamp. */
   const onPaste = (e: ClipboardEvent) => {
     const target = e.target;
     const typing =
       target instanceof HTMLInputElement ||
       target instanceof HTMLTextAreaElement ||
       (target instanceof HTMLElement && target.isContentEditable);
-    const text = e.clipboardData?.getData("text/plain");
-    if (!doc || typing || !text) return;
+    if (!doc || typing || !e.clipboardData) return;
+    // Text wins when the clipboard offers both, as for cells copied from a spreadsheet.
+    const text = e.clipboardData.getData("text/plain");
+    const picture = [...e.clipboardData.files].find((f) => f.type.startsWith("image/"));
+    if (!text.trim() && !picture) return;
     e.preventDefault();
-    void pasteText(text);
+    void (text.trim() ? pasteText(text) : pasteImage(picture!));
   };
 
   const handlers = useRef({ onKey, onPaste, onWheel, load, confirmDiscard });
@@ -874,7 +916,7 @@ export function App() {
                 { type: "divider" },
                 { label: "Copy", endContent: key("Ctrl+C"), isDisabled: !textSelection, onClick: () => void copy() },
                 {
-                  label: "Paste as text box",
+                  label: "Paste",
                   endContent: key("Ctrl+V"),
                   isDisabled: !doc,
                   onClick: () => void paste(),

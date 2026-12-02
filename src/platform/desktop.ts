@@ -85,12 +85,43 @@ export async function findSystemFont(chars: string, skip: string[]): Promise<Sys
   return null;
 }
 
+/** What the clipboard holds that the app can paste: text, or else a picture. */
+export type ClipboardContent = { text: string } | { image: Blob } | null;
+
 /**
- * The text on the clipboard. On the desktop it is read natively: the web
- * API there puts a permission prompt in the way.
+ * Read the clipboard for Edit > Paste. On the desktop it is read natively:
+ * the web API there puts a permission prompt in the way. Text wins when the
+ * clipboard offers both, as it does for cells copied from a spreadsheet.
  */
-export async function readClipboardText(): Promise<string> {
-  if (!isDesktop) return navigator.clipboard.readText();
-  const { readText } = await import("@tauri-apps/plugin-clipboard-manager");
-  return readText();
+export async function readClipboard(): Promise<ClipboardContent> {
+  if (!isDesktop) {
+    const items = await navigator.clipboard.read();
+    for (const item of items) {
+      if (item.types.includes("text/plain")) {
+        const text = await (await item.getType("text/plain")).text();
+        if (text.trim()) return { text };
+      }
+    }
+    for (const item of items) {
+      const type = item.types.find((t) => t.startsWith("image/"));
+      if (type) return { image: await item.getType(type) };
+    }
+    return null;
+  }
+  const clipboard = await import("@tauri-apps/plugin-clipboard-manager");
+  // Each read fails when the clipboard holds nothing of that kind.
+  const text = await clipboard.readText().catch(() => "");
+  if (text.trim()) return { text };
+  try {
+    const picture = await clipboard.readImage();
+    const [{ width, height }, rgba] = await Promise.all([picture.size(), picture.rgba()]);
+    // The clipboard gives bare pixels; a canvas turns them into a PNG.
+    const canvas = document.createElement("canvas");
+    [canvas.width, canvas.height] = [width, height];
+    canvas.getContext("2d")!.putImageData(new ImageData(new Uint8ClampedArray(rgba), width, height), 0, 0);
+    const image = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    return image && { image };
+  } catch {
+    return null;
+  }
 }
