@@ -285,8 +285,8 @@ export function App() {
     const ok = await run(async () => {
       if (!doc) return;
       // Settle where the file goes first: the pickers and permission prompt
-      // must come straight from the click, and saving clears undo history, so
-      // a canceled dialog should cost nothing.
+      // must come straight from the click, and a canceled dialog should cost
+      // nothing.
       let target: SaveTarget | null;
       if (doc.handle && !saveAs) {
         if (!(await ensureWritable(doc.handle))) return;
@@ -297,7 +297,7 @@ export function App() {
       if (!target) return;
       const name = target === "download" ? doc.name : target.name;
       const { bytes, info } = await engine.call("save");
-      applyInfo(info, { select: [...selection] });
+      applyInfo(info, { select: [...selection], keepAnnotation: true });
       try {
         await writePdf(bytes, name, target);
       } catch (err) {
@@ -496,7 +496,7 @@ export function App() {
       if (!deleteTarget) return;
       const choice = await dialogs.choose({
         title: `Delete ${deleteTarget}`,
-        message: `Delete ${selectedAnnot ? "the selected annotation" : deleteTarget}? You can undo this until you save.`,
+        message: `Delete ${selectedAnnot ? "the selected annotation" : deleteTarget}?`,
         buttons: [
           { id: "delete", label: "Delete", kind: "destructive" },
           { id: "cancel", label: "Cancel" },
@@ -574,7 +574,7 @@ export function App() {
       const choice = await dialogs.choose({
         title: "Flatten document",
         message:
-          "Make every annotation and form field a permanent part of its page? They can no longer be edited afterwards. You can undo this until you save.",
+          "Make every annotation and form field a permanent part of its page? They can no longer be edited afterwards.",
         buttons: [
           { id: "flatten", label: "Flatten", kind: "destructive" },
           { id: "cancel", label: "Cancel" },

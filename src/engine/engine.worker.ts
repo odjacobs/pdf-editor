@@ -31,8 +31,12 @@ let mupdf: typeof MuPDF;
 let textEditor: ReturnType<typeof createTextEditor> | null = null;
 const texts = () => (textEditor ??= createTextEditor(mupdf));
 let doc: MuPDF.PDFDocument | null = null;
-/** Kept so the document can be reloaded after a save. */
+/** Kept so an encrypted document can be reloaded after a save. */
 let docPassword: string | undefined;
+/** Where in the undo history the document matched the file; -1 once that point is gone. */
+let savedAt = 0;
+/** Set once a large font has been embedded, so every save subsets fonts. */
+let subsetOnSave = false;
 /** Page sizes, recomputed only after something that can change them. */
 let pageCache: PageInfo[] | null = null;
 /** Extracted text of the page most recently used for text selection. */
@@ -83,9 +87,7 @@ function docInfo(): DocInfo {
     title: d.getMetaData("info:Title") || undefined,
     canUndo: d.canUndo(),
     canRedo: d.canRedo(),
-    // The journal starts empty at every open and save, so any applied step
-    // means the document has changed since then.
-    dirty: d.getJournal().position > 0,
+    dirty: d.getJournal().position !== savedAt,
   };
 }
 
@@ -96,6 +98,9 @@ function docInfo(): DocInfo {
 function edit(name: string, run: (d: MuPDF.PDFDocument) => void, changesPages = true): DocInfo {
   const d = requireDoc();
   dropCaches(changesPages);
+  // An edit made after undoing past the last save discards the steps that
+  // led back to the saved state.
+  if (d.getJournal().position < savedAt) savedAt = -1;
   d.beginOperation(name);
   try {
     run(d);
@@ -231,6 +236,28 @@ function checkIndices(indices: number[], count: number): number[] {
   return unique;
 }
 
+/**
+ * A copy of the whole document, made without writing the original: everything
+ * reachable from its catalog and information dictionary.
+ */
+function copyOf(d: MuPDF.PDFDocument): MuPDF.PDFDocument {
+  const out = new mupdf.PDFDocument();
+  const map = out.newGraftMap();
+  try {
+    const from = d.getTrailer();
+    const to = out.getTrailer();
+    to.put("Root", map.graftObject(from.get("Root")));
+    const info = from.get("Info");
+    if (!info.isNull()) to.put("Info", map.graftObject(info));
+  } catch (err) {
+    out.destroy();
+    throw err;
+  } finally {
+    map.destroy();
+  }
+  return out;
+}
+
 function toBytes(buffer: MuPDF.Buffer): Uint8Array {
   const bytes = buffer.asUint8Array().slice();
   buffer.destroy();
@@ -244,6 +271,8 @@ const api: EngineApi = {
     pdf.enableJournal();
     doc = pdf;
     docPassword = password;
+    savedAt = 0;
+    subsetOnSave = false;
     return docInfo();
   },
 
@@ -577,28 +606,36 @@ const api: EngineApi = {
   },
 
   save(): SaveResult {
-    // Two passes. Writing with garbage collection renumbers objects inside
-    // the document being written, so it is done on a throwaway copy made from
-    // a plain snapshot. Garbage collection matters: without it, deleted pages
-    // would still be recoverable from the saved file.
-    const snapshot = toBytes(requireDoc().saveToBuffer(""));
-    const copy = openPdf(snapshot, docPassword);
+    const d = requireDoc();
+    subsetOnSave ||= texts().takeSubsetFlag();
+    // The open document is never written: MuPDF's undo history goes wrong
+    // once it has been. An encrypted document is the exception, because a
+    // copy cannot carry the encryption over.
+    const encrypted = !d.getTrailer().get("Encrypt").isNull();
+    const copy = encrypted ? openPdf(toBytes(d.saveToBuffer("")), docPassword) : copyOf(d);
     let bytes: Uint8Array;
     try {
       // A system font embedded for new text is many megabytes until it is
       // cut down to the glyphs actually used.
-      if (texts().takeSubsetFlag()) copy.subsetFonts();
+      if (subsetOnSave) copy.subsetFonts();
+      // Garbage collection matters: without it, deleted pages would still be
+      // recoverable from the saved file.
       bytes = toBytes(copy.saveToBuffer(SAVE_OPTIONS));
     } finally {
       copy.destroy();
     }
-    // MuPDF's undo journal does not survive a save of the live document, so
-    // continue from a fresh load of exactly what was written.
-    const reloaded = openPdf(bytes, docPassword);
-    reloaded.enableJournal();
-    dropCaches(true);
-    requireDoc().destroy();
-    doc = reloaded;
+    if (encrypted) {
+      // Continue from a fresh load of what was written, with no history.
+      const reloaded = openPdf(bytes, docPassword);
+      reloaded.enableJournal();
+      dropCaches(true);
+      d.destroy();
+      doc = reloaded;
+      savedAt = 0;
+      subsetOnSave = false;
+    } else {
+      savedAt = d.getJournal().position;
+    }
     return { bytes, info: docInfo() };
   },
 };

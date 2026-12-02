@@ -205,7 +205,7 @@ export interface EngineApi {
 
   undo(): DocInfo;
   redo(): DocInfo;
-  /** Serialize the document. This clears the undo history. */
+  /** Serialize the document. Undo history is kept, except for an encrypted document. */
   save(): SaveResult;
 }
 
