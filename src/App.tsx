@@ -1,7 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AnnotationLayer,
-  isParagraph, cssColor, type Tool } from "./components/AnnotationLayer";
+  isParagraph, FREE_TEXT_SIZE, type Tool } from "./components/AnnotationLayer";
+import { AppShell } from "@astryxdesign/core/AppShell";
+import { Banner } from "@astryxdesign/core/Banner";
+import { Button } from "@astryxdesign/core/Button";
+import { Divider } from "@astryxdesign/core/Divider";
+import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import { EmptyState } from "@astryxdesign/core/EmptyState";
+import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
+import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { useDialogs, type Dialogs } from "./components/Dialog";
+import { ExtractDialog, InsertDialog } from "./components/PageDialogs";
+import { ToolRail } from "./components/ToolRail";
 import { PageCanvas } from "./components/PageCanvas";
 import {
   SignatureDialog,
@@ -19,12 +29,13 @@ import {
   type PageInfo,
   type Point,
   type Quad,
+  type Rect,
   type Rgb,
   type TextLine,
   type TextParagraph,
   type TextPart,
 } from "./engine/types";
-import { findSystemFont, guardWindowClose, isDesktop } from "./platform/desktop";
+import { findSystemFont, guardWindowClose, isDesktop, readClipboardText } from "./platform/desktop";
 import {
   chooseSaveTarget,
   ensureWritable,
@@ -43,31 +54,12 @@ const engine: EngineClient = import.meta.hot
 
 const PT_TO_CSS = 96 / 72;
 const PAGE_GAP = 16;
-const THUMB_WIDTH = 120;
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 8;
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
 
-const TOOLS: { id: Tool; label: string; hint: string }[] = [
-  { id: "select", label: "Select", hint: "Select text and annotations" },
-  { id: "highlight", label: "Highlight", hint: "Drag over text to highlight it" },
-  { id: "underline", label: "Underline", hint: "Drag over text to underline it" },
-  { id: "strikeout", label: "Strikeout", hint: "Drag over text to strike it out" },
-  { id: "ink", label: "Draw", hint: "Draw freehand" },
-  { id: "rect", label: "Rectangle", hint: "Drag out a rectangle" },
-  { id: "ellipse", label: "Ellipse", hint: "Drag out an ellipse" },
-  { id: "line", label: "Line", hint: "Drag out a line" },
-  { id: "arrow", label: "Arrow", hint: "Drag out an arrow" },
-  { id: "textbox", label: "Text box", hint: "Click or drag, then type" },
-  { id: "note", label: "Note", hint: "Click to place a sticky note" },
-  { id: "tick", label: "Tick", hint: "Click to place a tick, for forms without real fields" },
-  { id: "cross", label: "Cross", hint: "Click to place a cross" },
-  { id: "sign", label: "Sign", hint: "Draw or choose a signature, then click to place it" },
-  { id: "edittext", label: "Edit line", hint: "Click a line of the page's own text to change it; nothing else moves" },
-  { id: "editpara", label: "Edit paragraph", hint: "Click a paragraph to rewrite it; the text is re-wrapped to fit" },
-];
 /** Tools that stay active after use, because they are usually used repeatedly. */
-const STICKY_TOOLS: Tool[] = ["highlight", "underline", "strikeout", "ink", "tick", "cross"];
+const STICKY_TOOLS: Tool[] = ["highlight", "underline", "strikeout", "ink", "check", "cross"];
 const MARKUP_TOOLS: Tool[] = ["highlight", "underline", "strikeout"];
 
 const PALETTE: { name: string; rgb: Rgb }[] = [
@@ -78,10 +70,15 @@ const PALETTE: { name: string; rgb: Rgb }[] = [
   { name: "Orange", rgb: [1, 0.55, 0] },
   { name: "Black", rgb: [0, 0, 0] },
 ];
+/** A keyboard shortcut, shown at the end of a menu row. */
+const key = (keys: string) => <span className="menu-key">{keys}</span>;
+
+/** Width of the strip of tool buttons, in CSS pixels. */
+const RAIL_WIDTH = 48;
 const STROKE_WIDTHS = [1, 2, 4, 8];
-/** Shapes for the tick and cross tools, in a unit square. */
-const MARKS: Record<"tick" | "cross", Point[][]> = {
-  tick: [[[0, 0.55], [0.35, 1], [1, 0]]],
+/** Shapes for the check mark and cross tools, in a unit square. */
+const MARKS: Record<"check" | "cross", Point[][]> = {
+  check: [[[0, 0.55], [0.35, 1], [1, 0]]],
   cross: [[[0, 0], [1, 1]], [[1, 0], [0, 1]]],
 };
 const MARK_SIZE = 12;
@@ -92,7 +89,6 @@ const BLACK: Rgb = [0, 0, 0];
 const dataUrlBytes = (dataUrl: string) =>
   Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (c) => c.charCodeAt(0));
 
-const sameColor = (a: Rgb | null, b: Rgb) => !!a && a.every((v, i) => Math.abs(v - b[i]) < 0.02);
 
 interface OpenDoc {
   name: string;
@@ -150,7 +146,7 @@ export function App() {
   const [dropSlot, setDropSlot] = useState<number | null>(null);
   const dialogs = useDialogs();
   const [tool, setTool] = useState<Tool>("select");
-  /** Text markup and drawn annotations each remember their own colour. */
+  /** Text markup and drawn annotations each remember their own color. */
   const [colors, setColors] = useState<{ markup: Rgb; draw: Rgb }>({
     markup: PALETTE[0].rgb,
     draw: PALETTE[3].rgb,
@@ -290,7 +286,7 @@ export function App() {
       if (!doc) return;
       // Settle where the file goes first: the pickers and permission prompt
       // must come straight from the click, and saving clears undo history, so
-      // a cancelled dialog should cost nothing.
+      // a canceled dialog should cost nothing.
       let target: SaveTarget | null;
       if (doc.handle && !saveAs) {
         if (!(await ensureWritable(doc.handle))) return;
@@ -349,27 +345,28 @@ export function App() {
       applyInfo(info, { select: added > 1 ? range(at, added) : [], scrollTo: at });
     }, true);
 
-  const insert = () =>
+  /** Insert another PDF's pages at gap `at`, once the user has picked the file. */
+  const insertAt = (at: number) =>
     run(async () => {
       const file = await pickPdf();
-      if (file) await insertFile(file, targets[targets.length - 1] + 1);
+      if (file) await insertFile(file, at);
     });
 
-  const extract = () =>
+  const extract = (pages: number[]) =>
     run(async () => {
       if (!doc) return;
       const base = doc.name.replace(/\.pdf$/i, "");
-      const suffix = targets.length === 1 ? `page-${targets[0] + 1}` : "extract";
+      const suffix = pages.length === 1 ? `page-${pages[0] + 1}` : "extract";
       const target = await chooseSaveTarget(`${base}-${suffix}.pdf`);
       if (!target) return;
-      const bytes = await engine.call("extractPages", targets);
+      const bytes = await engine.call("extractPages", pages);
       await writePdf(bytes, target === "download" ? `${base}-${suffix}.pdf` : target.name, target);
     }, true);
 
   // ---- Annotations --------------------------------------------------------
 
   const colorGroup = MARKUP_TOOLS.includes(tool) ? "markup" : "draw";
-  /** The colour the swatches show as active. */
+  /** The color the swatches show as active. */
   const activeColor =
     tool === "select" && selectedAnnot ? selectedAnnot.info.color : colors[colorGroup];
 
@@ -400,6 +397,74 @@ export function App() {
       if (!selectedAnnot) return;
       const { page, info } = selectedAnnot;
       applyInfo(await engine.call("deleteAnnotation", page, info.id), { select: [...selection] });
+    });
+
+  /** Put the selected page text on the clipboard. */
+  const copy = () =>
+    run(async () => {
+      if (textSelection) await navigator.clipboard.writeText(textSelection.text);
+    });
+
+  /** Paste from the Edit menu, which has to ask the system for the clipboard. */
+  const paste = async () => {
+    let text: string;
+    try {
+      text = await readClipboardText();
+    } catch {
+      return setError("The clipboard could not be read. Press Ctrl+V instead.");
+    }
+    await pasteText(text);
+  };
+
+  /** Add text to the current page as a text box. */
+  const pasteText = (pasted: string) =>
+    run(async () => {
+      if (!doc) return;
+      const text = pasted.replace(/\r\n?/g, "\n").trim();
+      if (!text) throw new Error("There is no text on the clipboard to paste");
+      const page = doc.pages[current];
+      // Sized to hold the text at roughly half an em per character.
+      const width = Math.min(300, page.width - 72);
+      const perLine = Math.max(1, Math.floor(width / (FREE_TEXT_SIZE * 0.5)));
+      const lines = text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0);
+      const height = Math.min(lines * FREE_TEXT_SIZE * 1.3 + 8, page.height - 72);
+      const rect: Rect = [36, 36, 36 + width, 36 + height];
+      applyInfo(
+        await engine.call("addAnnotation", current, {
+          type: "FreeText",
+          rect,
+          text,
+          color: colors.draw,
+          fontSize: FREE_TEXT_SIZE,
+        }),
+        { select: [...selection] },
+      );
+      setTool("select");
+    });
+
+  /** What the Delete button would remove: the selected annotation, else the pages. */
+  const deleteTarget = selectedAnnot
+    ? "annotation"
+    : doc && pageCount > targets.length
+      ? targets.length === 1
+        ? `page ${targets[0] + 1}`
+        : `${targets.length} pages`
+      : null;
+
+  /** Delete the selected annotation, or else the pages, once the user agrees. */
+  const confirmDelete = () =>
+    run(async () => {
+      if (!deleteTarget) return;
+      const choice = await dialogs.choose({
+        title: `Delete ${deleteTarget}`,
+        message: `Delete ${selectedAnnot ? "the selected annotation" : deleteTarget}? You can undo this until you save.`,
+        buttons: [
+          { id: "delete", label: "Delete", kind: "destructive" },
+          { id: "cancel", label: "Cancel" },
+        ],
+      });
+      if (choice !== "delete") return;
+      await (selectedAnnot ? deleteAnnotation() : remove());
     });
 
   /** Run an edit that leaves the page list and the selected annotation alone. */
@@ -440,9 +505,9 @@ export function App() {
       }
     });
 
-  /** Place a tick, cross or the chosen signature, centred on a point. */
+  /** Place a check mark, cross or the chosen signature, centered on a point. */
   const place = (page: number, [x, y]: Point) => {
-    if (tool === "tick" || tool === "cross") {
+    if (tool === "check" || tool === "cross") {
       const strokes = MARKS[tool].map((s) =>
         s.map(([u, v]): Point => [x + (u - 0.5) * MARK_SIZE, y + (v - 0.5) * MARK_SIZE]),
       );
@@ -472,14 +537,14 @@ export function App() {
         message:
           "Make every annotation and form field a permanent part of its page? They can no longer be edited afterwards. You can undo this until you save.",
         buttons: [
-          { id: "flatten", label: "Flatten", kind: "primary" },
+          { id: "flatten", label: "Flatten", kind: "destructive" },
           { id: "cancel", label: "Cancel" },
         ],
       });
       if (choice === "flatten") applyInfo(await engine.call("flatten"));
     });
 
-  /** Recolour the selected annotation, or set the colour for the current tool. */
+  /** Recolor the selected annotation, or set the color for the current tool. */
   const pickColor = (rgb: Rgb) =>
     run(async () => {
       if (tool !== "select") return setColors((c) => ({ ...c, [colorGroup]: rgb }));
@@ -602,6 +667,8 @@ export function App() {
     const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
     const inThumbs = !!thumbs && e.target instanceof Node && thumbs.contains(e.target);
     if (e.key === "Escape") {
+      // Esc inside a pop-up or dialog only closes it.
+      if (e.target instanceof Element && e.target.closest("[popover], dialog")) return;
       setSelection(new Set());
       setSelectedAnnot(null);
       setTextSelection(null);
@@ -613,7 +680,7 @@ export function App() {
     }
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "c" && textSelection && !typing) {
       e.preventDefault();
-      return void run(() => navigator.clipboard.writeText(textSelection.text));
+      return void copy();
     }
     if (e.key === "Delete" && inThumbs && pageCount > targets.length) {
       e.preventDefault();
@@ -644,13 +711,31 @@ export function App() {
   };
 
   // The listeners below are attached once but always call the latest handlers.
-  const handlers = useRef({ onKey, onWheel, load, confirmDiscard });
-  handlers.current = { onKey, onWheel, load, confirmDiscard };
+  /** Ctrl+V anywhere but in a text field: the pasted text becomes a text box. */
+  const onPaste = (e: ClipboardEvent) => {
+    const target = e.target;
+    const typing =
+      target instanceof HTMLInputElement ||
+      target instanceof HTMLTextAreaElement ||
+      (target instanceof HTMLElement && target.isContentEditable);
+    const text = e.clipboardData?.getData("text/plain");
+    if (!doc || typing || !text) return;
+    e.preventDefault();
+    void pasteText(text);
+  };
+
+  const handlers = useRef({ onKey, onPaste, onWheel, load, confirmDiscard });
+  handlers.current = { onKey, onPaste, onWheel, load, confirmDiscard };
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => handlers.current.onKey(e);
+    const paste = (e: ClipboardEvent) => handlers.current.onPaste(e);
     window.addEventListener("keydown", key);
-    return () => window.removeEventListener("keydown", key);
+    window.addEventListener("paste", paste);
+    return () => {
+      window.removeEventListener("keydown", key);
+      window.removeEventListener("paste", paste);
+    };
   }, []);
 
   useEffect(() => {
@@ -685,144 +770,44 @@ export function App() {
       .catch((err) => setError(`Could not load ${url}: ${err.message}`));
   }, []);
 
+  const [pageDialog, setPageDialog] = useState<"insert" | "extract" | null>(null);
+
+  // The thumbnail panel can be dragged wider or narrower; its width is remembered.
+  const thumbPanel = useResizable({
+    defaultSize: 168,
+    minSize: 120,
+    maxSize: 360,
+    autoSaveId: "pdf-editor.thumbs",
+  });
+
+  // Thumbnails fill the panel, less its padding.
+  const thumbWidth = Math.max(thumbPanel.size - 48, 60);
+
   const pagesLabel = targets.length === 1 ? "page" : `${targets.length} pages`;
 
   return (
     <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={onAppDrop}>
-      <header className="toolbar">
-        <button onClick={open} title="Open (Ctrl+O)">Open</button>
-        <button onClick={() => save()} disabled={!doc || busy} title="Save (Ctrl+S)">Save</button>
-        <button onClick={() => save(true)} disabled={!doc || busy} title="Save as (Ctrl+Shift+S)">
-          Save as
-        </button>
-        <span className="separator" />
-        <button onClick={undo} disabled={!doc?.canUndo} title="Undo (Ctrl+Z)">Undo</button>
-        <button onClick={redo} disabled={!doc?.canRedo} title="Redo (Ctrl+Y)">Redo</button>
-        <span className="separator" />
-        <button onClick={zoomOut} disabled={!doc} title="Zoom out (Ctrl+-)">−</button>
-        <span className="zoom-label">{Math.round(zoom * 100)}%</span>
-        <button onClick={zoomIn} disabled={!doc} title="Zoom in (Ctrl+=)">+</button>
-        <button onClick={fitWidth} disabled={!doc}>Fit width</button>
-        <span className="separator" />
-        <form
-          className="page-nav"
-          onSubmit={(e) => {
-            e.preventDefault();
-            const n = parseInt(pageInput, 10);
-            if (Number.isFinite(n)) goToPage(n - 1);
-            else setPageInput(String(current + 1));
-          }}
-        >
-          <input
-            aria-label="Page number"
-            value={doc ? pageInput : ""}
-            disabled={!doc}
-            onChange={(e) => setPageInput(e.target.value)}
-            onBlur={() => setPageInput(String(current + 1))}
-          />
-          <span>/ {pageCount}</span>
-        </form>
-        <span className="separator" />
-        <button onClick={() => rotate(-90)} disabled={!doc} title={`Rotate ${pagesLabel} left`}>
-          ⟲ Rotate
-        </button>
-        <button onClick={() => rotate(90)} disabled={!doc} title={`Rotate ${pagesLabel} right`}>
-          ⟳ Rotate
-        </button>
-        <button
-          onClick={remove}
-          disabled={!doc || pageCount <= targets.length}
-          title={`Delete ${pagesLabel} (Delete key in the thumbnail panel)`}
-        >
-          Delete
-        </button>
-        <button
-          onClick={insert}
-          disabled={!doc || busy}
-          title={`Insert pages from another PDF after page ${targets[targets.length - 1] + 1}`}
-        >
-          Insert…
-        </button>
-        <button onClick={extract} disabled={!doc || busy} title={`Save ${pagesLabel} as a new PDF`}>
-          Extract…
-        </button>
-        {/* Status text takes only leftover space, so it never reflows the buttons. */}
-        <span className="status">
-          {selection.size > 0 && <span className="selection-count">{selection.size} selected · </span>}
-          {doc && `${doc.name}${unsaved ? " (unsaved)" : ""}`}
-        </span>
-      </header>
-
-      {doc && (
-        <div className="toolbar annotbar" role="toolbar" aria-label="Annotation tools">
-          {TOOLS.map((t) => (
-            <button
-              key={t.id}
-              className={tool === t.id ? "active" : undefined}
-              aria-pressed={tool === t.id}
-              title={t.hint}
-              onClick={() => {
-                if (t.id !== "select") setSelectedAnnot(null);
-                // Signing starts with choosing the signature to place.
-                if (t.id === "sign") setSigning(true);
-                else setTool(t.id);
-              }}
-            >
-              {t.label}
-            </button>
-          ))}
-          <span className="separator" />
-          {/* Kept together so wrapping never splits the palette across rows. */}
-          <span className="group">
-          {PALETTE.map((c) => (
-            <button
-              key={c.name}
-              className={`swatch${sameColor(activeColor, c.rgb) ? " active" : ""}`}
-              style={{ background: cssColor(c.rgb) }}
-              title={c.name}
-              aria-label={`${c.name} colour`}
-              aria-pressed={sameColor(activeColor, c.rgb)}
-              disabled={tool === "select" && !selectedAnnot}
-              onClick={() => pickColor(c.rgb)}
-            />
-          ))}
-          </span>
-          <label className="stroke-width" title="Line thickness for drawing tools">
-            Width
-            <select value={strokeWidth} onChange={(e) => setStrokeWidth(Number(e.target.value))}>
-              {STROKE_WIDTHS.map((w) => (
-                <option key={w} value={w}>
-                  {w} pt
-                </option>
-              ))}
-            </select>
-          </label>
-          <span className="separator" />
-          {/* Always present, so selecting an annotation never reflows the toolbar. */}
-          <button
-            onClick={deleteAnnotation}
-            disabled={!selectedAnnot}
-            title="Delete the selected annotation (Delete)"
-          >
-            Delete annotation
-          </button>
-          <button onClick={flatten} title="Make annotations and form fields permanent">
-            Flatten…
-          </button>
-          <span className="status">
-            {textSelection && <span className="selection-count">Ctrl+C to copy</span>}
-          </span>
-        </div>
-      )}
-
-      {error && (
-        <div className="error" role="alert">
-          {error}
-          <button onClick={() => setError(null)}>Dismiss</button>
-        </div>
-      )}
-
       {dialogs.element}
+      {pageDialog === "insert" && doc && (
+        <InsertDialog
+          pageCount={pageCount}
+          initialPage={targets[targets.length - 1]}
+          onDone={(at) => {
+            setPageDialog(null);
+            if (at !== null) void insertAt(at);
+          }}
+        />
+      )}
+      {pageDialog === "extract" && doc && (
+        <ExtractDialog
+          pageCount={pageCount}
+          initialPages={targets}
+          onDone={(pages) => {
+            setPageDialog(null);
+            if (pages) void extract(pages);
+          }}
+        />
+      )}
       {signing && (
         <SignatureDialog
           initial={signature ?? loadSignature()}
@@ -835,9 +820,151 @@ export function App() {
           }}
         />
       )}
-
-      <div className="body">
-        {doc && (
+      <AppShell
+        variant="section"
+        contentPadding={0}
+        mobileNav={false}
+        banner={
+          error ? <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} /> : undefined
+        }
+        topNav={
+          <div className="bars">
+      <Toolbar
+        label="Document"
+        size="sm"
+        dividers={["bottom"]}
+        className="bar"
+        startContent={
+          <>
+            <DropdownMenu
+              button={{ label: "File", variant: "ghost" }}
+              hasChevron={false}
+              menuWidth={240}
+              items={[
+                { label: "Open…", endContent: key("Ctrl+O"), onClick: () => void open() },
+                { label: "Save", endContent: key("Ctrl+S"), isDisabled: !doc || busy, onClick: () => void save() },
+                {
+                  label: "Save as…",
+                  endContent: key("Ctrl+Shift+S"),
+                  isDisabled: !doc || busy,
+                  onClick: () => void save(true),
+                },
+                { type: "divider" },
+                {
+                  label: "Insert pages…",
+                  description: "From another PDF",
+                  isDisabled: !doc || busy,
+                  onClick: () => setPageDialog("insert"),
+                },
+                {
+                  label: "Extract pages…",
+                  description: "Save as a new PDF",
+                  isDisabled: !doc || busy,
+                  onClick: () => setPageDialog("extract"),
+                },
+              ]}
+            />
+            <DropdownMenu
+              button={{ label: "Edit", variant: "ghost" }}
+              hasChevron={false}
+              menuWidth={240}
+              items={[
+                { label: "Undo", endContent: key("Ctrl+Z"), isDisabled: !doc?.canUndo, onClick: () => void undo() },
+                { label: "Redo", endContent: key("Ctrl+Y"), isDisabled: !doc?.canRedo, onClick: () => void redo() },
+                { type: "divider" },
+                { label: "Copy", endContent: key("Ctrl+C"), isDisabled: !textSelection, onClick: () => void copy() },
+                {
+                  label: "Paste as text box",
+                  endContent: key("Ctrl+V"),
+                  isDisabled: !doc,
+                  onClick: () => void paste(),
+                },
+                { type: "divider" },
+                {
+                  label: deleteTarget ? `Delete ${deleteTarget}…` : "Delete…",
+                  endContent: key("Del"),
+                  variant: "destructive",
+                  isDisabled: !deleteTarget,
+                  onClick: () => void confirmDelete(),
+                },
+              ]}
+            />
+            <Divider orientation="vertical" variant="strong" />
+            <Button variant="ghost" label="Zoom out" tooltip="Zoom out (Ctrl+-)" isDisabled={!doc} onClick={zoomOut}>
+              −
+            </Button>
+            <span className="zoom-label">{Math.round(zoom * 100)}%</span>
+            <Button variant="ghost" label="Zoom in" tooltip="Zoom in (Ctrl+=)" isDisabled={!doc} onClick={zoomIn}>
+              +
+            </Button>
+            <Button variant="ghost" label="Fit width" isDisabled={!doc} onClick={fitWidth} />
+            <Divider orientation="vertical" variant="strong" />
+            <form
+              className="page-nav"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const n = parseInt(pageInput, 10);
+                if (Number.isFinite(n)) goToPage(n - 1);
+                else setPageInput(String(current + 1));
+              }}
+            >
+              <input
+                aria-label="Page number"
+                value={doc ? pageInput : ""}
+                disabled={!doc}
+                onChange={(e) => setPageInput(e.target.value)}
+                onBlur={() => setPageInput(String(current + 1))}
+              />
+              <span>/ {pageCount}</span>
+            </form>
+            <Divider orientation="vertical" variant="strong" />
+            <Button
+              variant="ghost"
+              label="Rotate left"
+              tooltip={`Rotate ${pagesLabel} left`}
+              isDisabled={!doc}
+              onClick={() => rotate(-90)}
+            />
+            <Button
+              variant="ghost"
+              label="Rotate right"
+              tooltip={`Rotate ${pagesLabel} right`}
+              isDisabled={!doc}
+              onClick={() => rotate(90)}
+            />
+            {/* Status text takes only leftover space, so it never reflows the buttons. */}
+            <span className="status">
+              {textSelection && <span className="selection-count">Ctrl+C to copy · </span>}
+              {selection.size > 0 && <span className="selection-count">{selection.size} selected · </span>}
+              {doc && `${doc.name}${unsaved ? " (unsaved)" : ""}`}
+            </span>
+          </>
+        }
+      />
+          </div>
+        }
+        sideNav={
+          doc ? (
+            <div className="side" style={{ width: RAIL_WIDTH + (thumbPanel.isCollapsed ? 0 : thumbPanel.size) }}>
+              <ToolRail
+                tool={tool}
+                onPickTool={(id) => {
+                  if (id !== "select") setSelectedAnnot(null);
+                  // Signing starts with choosing the signature to place.
+                  if (id === "sign") setSigning(true);
+                  else setTool(id);
+                }}
+                palette={PALETTE}
+                color={activeColor}
+                canPickColor={tool !== "select" || !!selectedAnnot}
+                onPickColor={pickColor}
+                strokeWidths={STROKE_WIDTHS}
+                strokeWidth={strokeWidth}
+                onStrokeWidth={setStrokeWidth}
+                deleteTarget={deleteTarget}
+                onDelete={confirmDelete}
+                onFlatten={flatten}
+              />
           <aside
             className="thumbs"
             ref={setThumbs}
@@ -876,7 +1003,7 @@ export function App() {
                   engine={engine}
                   index={i}
                   page={page}
-                  cssScale={THUMB_WIDTH / page.width}
+                  cssScale={thumbWidth / page.width}
                   revision={doc.revision}
                   root={thumbs}
                 />
@@ -884,8 +1011,12 @@ export function App() {
               </button>
             ))}
           </aside>
-        )}
-        <main className="viewer" ref={setViewer} onScroll={onScroll}>
+              <ResizeHandle resizable={thumbPanel} direction="horizontal" hasDivider label="Resize the page panel" />
+            </div>
+          ) : undefined
+        }
+      >
+        <div className="viewer" ref={setViewer} onScroll={onScroll}>
           {doc ? (
             doc.pages.map((page, i) => (
               <PageCanvas
@@ -925,12 +1056,15 @@ export function App() {
             ))
           ) : (
             <div className="empty">
-              <p>{busy ? "Opening…" : "Open a PDF, or drop one here."}</p>
-              {!busy && <button onClick={open}>Open PDF</button>}
+              <EmptyState
+                title={busy ? "Opening…" : "No document open"}
+                description={busy ? undefined : "Open a PDF, or drop one here."}
+                actions={busy ? undefined : <Button variant="primary" label="Open PDF" onClick={open} />}
+              />
             </div>
           )}
-        </main>
-      </div>
+        </div>
+      </AppShell>
     </div>
   );
 }

@@ -14,7 +14,19 @@ export default defineConfig({
   },
   // mupdf ships an ES module that loads its own .wasm via import.meta.url;
   // pre-bundling it breaks that lookup.
-  optimizeDeps: { exclude: ["mupdf"] },
+  optimizeDeps: {
+    exclude: ["mupdf"],
+    // Every Astryx entry point the app imports. Listing them makes Vite
+    // pre-bundle them together at start-up; one discovered later is bundled
+    // with its own copy of React, and the page fails until it is reloaded.
+    // Add new entry points here as they come into use.
+    include: [
+      "AppShell", "Banner", "Button", "CheckboxInput", "Dialog", "Divider", "DropdownMenu", "EmptyState",
+      "Popover", "Resizable", "Selector", "TextInput", "ToggleButton", "Toolbar", "theme",
+    ]
+      .map((name) => `@astryxdesign/core/${name}`)
+      .concat("@astryxdesign/theme-neutral/built", "lucide-react"),
+  },
   worker: { format: "es" },
   build: { target: "esnext" },
 });

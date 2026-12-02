@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import type { Point } from "../engine/types";
 
 /** A signature ready to be placed: drawn strokes, or a picture. */
@@ -31,7 +34,7 @@ export function storeSignature(signature: Signature | null) {
 }
 
 /** Move strokes so their bounding box starts at the origin, and measure it. */
-function normaliseStrokes(strokes: Point[][]): Signature | null {
+function normalizeStrokes(strokes: Point[][]): Signature | null {
   const points = strokes.flat();
   if (points.length < 2) return null;
   const x0 = Math.min(...points.map((p) => p[0]));
@@ -49,17 +52,16 @@ function normaliseStrokes(strokes: Point[][]): Signature | null {
 
 interface Props {
   initial: Signature | null;
-  /** Called with the chosen signature, or null if the dialog was cancelled. */
+  /** Called with the chosen signature, or null if the dialog was canceled. */
   onDone: (signature: Signature | null, remember: boolean) => void;
 }
 
 /** Draw a signature with the pointer, or choose a picture of one. */
 export function SignatureDialog({ initial, onDone }: Props) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const drawing = useRef(false);
-  // A remembered drawing is shown centred on the pad, ready to reuse.
+  // A remembered drawing is shown centered on the pad, ready to reuse.
   const [strokes, setStrokes] = useState<Point[][]>(() =>
     initial?.kind === "ink"
       ? initial.strokes.map((s) =>
@@ -73,12 +75,6 @@ export function SignatureDialog({ initial, onDone }: Props) {
   const [image, setImage] = useState(initial?.kind === "image" ? initial : null);
   const [remember, setRemember] = useState(true);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => el?.close();
-  }, []);
 
   useEffect(() => {
     const ctx = canvas.current?.getContext("2d");
@@ -135,25 +131,18 @@ export function SignatureDialog({ initial, onDone }: Props) {
     }
   };
 
-  const signature = image ?? normaliseStrokes(strokes);
+  const signature = image ?? normalizeStrokes(strokes);
 
   return (
-    <dialog
-      ref={dialog}
-      className="modal signature"
-      aria-labelledby="signature-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onDone(null, false);
-      }}
-    >
+    <Dialog isOpen purpose="form" width={500} onOpenChange={(open) => !open && onDone(null, false)}>
       <form
+        className="modal-body"
         onSubmit={(e) => {
           e.preventDefault();
           if (signature) onDone(signature, remember);
         }}
       >
-        <h2 id="signature-title">Signature</h2>
+        <DialogHeader title="Signature" />
         <p>Draw your signature below, or choose a picture of it. Then click the page to place it.</p>
         <canvas
           ref={canvas}
@@ -178,10 +167,11 @@ export function SignatureDialog({ initial, onDone }: Props) {
           onPointerCancel={() => (drawing.current = false)}
         />
         {error && <p className="modal-error">{error}</p>}
-        <label className="modal-check">
-          <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
-          Remember this signature on this computer
-        </label>
+        <CheckboxInput
+          label="Remember this signature on this computer"
+          value={remember}
+          onChange={setRemember}
+        />
         <input
           ref={fileInput}
           type="file"
@@ -190,26 +180,20 @@ export function SignatureDialog({ initial, onDone }: Props) {
           onChange={(e) => chooseImage(e.target.files?.[0])}
         />
         <div className="modal-buttons">
-          <button
-            type="button"
+          <Button
+            label="Clear"
             onClick={() => {
               setStrokes([]);
               setImage(null);
             }}
-          >
-            Clear
-          </button>
-          <button type="button" className="push-right" onClick={() => fileInput.current?.click()}>
-            Use picture…
-          </button>
-          <button type="button" onClick={() => onDone(null, false)}>
-            Cancel
-          </button>
-          <button type="submit" className="primary" disabled={!signature}>
-            Place
-          </button>
+          />
+          <span className="push-right">
+            <Button label="Use picture…" onClick={() => fileInput.current?.click()} />
+          </span>
+          <Button label="Cancel" onClick={() => onDone(null, false)} />
+          <Button type="submit" variant="primary" label="Place" isDisabled={!signature} />
         </div>
       </form>
-    </dialog>
+    </Dialog>
   );
 }

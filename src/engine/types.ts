@@ -60,7 +60,7 @@ export interface FieldInfo {
   kind: FieldKind;
   bounds: Rect;
   value: string;
-  /** For checkboxes and radio buttons: whether this one is ticked. */
+  /** For checkboxes and radio buttons: whether this one is checked. */
   on: boolean;
   readOnly: boolean;
   multiline: boolean;
@@ -169,7 +169,7 @@ export interface EngineApi {
   getFields(page: number): FieldInfo[];
   /** Set the value of a text field, or the selected option of a combo or list box. */
   setFieldValue(page: number, id: number, value: string): DocInfo;
-  /** Tick or untick a checkbox, or select a radio button. */
+  /** Check or uncheck a checkbox, or select a radio button. */
   toggleField(page: number, id: number): DocInfo;
   /** Make all annotations and form fields a permanent part of the page content. */
   flatten(): DocInfo;
@@ -205,7 +205,7 @@ export interface EngineApi {
 
   undo(): DocInfo;
   redo(): DocInfo;
-  /** Serialise the document. This clears the undo history. */
+  /** Serialize the document. This clears the undo history. */
   save(): SaveResult;
 }
 

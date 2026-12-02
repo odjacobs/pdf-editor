@@ -29,7 +29,7 @@ export type Tool =
   | "arrow"
   | "textbox"
   | "note"
-  | "tick"
+  | "check"
   | "cross"
   | "sign"
   | "edittext"
@@ -41,7 +41,7 @@ const MARKUP: Partial<Record<Tool, MarkupType>> = {
   strikeout: "StrikeOut",
 };
 /** Tools that drop a ready-made mark where the page is clicked. */
-const PLACE_TOOLS: Tool[] = ["tick", "cross", "sign"];
+const PLACE_TOOLS: Tool[] = ["check", "cross", "sign"];
 
 export const FREE_TEXT_SIZE = 12;
 /** Size of a text box made by clicking instead of dragging, in points. */
@@ -56,7 +56,7 @@ export const cssColor = ([r, g, b]: Rgb) =>
 
 const quadPoints = (q: Quad) => `${q[0]},${q[1]} ${q[2]},${q[3]} ${q[6]},${q[7]} ${q[4]},${q[5]}`;
 
-const normalise = (a: Point, b: Point): Rect => [
+const normalize = (a: Point, b: Point): Rect => [
   Math.min(a[0], b[0]),
   Math.min(a[1], b[1]),
   Math.max(a[0], b[0]),
@@ -126,7 +126,7 @@ interface Props {
   onSelect: (annot: AnnotInfo | null) => void;
   onTextSelection: (selection: TextSelection | null) => void;
   onCreate: (spec: AnnotSpec) => void;
-  /** A tick, cross or signature is to be placed at this point. */
+  /** A check mark, cross or signature is to be placed at this point. */
   onPlace: (at: Point) => void;
   onMove: (id: number, dx: number, dy: number) => void;
   onResize: (id: number, sx: number, sy: number) => void;
@@ -153,7 +153,7 @@ export function AnnotationLayer(props: Props) {
   const drag = useRef<Drag | null>(null);
   /** Text-selection previews are requested one at a time, latest point wins. */
   const preview = useRef<{ busy: boolean; next: Point | null }>({ busy: false, next: null });
-  /** Set once the open editor has been committed or cancelled. */
+  /** Set once the open editor has been committed or canceled. */
   const editorDone = useRef(false);
 
   useEffect(() => {
@@ -198,11 +198,11 @@ export function AnnotationLayer(props: Props) {
   };
 
   /**
-   * How far the pointer has travelled since it was pressed, in page units.
+   * How far the pointer has traveled since it was pressed, in page units.
    * Measured on screen rather than between page positions, so the page
    * shifting under a still pointer never counts as a drag.
    */
-  const travelled = (press: Press, e: React.PointerEvent): Point => {
+  const traveled = (press: Press, e: React.PointerEvent): Point => {
     const box = svg.current!.getBoundingClientRect();
     return [
       ((e.clientX - press.clientX) / box.width) * page.width,
@@ -298,10 +298,10 @@ export function AnnotationLayer(props: Props) {
     const d = drag.current;
     if (!d) return;
     if (d.mode === "move") {
-      const [dx, dy] = travelled(d, e);
+      const [dx, dy] = traveled(d, e);
       setDraft({ kind: "move", id: d.id, dx, dy });
     } else if (d.mode === "resize") {
-      const [sx, sy] = scaleFor(d.annot, travelled(d, e));
+      const [sx, sy] = scaleFor(d.annot, traveled(d, e));
       setDraft({ kind: "resize", id: d.annot.id, sx, sy });
     } else if (d.mode === "text") {
       previewSelection(d.start, toPoint(e));
@@ -336,12 +336,12 @@ export function AnnotationLayer(props: Props) {
     // focus straight away to the press's own focus change.
     switch (d.mode) {
       case "move": {
-        const [dx, dy] = travelled(d, e);
+        const [dx, dy] = traveled(d, e);
         if (Math.hypot(dx, dy) > 1) props.onMove(d.id, dx, dy);
         break;
       }
       case "resize": {
-        const [sx, sy] = scaleFor(d.annot, travelled(d, e));
+        const [sx, sy] = scaleFor(d.annot, traveled(d, e));
         if (Math.abs(sx - 1) > 0.02 || Math.abs(sy - 1) > 0.02) props.onResize(d.annot.id, sx, sy);
         break;
       }
@@ -387,7 +387,7 @@ export function AnnotationLayer(props: Props) {
         }
         break;
       case "box": {
-        let rect = normalise(d.start, p);
+        let rect = normalize(d.start, p);
         const tiny = rect[2] - rect[0] < 3 || rect[3] - rect[1] < 3;
         if (tool === "textbox") {
           if (tiny) rect = [p[0], p[1], p[0] + DEFAULT_TEXT_BOX[0], p[1] + DEFAULT_TEXT_BOX[1]];
@@ -609,7 +609,7 @@ export function AnnotationLayer(props: Props) {
         )}
         {draft?.kind === "box" &&
           (() => {
-            const [x0, y0, x1, y1] = normalise(draft.from, draft.to);
+            const [x0, y0, x1, y1] = normalize(draft.from, draft.to);
             if (tool === "ellipse") {
               return (
                 <ellipse

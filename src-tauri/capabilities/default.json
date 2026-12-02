@@ -1,12 +1,13 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Default permissions, plus closing the window from the unsaved-changes guard",
+  "description": "Default permissions, plus closing the window from the unsaved-changes guard and reading clipboard text for Edit > Paste",
   "windows": [
     "main"
   ],
   "permissions": [
     "core:default",
-    "core:window:allow-destroy"
+    "core:window:allow-destroy",
+    "clipboard-manager:allow-read-text"
   ]
 }

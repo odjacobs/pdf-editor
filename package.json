@@ -12,7 +12,11 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@astryxdesign/core": "0.7.17",
+    "@astryxdesign/theme-neutral": "0.7.17",
     "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-clipboard-manager": "^2.5.0",
+    "lucide-react": "1.86.0",
     "mupdf": "^1.28.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

@@ -502,9 +502,9 @@ const api: EngineApi = {
   },
 
   toggleField(index, id) {
-    return editField("Tick field", index, id, (widget) => {
+    return editField("Check field", index, id, (widget) => {
       if (!widget.isCheckbox() && !widget.isRadioButton()) {
-        throw new Error("This kind of form field cannot be ticked");
+        throw new Error("This kind of form field cannot be checked");
       }
       widget.toggle();
     });

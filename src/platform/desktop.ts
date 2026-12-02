@@ -84,3 +84,13 @@ export async function findSystemFont(chars: string, skip: string[]): Promise<Sys
   }
   return null;
 }
+
+/**
+ * The text on the clipboard. On the desktop it is read natively: the web
+ * API there puts a permission prompt in the way.
+ */
+export async function readClipboardText(): Promise<string> {
+  if (!isDesktop) return navigator.clipboard.readText();
+  const { readText } = await import("@tauri-apps/plugin-clipboard-manager");
+  return readText();
+}

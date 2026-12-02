@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { Dialog as AstryxDialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import { TextInput } from "@astryxdesign/core/TextInput";
 
 export interface DialogButton {
   id: string;
   label: string;
-  /** "primary" is the default action: it is focused and Enter triggers it. */
-  kind?: "primary";
+  /**
+   * "primary" and "destructive" mark the default action: it is focused and
+   * Enter triggers it. "destructive" is for one that removes something.
+   */
+  kind?: "primary" | "destructive";
 }
 
 interface DialogRequest {
@@ -76,59 +82,57 @@ function ModalDialog({
   request: DialogRequest;
   onResult: (result: { button: string; value: string } | null) => void;
 }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const [value, setValue] = useState("");
-  const primary = request.buttons.find((b) => b.kind === "primary");
+  const primary = request.buttons.find((b) => b.kind);
+  const primaryButton = useRef<HTMLButtonElement>(null);
 
-  // showModal() gives focus trapping, an inert background and Esc handling.
+  const passwordInput = useRef<HTMLInputElement>(null);
+
+  // The password field, or else the default action, takes the focus once the
+  // dialog has placed its own, so typing or Enter works straight away.
   useEffect(() => {
-    const el = dialog.current;
-    if (el && !el.open) el.showModal();
-    return () => el?.close();
-  }, []);
+    const frame = requestAnimationFrame(() =>
+      (request.password ? passwordInput : primaryButton).current?.focus(),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [request.password]);
 
   return (
-    <dialog
-      ref={dialog}
-      className="modal"
-      aria-labelledby="modal-title"
-      onCancel={(e) => {
-        e.preventDefault();
-        onResult(null);
-      }}
-    >
+    // "form" keeps a click outside from dismissing a question; Esc still cancels.
+    <AstryxDialog isOpen purpose="form" width={400} onOpenChange={(open) => !open && onResult(null)}>
       <form
+        className="modal-body"
         onSubmit={(e) => {
           e.preventDefault();
           if (primary) onResult({ button: primary.id, value });
         }}
       >
-        <h2 id="modal-title">{request.title}</h2>
+        <DialogHeader title={request.title} />
         <p>{request.message}</p>
         {request.password && (
-          <input
+          <TextInput
+            ref={passwordInput}
             type="password"
-            aria-label="Password"
-            autoFocus
+            label="Password"
+            isLabelHidden
             autoComplete="off"
             value={value}
-            onChange={(e) => setValue(e.target.value)}
+            onChange={setValue}
           />
         )}
         <div className="modal-buttons">
           {request.buttons.map((button) => (
-            <button
+            <Button
               key={button.id}
+              ref={button === primary ? primaryButton : undefined}
               type={button === primary ? "submit" : "button"}
-              className={button.kind}
-              autoFocus={button === primary && !request.password}
+              variant={button.kind ?? "secondary"}
+              label={button.label}
               onClick={button === primary ? undefined : () => onResult({ button: button.id, value })}
-            >
-              {button.label}
-            </button>
+            />
           ))}
         </div>
       </form>
-    </dialog>
+    </AstryxDialog>
   );
 }

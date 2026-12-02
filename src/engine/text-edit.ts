@@ -28,8 +28,8 @@ export interface PageLine extends TextLine {
   extent: number;
   /** True when the line appears to be set flush to a right margin. */
   justified: boolean;
-  /** Centre of every character, to test what a removal left behind. */
-  centres: Point[];
+  /** Center of every character, to test what a removal left behind. */
+  centers: Point[];
   /** Which of the page's text blocks the line belongs to. */
   block: number;
 }
@@ -96,7 +96,7 @@ const num = (n: number) => String(+n.toFixed(4));
 export function createTextEditor(mupdf: Lib) {
   /** Fonts this module has copied into the open document, by name. */
   const added = new Map<string, MuPDF.PDFObject>();
-  /** The same fonts by object number, to recognise them on a page. */
+  /** The same fonts by object number, to recognize them on a page. */
   const addedObjects = new Map<number, string>();
   /** Fonts supplied from outside for characters the standard fonts lack. */
   const fallbacks: { name: string; font: MuPDF.Font }[] = [];
@@ -183,7 +183,7 @@ export function createTextEditor(mupdf: Lib) {
     // Across the line, pointing down the page for ordinary horizontal text.
     const normal: Point = [-dir[1], dir[0]];
     let [a0, a1, p0, p1] = [Infinity, -Infinity, Infinity, -Infinity];
-    const centres: Point[] = [];
+    const centers: Point[] = [];
     for (const { quad } of chars) {
       for (let i = 0; i < 8; i += 2) {
         const corner: Point = [quad[i], quad[i + 1]];
@@ -192,7 +192,7 @@ export function createTextEditor(mupdf: Lib) {
         p0 = Math.min(p0, dot(corner, normal));
         p1 = Math.max(p1, dot(corner, normal));
       }
-      centres.push([(quad[0] + quad[6]) / 2, (quad[1] + quad[7]) / 2]);
+      centers.push([(quad[0] + quad[6]) / 2, (quad[1] + quad[7]) / 2]);
     }
     const origin = chars[0].origin;
     const baseline = dot(origin, normal);
@@ -230,7 +230,7 @@ export function createTextEditor(mupdf: Lib) {
       box: { a0, a1, p0, p1 },
       extent: a1 - dot(origin, dir),
       justified: false,
-      centres,
+      centers,
       block,
     };
   }
@@ -875,7 +875,7 @@ export function createTextEditor(mupdf: Lib) {
     const bands = targets.map(band);
     removeText(page, bands.map((b) => b.quad));
     const after = readLines(page);
-    if (after.some((l) => l.centres.some((c) => bands.some((b) => b.contains(c))))) {
+    if (after.some((l) => l.centers.some((c) => bands.some((b) => b.contains(c))))) {
       throw new Error("This text is drawn in a way that cannot be edited");
     }
     const others = before.filter((l) => !targets.includes(l)).map((l) => l.text);
@@ -943,7 +943,7 @@ export function createTextEditor(mupdf: Lib) {
       const top = last.box.p1;
       const bottom = baseline + (lines.length - 1) * current.pitch + (last.box.p1 - dot(last.origin, normal));
       const taken = after.some((l) =>
-        l.centres.some((c) => {
+        l.centers.some((c) => {
           const a = dot(c, dir);
           const p = dot(c, normal);
           return a > current.left && a < current.right && p > top && p < bottom;
