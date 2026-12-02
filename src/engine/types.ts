@@ -1,0 +1,156 @@
+/** Page size in PDF points (1/72 inch), after the page's rotation is applied. */
+export interface PageInfo {
+  width: number;
+  height: number;
+}
+
+export interface DocInfo {
+  pages: PageInfo[];
+  title?: string;
+  canUndo: boolean;
+  canRedo: boolean;
+  /** True when the document differs from what was last opened or saved. */
+  dirty: boolean;
+}
+
+/** Geometry is in page space: PDF points, origin at the page's top-left, y down. */
+export type Point = [number, number];
+/** [left, top, right, bottom] */
+export type Rect = [number, number, number, number];
+/** Corner points: upper-left, upper-right, lower-left, lower-right (x, y each). */
+export type Quad = [number, number, number, number, number, number, number, number];
+/** Red, green, blue, each 0 to 1. */
+export type Rgb = [number, number, number];
+
+export type MarkupType = "Highlight" | "Underline" | "StrikeOut";
+
+/** What is needed to create each kind of annotation. */
+export type AnnotSpec =
+  | { type: MarkupType; quads: Quad[]; color: Rgb }
+  | { type: "Ink"; strokes: Point[][]; color: Rgb; width: number }
+  | { type: "Square" | "Circle"; rect: Rect; color: Rgb; width: number }
+  | { type: "Line"; from: Point; to: Point; color: Rgb; width: number; arrow: boolean }
+  | { type: "FreeText"; rect: Rect; text: string; color: Rgb; fontSize: number }
+  | { type: "Text"; at: Point; text: string; color: Rgb }
+  /** A picture placed on the page, such as a scanned signature (PNG or JPEG bytes). */
+  | { type: "Stamp"; rect: Rect; image: Uint8Array };
+
+export interface AnnotInfo {
+  /** Stable for the life of the annotation, including across undo and redo. */
+  id: number;
+  type: string;
+  bounds: Rect;
+  contents: string;
+  color: Rgb | null;
+  /** False for text markup, which is tied to the text it covers. */
+  movable: boolean;
+  /** True when `contents` is the annotation's visible or pop-up text. */
+  hasText: boolean;
+  resizable: boolean;
+  /** Resizing should scale width and height together (drawings, pictures). */
+  keepAspect: boolean;
+}
+
+export type FieldKind = "text" | "checkbox" | "radio" | "combo" | "list" | "other";
+
+/** One form field widget on a page. */
+export interface FieldInfo {
+  id: number;
+  name: string;
+  kind: FieldKind;
+  bounds: Rect;
+  value: string;
+  /** For checkboxes and radio buttons: whether this one is ticked. */
+  on: boolean;
+  readOnly: boolean;
+  multiline: boolean;
+  password: boolean;
+  /** 0 means no limit. */
+  maxLength: number;
+  options: string[];
+}
+
+export interface AnnotPatch {
+  text?: string;
+  color?: Rgb;
+}
+
+export interface TextSelection {
+  /** One quad per line of selected text. */
+  quads: Quad[];
+  text: string;
+}
+
+export interface RenderResult {
+  width: number;
+  height: number;
+  /** Opaque RGBA, width * height * 4 bytes. */
+  pixels: ArrayBuffer;
+}
+
+export interface SaveResult {
+  bytes: Uint8Array;
+  info: DocInfo;
+}
+
+/**
+ * Everything the UI can ask of the PDF engine. The UI only ever talks to this
+ * interface (through EngineClient), so the engine behind it can be swapped.
+ * Page indices are zero-based. Methods that edit the document return the new
+ * DocInfo, and every edit is one undo step.
+ */
+export interface EngineApi {
+  open(bytes: Uint8Array, password?: string): DocInfo;
+  close(): void;
+  renderPage(index: number, scale: number): RenderResult;
+
+  rotatePages(indices: number[], degrees: number): DocInfo;
+  deletePages(indices: number[]): DocInfo;
+  /**
+   * Move pages so they sit, in ascending order, at gap `to`: the gap before
+   * page `to` in the current numbering (so `to` = page count means the end).
+   */
+  movePages(indices: number[], to: number): DocInfo;
+  /** Insert every page of another PDF before page `at`. */
+  insertPdf(bytes: Uint8Array, at: number, password?: string): DocInfo;
+  /** Build a new PDF from the given pages; the open document is unchanged. */
+  extractPages(indices: number[]): Uint8Array;
+
+  getAnnotations(page: number): AnnotInfo[];
+  addAnnotation(page: number, spec: AnnotSpec): DocInfo;
+  moveAnnotation(page: number, id: number, dx: number, dy: number): DocInfo;
+  updateAnnotation(page: number, id: number, patch: AnnotPatch): DocInfo;
+  deleteAnnotation(page: number, id: number): DocInfo;
+  /** Scale an annotation by the given factors, keeping its top-left corner fixed. */
+  resizeAnnotation(page: number, id: number, sx: number, sy: number): DocInfo;
+
+  getFields(page: number): FieldInfo[];
+  /** Set the value of a text field, or the selected option of a combo or list box. */
+  setFieldValue(page: number, id: number, value: string): DocInfo;
+  /** Tick or untick a checkbox, or select a radio button. */
+  toggleField(page: number, id: number): DocInfo;
+  /** Make all annotations and form fields a permanent part of the page content. */
+  flatten(): DocInfo;
+  /** The text between two points on a page, in reading order. */
+  selectText(page: number, from: Point, to: Point): TextSelection;
+
+  undo(): DocInfo;
+  redo(): DocInfo;
+  /** Serialise the document. This clears the undo history. */
+  save(): SaveResult;
+}
+
+export type EngineMethod = keyof EngineApi;
+
+export interface EngineRequest {
+  id: number;
+  method: EngineMethod;
+  args: unknown[];
+}
+
+export type EngineResponse =
+  | { id: number; ok: true; result: unknown }
+  | { id: number; ok: false; error: string };
+
+/** Error message the engine throws when a document needs a (correct) password. */
+export const PASSWORD_REQUIRED = "PASSWORD_REQUIRED";

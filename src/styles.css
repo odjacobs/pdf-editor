@@ -1,0 +1,265 @@
+:root {
+  color-scheme: dark;
+  --bg: #1e1f22;
+  --panel: #2b2d31;
+  --border: #3c3f45;
+  --text: #e3e5e8;
+  --muted: #9ba0a8;
+  --accent: #4c8dff;
+  font: 13px/1.4 "Segoe UI", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body, #root { height: 100%; margin: 0; }
+
+body { background: var(--bg); color: var(--text); overflow: hidden; }
+
+button, input { font: inherit; color: inherit; }
+
+button {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  padding: 4px 9px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+button:hover:not(:disabled) { background: #ffffff14; border-color: var(--border); }
+button:disabled { color: #6b7078; cursor: default; }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.app { display: flex; flex-direction: column; height: 100%; }
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--border);
+  /* Buttons wrap onto another row in a narrow window. Nothing in a toolbar
+     may appear or disappear as the user works: a toolbar changing height
+     shifts the page under the pointer mid-click. */
+  flex-wrap: wrap;
+  row-gap: 4px;
+  flex: none;
+}
+.separator { width: 1px; height: 20px; background: var(--border); margin: 0 6px; flex: none; }
+.zoom-label { width: 44px; text-align: center; color: var(--muted); }
+.page-nav { display: flex; align-items: center; gap: 6px; color: var(--muted); white-space: nowrap; }
+.page-nav input {
+  width: 44px;
+  text-align: center;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 3px;
+}
+.status {
+  /* Zero basis: takes whatever room is left and never forces a wrap. */
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 12px;
+  text-align: right;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  background: #5c2327;
+  flex: none;
+}
+
+.body { display: flex; flex: 1; min-height: 0; }
+
+.thumbs {
+  width: 168px;
+  flex: none;
+  overflow-y: auto;
+  background: var(--panel);
+  border-right: 1px solid var(--border);
+  padding: 10px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+.thumb {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 8px;
+  color: var(--muted);
+  flex: none;
+}
+.thumb.current { background: #4c8dff2e; border-color: var(--accent); color: var(--text); }
+
+.viewer {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+}
+
+.page {
+  flex: none;
+  /* Centres the page when it fits; when it is wider than the viewer the auto
+     margins collapse so the left edge stays reachable by scrolling. */
+  margin: 0 auto;
+  background: #fff;
+  box-shadow: 0 1px 6px #0009;
+}
+.page canvas { display: block; width: 100%; height: 100%; }
+
+.empty { margin: auto; text-align: center; color: var(--muted); }
+.empty button { border-color: var(--border); color: var(--text); padding: 6px 14px; }
+
+/* Thumbnail selection and drag-and-drop */
+.thumb { position: relative; }
+.thumb.selected { background: #4c8dff59; border-color: var(--accent); color: var(--text); }
+.thumb.drop-before::before,
+.thumb.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.thumb.drop-before::before { top: -5px; }
+.thumb.drop-after::after { bottom: -5px; }
+.selection-count { color: var(--accent); }
+
+/* In-app modal dialogs */
+.modal {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px 20px 16px;
+  width: min(400px, calc(100vw - 32px));
+  box-shadow: 0 12px 40px #000a;
+}
+.modal::backdrop { background: #0008; }
+.modal h2 { margin: 0 0 8px; font-size: 15px; font-weight: 600; }
+.modal p { margin: 0 0 14px; color: var(--muted); overflow-wrap: anywhere; }
+.modal input {
+  width: 100%;
+  margin-bottom: 14px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 6px 8px;
+}
+.modal-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.modal-buttons button { border-color: var(--border); padding: 5px 14px; min-width: 72px; }
+.modal-buttons button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.modal-buttons button.primary:hover { background: #6aa0ff; }
+
+/* Annotation toolbar */
+.annotbar { background: #26282c; }
+.toolbar button.active { background: #4c8dff40; border-color: var(--accent); }
+.swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #0006;
+  flex: none;
+}
+.swatch.active { outline: 2px solid var(--text); outline-offset: 1px; }
+.swatch:disabled { opacity: 0.35; }
+.swatch:hover:not(:disabled) { border-color: var(--text); }
+.stroke-width { display: flex; align-items: center; gap: 6px; color: var(--muted); margin-left: 8px; white-space: nowrap; }
+.stroke-width select {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+
+/* Annotation layer over each page */
+.page { position: relative; }
+.annot-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: none;
+  user-select: none;
+}
+.annot-layer.tool-select { cursor: default; touch-action: auto; }
+.annot-layer .draft { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.annot-layer .draft.text-box { stroke-dasharray: 4 3; }
+.annot-layer .text-selection { fill: #4c8dff55; pointer-events: none; }
+.annot-hit { fill: transparent; stroke: none; pointer-events: none; }
+.tool-select .annot-hit { pointer-events: all; cursor: pointer; }
+.tool-select .annot-hit.movable { cursor: move; }
+.annot-hit.selected {
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  stroke-dasharray: 5 3;
+  vector-effect: non-scaling-stroke;
+}
+.annot-editor {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 2px 3px;
+  font: 13px/1.25 Helvetica, Arial, sans-serif;
+  color: #000;
+  background: #fffde8;
+  border: 1.5px solid var(--accent);
+  border-radius: 2px;
+  resize: none;
+  overflow: hidden;
+  z-index: 1;
+}
+
+/* Form fields and resizing on the page */
+.field-hit { fill: #4c8dff1f; stroke: none; pointer-events: none; }
+.tool-select .field-hit { pointer-events: all; cursor: text; }
+.tool-select .field-hit.checkbox,
+.tool-select .field-hit.radio,
+.tool-select .field-hit.combo,
+.tool-select .field-hit.list { cursor: pointer; }
+.tool-select .field-hit:hover { fill: #4c8dff3d; }
+.resize-handle { fill: var(--accent); stroke: #fff; stroke-width: 1px; vector-effect: non-scaling-stroke; cursor: nwse-resize; pointer-events: all; }
+.annot-editor.field { background: #fff; overflow: auto; }
+select.annot-editor.field { padding: 0 2px; }
+
+/* Signature dialog */
+.modal.signature { width: min(500px, calc(100vw - 32px)); }
+.signature-pad {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  cursor: crosshair;
+  touch-action: none;
+  margin-bottom: 12px;
+}
+.modal-check { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; color: var(--muted); }
+.modal-check input { width: auto; margin: 0; }
+.modal-error { color: #ff8a8a; }
+/* Pushes the buttons after it to the right-hand side. */
+.modal-buttons .push-right { margin-right: auto; }
+.modal-buttons button:disabled { opacity: 0.5; }
