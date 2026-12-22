@@ -2,18 +2,33 @@
 /// argument, so the same code runs in the app's Web Worker and under Node
 /// for tests and benchmarks.
 import { attachmentBytes, attachments, layers, setLayerVisible } from "./extras";
+import { dateEntry, deletedWith, putText, readEntries, replyRoots, textEntry, writtenAt, type Entry } from "./comments";
+import {
+  changeCallout,
+  makeCallout,
+  makeCaret,
+  makeFileAttachment,
+  makeMeasure,
+  makePolygon,
+  makeReplace,
+  redraw,
+  remeasure,
+} from "./markup";
 import { links, outline, properties } from "./navigation";
 import { searchPages } from "./search";
 import type * as MuPDF from "mupdf";
 import {
   PASSWORD_REQUIRED,
   type AnnotInfo,
+  type AnnotSpec,
+  type CommentInfo,
   type DocInfo,
   type DocSource,
   type EngineApi,
   type FieldInfo,
   type FieldKind,
   type Point,
+  type PageComments,
   type PageInfo,
   type RenderResult,
   type Rgb,
@@ -75,6 +90,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
   let pageCache: PageInfo[] | null = null;
   /** Layers the user has shown or hidden, by id: for viewing only, never written to the file. */
   const layerChoices = new Map<number, boolean>();
+  /** Who to name as the author of new annotations. */
+  let author = "";
   /** Counts the annotations added, for their names. */
   let annotNames = 0;
   /** Extracted text of the page most recently used for text selection. */
@@ -305,22 +322,75 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
   }
 
   const MARKUP_TYPES = ["Highlight", "Underline", "StrikeOut", "Squiggly"];
-  const TEXT_TYPES = ["FreeText", "Text"];
+  const TEXT_TYPES = ["FreeText", "Text", "Caret"];
+  /** Kinds drawn at a size of their own. */
+  const FIXED_SIZE_TYPES = ["Text", "Caret", "FileAttachment"];
 
-  function annotInfo(annot: MuPDF.PDFAnnotation): AnnotInfo {
+  /** PDF numbers come back in single precision: 0.4 as 0.4000000059. */
+  const tidy = (n: number) => Math.round(n * 1000) / 1000;
+
+  /** Reads from `entries`, the page's list, what `annot` replies to or is grouped with. */
+  function annotInfo(annot: MuPDF.PDFAnnotation, entries: Entry[]): AnnotInfo {
     const type = annot.getType();
     const color = type === "FreeText" ? annot.getDefaultAppearance().color : annot.getColor();
+    const id = annotId(annot);
+    const object = annot.getObject();
+    const entry = entries.find((e) => e.id === id);
+    const tied = MARKUP_TYPES.includes(type) || (entry?.grouped && MARKUP_TYPES.includes(entries.find((e) => e.id === entry.parent)?.subtype ?? ""));
     return {
-      id: annotId(annot),
+      id,
       type,
       bounds: annot.getBounds(),
       contents: annot.getContents(),
       color: toRgb(color),
-      movable: !MARKUP_TYPES.includes(type),
+      movable: !tied,
       hasText: TEXT_TYPES.includes(type),
-      resizable: !MARKUP_TYPES.includes(type) && type !== "Text",
+      resizable: !tied && !FIXED_SIZE_TYPES.includes(type),
       keepAspect: type === "Ink" || type === "Stamp",
+      author: textEntry(object, "T"),
+      subject: textEntry(object, "Subj"),
+      opacity: tidy(annot.getOpacity()),
+      borderWidth: annot.hasBorder() ? tidy(annot.getBorderWidth()) : null,
+      created: dateEntry(object, "CreationDate"),
+      modified: dateEntry(object, "M"),
+      replyTo: entry?.parent ?? null,
+      // What the PDF calls a text box's colour is its background; its text has a colour of its own.
+      fill: toRgb(type === "FreeText" ? annot.getColor() : annot.hasInteriorColor() ? annot.getInteriorColor() : []),
     };
+  }
+
+  /** A new annotation with what they all have: a name, an author, and dates. */
+  function createAnnot(page: MuPDF.PDFPage, type: MuPDF.PDFAnnotationType): MuPDF.PDFAnnotation {
+    const annot = page.createAnnotation(type);
+    const object = annot.getObject();
+    // A name of its own (the PDF's /NM). Without one, two annotations alike in every
+    // respect are merged into one object by a whole save, and the page then lists it twice.
+    object.put("NM", requireDoc().newString(`pe-${Date.now().toString(36)}-${(annotNames++).toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`));
+    putText(requireDoc(), object, "T", author);
+    const now = new Date();
+    annot.setCreationDate(now);
+    annot.setModificationDate(now);
+    return annot;
+  }
+
+  /** After a change to an annotation: draw it again and note when it was changed. */
+  function changed(page: MuPDF.PDFPage, annot: MuPDF.PDFAnnotation) {
+    annot.setModificationDate(new Date());
+    redraw(mupdf, page, annot);
+  }
+
+  /** Change a reply, or fail if it is not there. */
+  function editReply(name: string, index: number, id: number, run: (reply: MuPDF.PDFAnnotation, entry: Entry, entries: Entry[], page: MuPDF.PDFPage) => void) {
+    return edit(
+      name,
+      () =>
+        withPage(index, (page, annots) => {
+          const entries = readEntries(page.getObject());
+          if (!replyRoots(entries).has(id)) throw new Error("That reply no longer exists");
+          run(findAnnot(annots, id), entries.find((e) => e.id === id)!, entries, page);
+        }),
+      false,
+    );
   }
 
   function fieldKind(widget: MuPDF.PDFWidget): FieldKind {
@@ -383,6 +453,22 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     const x0 = Math.min(...all.map((p) => p[0]));
     const y0 = Math.min(...all.map((p) => p[1]));
     return points.map(([x, y]) => [x0 + (x - x0) * sx, y0 + (y - y0) * sy]);
+  }
+
+  /** The kind of PDF annotation that a spec is made as: for a Replace, the first of two. */
+  function pdfType(spec: AnnotSpec): MuPDF.PDFAnnotationType {
+    switch (spec.type) {
+      case "Callout":
+        return "FreeText";
+      case "Replace":
+        return "StrikeOut";
+      case "NamedStamp":
+        return "Stamp";
+      case "Measure":
+        return spec.kind === "distance" ? "Line" : spec.kind === "area" ? "Polygon" : "PolyLine";
+      default:
+        return spec.type;
+    }
   }
 
   function checkIndices(indices: number[], count: number): number[] {
@@ -558,25 +644,100 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     },
 
     getAnnotations(index) {
-      return withPage(index, (_page, annots) =>
-        annots.filter((a) => a.getType() !== "Popup").map(annotInfo),
+      return withPage(index, (page, annots) => {
+        const entries = readEntries(page.getObject());
+        const replies = replyRoots(entries);
+        return annots.filter((a) => a.getType() !== "Popup" && !replies.has(annotId(a))).map((a) => annotInfo(a, entries));
+      });
+    },
+
+    setAuthor(name) {
+      author = name;
+    },
+
+    comments(from, count) {
+      const d = requireDoc();
+      const end = Math.min(from + count, d.countPages());
+      const found: PageComments[] = [];
+      for (let index = Math.max(0, from); index < end; index++) {
+        // Loading a page is slow, and most have no comments: look at the list first.
+        const entries = readEntries(d.findPage(index));
+        if (!entries.length) continue;
+        const roots = replyRoots(entries);
+        const comments = withPage(index, (_page, annots) =>
+          annots
+            .filter((a) => entries.some((e) => e.id === annotId(a)) && !roots.has(annotId(a)))
+            .map((a): CommentInfo => ({ ...annotInfo(a, entries), replies: [] })),
+        );
+        const byId = new Map(comments.map((c) => [c.id, c]));
+        for (const { id, object } of entries) {
+          byId.get(roots.get(id) ?? -1)?.replies.push({
+            id,
+            author: textEntry(object, "T"),
+            text: textEntry(object, "Contents"),
+            created: dateEntry(object, "CreationDate"),
+            modified: dateEntry(object, "M"),
+          });
+        }
+        for (const comment of comments) comment.replies.sort((a, b) => writtenAt(a) - writtenAt(b));
+        if (comments.length) found.push({ page: index, comments });
+      }
+      return found;
+    },
+
+    addReply(index, id, text) {
+      return edit(
+        "Add reply",
+        (d) =>
+          withPage(index, (page, annots) => {
+            const parent = findAnnot(annots, id);
+            if (!readEntries(page.getObject()).some((e) => e.id === id)) throw new Error("That cannot be replied to");
+            const reply = createAnnot(page, "Text");
+            try {
+              reply.setRect(parent.getBounds());
+              reply.setContents(text);
+              const { IS_HIDDEN, IS_PRINT, IS_NO_ZOOM, IS_NO_ROTATE } = mupdf.PDFAnnotation;
+              reply.setFlags(IS_HIDDEN | IS_PRINT | IS_NO_ZOOM | IS_NO_ROTATE);
+              const object = reply.getObject();
+              object.put("IRT", d.newIndirect(id));
+              object.put("RT", "R");
+              reply.update();
+            } finally {
+              reply.destroy();
+            }
+          }),
+        false,
       );
+    },
+
+    updateReply(index, replyId, text) {
+      return editReply("Edit reply", index, replyId, (reply, _entry, _entries, page) => {
+        reply.setContents(text);
+        changed(page, reply);
+      });
+    },
+
+    deleteReply(index, replyId) {
+      return editReply("Delete reply", index, replyId, (reply, entry, entries, page) => {
+        for (const other of entries) {
+          if (other.parent === replyId) other.object.put("IRT", requireDoc().newIndirect(entry.parent!));
+        }
+        page.deleteAnnotation(reply);
+      });
     },
 
     addAnnotation(index, spec) {
       return edit(
         `Add ${spec.type}`,
-        () =>
+        (d) =>
           withPage(index, (page) => {
-            const annot = page.createAnnotation(spec.type);
-            // A name of its own (the PDF's /NM). Without one, two annotations alike in every
-            // respect are merged into one object by a whole save, and the page then lists it twice.
-            annot.getObject().put("NM", requireDoc().newString(`pe-${Date.now().toString(36)}-${(annotNames++).toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`));
+            const annot = createAnnot(page, pdfType(spec));
             try {
               switch (spec.type) {
                 case "Highlight":
                 case "Underline":
                 case "StrikeOut":
+                case "Squiggly":
                   annot.setQuadPoints(spec.quads);
                   annot.setColor(spec.color);
                   break;
@@ -614,8 +775,38 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
                   image.destroy();
                   break;
                 }
+                case "Polygon":
+                case "PolyLine":
+                  makePolygon(annot, spec);
+                  break;
+                case "Callout":
+                  makeCallout(annot, spec);
+                  break;
+                case "Caret":
+                  makeCaret(annot, spec.at, spec.text, spec.color);
+                  break;
+                case "Replace": {
+                  const caret = createAnnot(page, "Caret");
+                  try {
+                    makeReplace(d, annot, caret, spec);
+                    redraw(mupdf, page, caret, true);
+                  } finally {
+                    caret.destroy();
+                  }
+                  break;
+                }
+                case "NamedStamp":
+                  annot.setRect(spec.rect);
+                  annot.setIcon(spec.name);
+                  break;
+                case "FileAttachment":
+                  makeFileAttachment(mupdf, d, page, annot, spec);
+                  break;
+                case "Measure":
+                  makeMeasure(d, page, annot, spec);
+                  break;
               }
-              annot.update();
+              redraw(mupdf, page, annot, spec.type !== "Stamp");
             } finally {
               annot.destroy();
             }
@@ -628,7 +819,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       return edit(
         "Move annotation",
         () =>
-          withPage(index, (_page, annots) => {
+          withPage(index, (page, annots) => {
             const annot = findAnnot(annots, id);
             if (annot.hasInkList()) {
               annot.setInkList(annot.getInkList().map((s) => s.map(([x, y]) => [x + dx, y + dy])));
@@ -637,13 +828,15 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
               annot.setLine([a[0] + dx, a[1] + dy], [b[0] + dx, b[1] + dy]);
             } else if (annot.hasVertices()) {
               annot.setVertices(annot.getVertices().map(([x, y]) => [x + dx, y + dy]));
+            } else if (changeCallout(page, annot, (points) => points.map(([x, y]) => [x + dx, y + dy]))) {
+              // Its box and line have moved together.
             } else if (annot.hasRect() && !annot.hasQuadPoints()) {
               const [x0, y0, x1, y1] = annot.getRect();
               annot.setRect([x0 + dx, y0 + dy, x1 + dx, y1 + dy]);
             } else {
               throw new Error("This kind of annotation cannot be moved");
             }
-            annot.update();
+            changed(page, annot);
           }),
         false,
       );
@@ -652,8 +845,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     updateAnnotation(index, id, patch) {
       return edit(
         "Edit annotation",
-        () =>
-          withPage(index, (_page, annots) => {
+        (d) =>
+          withPage(index, (page, annots) => {
             const annot = findAnnot(annots, id);
             if (patch.text !== undefined) annot.setContents(patch.text);
             if (patch.color) {
@@ -664,7 +857,19 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
                 annot.setColor(patch.color);
               }
             }
-            annot.update();
+            if (patch.opacity !== undefined) annot.setOpacity(Math.min(Math.max(patch.opacity, 0), 1));
+            if (patch.borderWidth !== undefined) {
+              if (!annot.hasBorder()) throw new Error("This kind of annotation has no border");
+              annot.setBorderWidth(Math.max(0, patch.borderWidth));
+            }
+            if (patch.fill !== undefined) {
+              if (annot.getType() === "FreeText") annot.setColor(patch.fill ?? []);
+              else if (annot.hasInteriorColor()) annot.setInteriorColor(patch.fill ?? []);
+              else if (patch.fill) throw new Error("This kind of annotation cannot be filled");
+            }
+            if (patch.author !== undefined) putText(d, annot.getObject(), "T", patch.author);
+            if (patch.subject !== undefined) putText(d, annot.getObject(), "Subj", patch.subject);
+            changed(page, annot);
           }),
         false,
       );
@@ -673,7 +878,11 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     deleteAnnotation(index, id) {
       return edit(
         "Delete annotation",
-        () => withPage(index, (page, annots) => page.deleteAnnotation(findAnnot(annots, id))),
+        () =>
+          withPage(index, (page, annots) => {
+            findAnnot(annots, id);
+            for (const gone of deletedWith(readEntries(page.getObject()), id)) page.deleteAnnotation(findAnnot(annots, gone));
+          }),
         false,
       );
     },
@@ -683,7 +892,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       return edit(
         "Resize annotation",
         () =>
-          withPage(index, (_page, annots) => {
+          withPage(index, (page, annots) => {
             const annot = findAnnot(annots, id);
             if (annot.hasInkList()) {
               const strokes = annot.getInkList();
@@ -696,13 +905,16 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
             } else if (annot.hasVertices()) {
               const vertices = annot.getVertices();
               annot.setVertices(scalePoints(vertices, vertices, sx, sy));
+            } else if (changeCallout(page, annot, (points) => scalePoints(points, points, sx, sy))) {
+              // Its box and line have been scaled together.
             } else if (annot.hasRect() && !annot.hasQuadPoints()) {
               const [x0, y0, x1, y1] = annot.getRect();
               annot.setRect([x0, y0, x0 + (x1 - x0) * sx, y0 + (y1 - y0) * sy]);
             } else {
               throw new Error("This kind of annotation cannot be resized");
             }
-            annot.update();
+            remeasure(page, annot);
+            changed(page, annot);
           }),
         false,
       );

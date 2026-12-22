@@ -36,7 +36,33 @@ export type Quad = [number, number, number, number, number, number, number, numb
 /** Red, green, blue, each 0 to 1. */
 export type Rgb = [number, number, number];
 
-export type MarkupType = "Highlight" | "Underline" | "StrikeOut";
+export type MarkupType = "Highlight" | "Underline" | "StrikeOut" | "Squiggly";
+
+/** The standard rubber stamps. */
+export type StampName =
+  | "Approved"
+  | "Draft"
+  | "Confidential"
+  | "Final"
+  | "NotApproved"
+  | "ForComment"
+  | "Void"
+  | "Expired"
+  | "Sold"
+  | "TopSecret"
+  | "AsIs"
+  | "Departmental"
+  | "Experimental"
+  | "ForPublicRelease"
+  | "NotForPublicRelease";
+
+export type MeasureKind = "distance" | "perimeter" | "area";
+
+/** The scale of a drawing: how many points on the page stand for one `unit`, such as "mm". */
+export interface MeasureScale {
+  pointsPerUnit: number;
+  unit: string;
+}
 
 /** What is needed to create each kind of annotation. */
 export type AnnotSpec =
@@ -47,7 +73,29 @@ export type AnnotSpec =
   | { type: "FreeText"; rect: Rect; text: string; color: Rgb; fontSize: number }
   | { type: "Text"; at: Point; text: string; color: Rgb }
   /** A picture placed on the page, such as a scanned signature (PNG or JPEG bytes). */
-  | { type: "Stamp"; rect: Rect; image: Uint8Array };
+  | { type: "Stamp"; rect: Rect; image: Uint8Array }
+  /**
+   * A shape or path through `points`. `cloudy` gives a Polygon the scalloped
+   * border of a revision cloud. The `fill` of a PolyLine is kept but does not
+   * show: PDF uses it only for line endings.
+   */
+  | { type: "Polygon" | "PolyLine"; points: Point[]; color: Rgb; width: number; fill?: Rgb | null; cloudy?: boolean }
+  /** A text box with a line to an arrow at `tip`, bending at `knee` or straight without one. */
+  | { type: "Callout"; rect: Rect; tip: Point; knee?: Point; text: string; color: Rgb; fontSize: number }
+  /** Text to insert at `at`, which the mark's tip points to. */
+  | { type: "Caret"; at: Point; text: string; color: Rgb }
+  /** Text to put in place of what `quads` cover: a StrikeOut and a Caret, which are deleted together. */
+  | { type: "Replace"; quads: Quad[]; text: string; color: Rgb }
+  /** A standard stamp, drawn as large as fits in `rect` at its own proportions (3.8 to 1). */
+  | { type: "NamedStamp"; rect: Rect; name: StampName }
+  /** A file pinned to the page, shown as an icon with its top-left corner at `at`. */
+  | { type: "FileAttachment"; at: Point; name: string; bytes: Uint8Array; description?: string }
+  /**
+   * A measurement, with its value as contents (see measure). A distance has
+   * exactly two points, and its value is written along the line; the others
+   * show only their outline.
+   */
+  | { type: "Measure"; kind: MeasureKind; points: Point[]; color: Rgb; width: number; scale: MeasureScale };
 
 export interface AnnotInfo {
   /** Stable for the life of the annotation, including across undo and redo. */
@@ -56,13 +104,48 @@ export interface AnnotInfo {
   bounds: Rect;
   contents: string;
   color: Rgb | null;
-  /** False for text markup, which is tied to the text it covers. */
+  /** False for text markup, which is tied to the text it covers, and for marks grouped with some. */
   movable: boolean;
   /** True when `contents` is the annotation's visible or pop-up text. */
   hasText: boolean;
   resizable: boolean;
   /** Resizing should scale width and height together (drawings, pictures). */
   keepAspect: boolean;
+  /** Who wrote it; empty when it does not say. */
+  author: string;
+  subject: string;
+  /** 0 (invisible) to 1. */
+  opacity: number;
+  /** In points; null for kinds that have no border or line. */
+  borderWidth: number | null;
+  /** ISO 8601, or null when missing or unreadable. */
+  created: string | null;
+  modified: string | null;
+  /** Id of the annotation on the same page that this one replies to or is grouped with. */
+  replyTo: number | null;
+  /** The colour inside a shape or behind a text box; null for none. */
+  fill: Rgb | null;
+}
+
+/** An answer to a comment, or to another answer to it. */
+export interface ReplyInfo {
+  id: number;
+  author: string;
+  text: string;
+  created: string | null;
+  modified: string | null;
+}
+
+/** An annotation as the review panel lists it. */
+export interface CommentInfo extends AnnotInfo {
+  /** Every reply to it at any depth, oldest first. */
+  replies: ReplyInfo[];
+}
+
+export interface PageComments {
+  /** Zero-based. */
+  page: number;
+  comments: CommentInfo[];
 }
 
 export type FieldKind = "text" | "checkbox" | "radio" | "combo" | "list" | "other";
@@ -87,6 +170,14 @@ export interface FieldInfo {
 export interface AnnotPatch {
   text?: string;
   color?: Rgb;
+  /** 0 (invisible) to 1. */
+  opacity?: number;
+  /** In points; an error for kinds whose AnnotInfo has a null borderWidth. */
+  borderWidth?: number;
+  author?: string;
+  subject?: string;
+  /** Null for none; a colour is an error for kinds that cannot be filled. */
+  fill?: Rgb | null;
 }
 
 export interface TextSelection {
@@ -225,13 +316,29 @@ export interface EngineApi {
   /** Build a new PDF from the given pages; the open document is unchanged. */
   extractPages(indices: number[]): Uint8Array;
 
+  /** The annotations on a page, without the replies to them (see comments). */
   getAnnotations(page: number): AnnotInfo[];
   addAnnotation(page: number, spec: AnnotSpec): DocInfo;
   moveAnnotation(page: number, id: number, dx: number, dy: number): DocInfo;
   updateAnnotation(page: number, id: number, patch: AnnotPatch): DocInfo;
+  /** Delete an annotation, with the replies to it and anything it is grouped with. */
   deleteAnnotation(page: number, id: number): DocInfo;
   /** Scale an annotation by the given factors, keeping its top-left corner fixed. */
   resizeAnnotation(page: number, id: number, sx: number, sy: number): DocInfo;
+  /** The name to put on annotations and replies made from now on; empty for none. Not an edit. */
+  setAuthor(name: string): void;
+
+  /**
+   * The annotations on `count` pages from page `from`, each with its replies.
+   * Pages with none are left out, as are form fields, links and pop-ups.
+   * Quick enough to go through a long document a stretch at a time.
+   */
+  comments(from: number, count: number): PageComments[];
+  /** Answer an annotation, or a reply to one. Replies are not drawn on the page. */
+  addReply(page: number, id: number, text: string): DocInfo;
+  updateReply(page: number, replyId: number, text: string): DocInfo;
+  /** Delete one reply. Answers to it are kept, as answers to what it answered. */
+  deleteReply(page: number, replyId: number): DocInfo;
 
   getFields(page: number): FieldInfo[];
   /** Set the value of a text field, or the selected option of a combo or list box. */
