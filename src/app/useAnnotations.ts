@@ -298,6 +298,18 @@ export function useAnnotations({
       setSelectedAnnot({ page, info: { ...info, color: rgb } });
     });
 
+  /** The line thickness of the selected annotation, if it has one; otherwise of what is drawn next. */
+  const selectedWidth = tool === "select" ? (selectedAnnot?.info.borderWidth ?? null) : null;
+  const pickStrokeWidth = (width: number) => {
+    if (selectedWidth === null || !selectedAnnot) return void setStrokeWidth(width);
+    const { page, info } = selectedAnnot;
+    return run(async () => {
+      const result = await engine.call("updateAnnotation", page, info.id, { borderWidth: width });
+      applyInfo(result, { select: [...selection], keepAnnotation: true });
+      setSelectedAnnot({ page, info: { ...info, borderWidth: width } });
+    });
+  };
+
   /** How solid the selected annotation is drawn, from 0 to 1. */
   const setOpacity = (opacity: number) =>
     run(async () => {
@@ -310,6 +322,8 @@ export function useAnnotations({
 
   return {
     setOpacity,
+    selectedWidth,
+    pickStrokeWidth,
     colors,
     colorGroup,
     activeColor,

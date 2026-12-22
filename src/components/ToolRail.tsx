@@ -245,7 +245,7 @@ export function ToolRail(props: Props) {
               label="Line thickness for drawing tools"
               isLabelHidden
               size="sm"
-              options={props.strokeWidths.map((w) => ({ value: String(w), label: `${w} pt` }))}
+              options={[...new Set([...props.strokeWidths, props.strokeWidth])].sort((a, b) => a - b).map((w) => ({ value: String(w), label: `${+w.toFixed(2)} pt` }))}
               value={String(props.strokeWidth)}
               onChange={(value) => props.onStrokeWidth(Number(value))}
             />

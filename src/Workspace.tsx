@@ -165,7 +165,6 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     colorGroup,
     activeColor,
     strokeWidth,
-    setStrokeWidth,
     pickColor,
     annotate,
     moveAnnotation,
@@ -182,6 +181,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     pasteImage,
     pasteText,
     setOpacity,
+    selectedWidth,
+    pickStrokeWidth,
   } = useAnnotations({
     engine,
     dialogs,
@@ -622,8 +623,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                 canPickColor={tool !== "select" || !!selectedAnnot}
                 onPickColor={pickColor}
                 strokeWidths={STROKE_WIDTHS}
-                strokeWidth={strokeWidth}
-                onStrokeWidth={setStrokeWidth}
+                strokeWidth={selectedWidth ?? strokeWidth}
+                onStrokeWidth={pickStrokeWidth}
                 opacity={tool === "select" && selectedAnnot ? selectedAnnot.info.opacity : null}
                 onOpacity={setOpacity}
                 deleteTarget={deleteTarget}

@@ -299,5 +299,17 @@ test("a comment picked in the list is shown and selected on its page", async ({ 
   await page.getByRole("option", { name: "50% solid" }).click();
   await expect(page.locator(".app:not([data-behind]) .status")).toContainText("(unsaved)");
   await expect(solid).toContainText("50% solid");
+  // And its line made heavier.
+  const thickness = page.getByRole("combobox", { name: "Line thickness for drawing tools" });
+  await expect(thickness).toContainText("2 pt");
+  await thickness.click();
+  await page.getByRole("option", { name: "8 pt" }).click();
+  await expect(thickness).toContainText("8 pt");
+  await page.keyboard.press("Escape");
+  await page.locator(".viewer").hover();
+  await page.keyboard.press("Control+z");
+  await cards(page).first().click();
+  await page.getByRole("button", { name: "Color and thickness" }).click();
+  await expect(thickness).toContainText("2 pt");
   expect(errors).toEqual([]);
 });
