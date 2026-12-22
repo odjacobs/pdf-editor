@@ -115,7 +115,8 @@ export function makeCaret(annot: MuPDF.PDFAnnotation, at: Point, text: string, c
 
 /**
  * Fill in the two marks that stand for replacing text, as Acrobat writes
- * them: the caret, which holds the new text, is grouped with the strike-out.
+ * them: the caret holds the new text and is the comment; the strike-out is
+ * grouped with it. (The other way about, Acrobat lists the strike-out, which has no text.)
  */
 export function makeReplace(doc: MuPDF.PDFDocument, strike: MuPDF.PDFAnnotation, caret: MuPDF.PDFAnnotation, spec: Spec<"Replace">) {
   const last = spec.quads.at(-1);
@@ -128,8 +129,8 @@ export function makeReplace(doc: MuPDF.PDFDocument, strike: MuPDF.PDFAnnotation,
   makeCaret(caret, [bottomX + (topX - bottomX) * 0.2, bottomY + (topY - bottomY) * 0.2], spec.text, spec.color);
   const object = caret.getObject();
   object.put("IT", "Replace");
-  object.put("IRT", doc.newIndirect(strike.getObject().asIndirect()));
-  object.put("RT", "Group");
+  strike.getObject().put("IRT", doc.newIndirect(object.asIndirect()));
+  strike.getObject().put("RT", "Group");
 }
 
 export function makeFileAttachment(

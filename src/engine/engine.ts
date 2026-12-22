@@ -337,7 +337,11 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     const id = annotId(annot);
     const object = annot.getObject();
     const entry = entries.find((e) => e.id === id);
-    const tied = MARKUP_TYPES.includes(type) || (entry?.grouped && MARKUP_TYPES.includes(entries.find((e) => e.id === entry.parent)?.subtype ?? ""));
+    // Text markup stays on its text, and so does anything grouped with some: the caret of a text replacement.
+    const tied =
+      MARKUP_TYPES.includes(type) ||
+      (entry?.grouped && MARKUP_TYPES.includes(entries.find((e) => e.id === entry.parent)?.subtype ?? "")) ||
+      entries.some((e) => e.grouped && e.parent === entry?.id && MARKUP_TYPES.includes(e.subtype));
     return {
       id,
       type,
@@ -665,14 +669,18 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         const entries = readEntries(d.findPage(index));
         if (!entries.length) continue;
         const roots = replyRoots(entries);
+        // A mark grouped with another is part of that one's comment, not one of its own:
+        // the strike-out of a text replacement, under the caret that holds the new text.
+        const partOf = new Map(entries.filter((e) => e.grouped && e.parent !== null).map((e) => [e.id, e.parent!]));
         const comments = withPage(index, (_page, annots) =>
           annots
-            .filter((a) => entries.some((e) => e.id === annotId(a)) && !roots.has(annotId(a)))
+            .filter((a) => entries.some((e) => e.id === annotId(a)) && !roots.has(annotId(a)) && !partOf.has(annotId(a)))
             .map((a): CommentInfo => ({ ...annotInfo(a, entries), replies: [] })),
         );
         const byId = new Map(comments.map((c) => [c.id, c]));
         for (const { id, object } of entries) {
-          byId.get(roots.get(id) ?? -1)?.replies.push({
+          const root = roots.get(id) ?? -1;
+          byId.get(partOf.get(root) ?? root)?.replies.push({
             id,
             author: textEntry(object, "T"),
             text: textEntry(object, "Contents"),

@@ -143,8 +143,9 @@ describe("replies", () => {
     engine.addAnnotation(0, { type: "Replace", quads: [[72, 300, 200, 300, 72, 315, 200, 315]], text: "new", color: [1, 0, 0] });
     const [strike, caret] = engine.getAnnotations(0);
     engine.addReply(0, caret.id, "why?");
-    // The caret is not a reply: it is listed itself, pointing at the strike-out.
-    expect(engine.comments(0, 1)[0].comments.map((c) => [c.type, c.replyTo, c.replies.length])).toEqual([["StrikeOut", null, 0], ["Caret", strike.id, 1]]);
+    engine.addReply(0, strike.id, "because");
+    // One comment for the two marks: the caret, which holds the new text. Replies to either half are its replies.
+    expect(engine.comments(0, 1)[0].comments.map((c) => [c.type, c.contents, c.replyTo, c.replies.map((r) => r.text)])).toEqual([["Caret", "new", null, ["why?", "because"]]]);
     engine.deleteAnnotation(0, strike.id);
     expect(raw(engine).findPage(0).get("Annots").length).toBe(0);
   });

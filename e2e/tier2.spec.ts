@@ -146,17 +146,17 @@ test("each markup tool leaves its kind of comment on the page", async ({ page })
   await tool(page, "Insert text", "Replace text");
   await drag(page, [75, 148], [160, 148]);
   await type(page, "Stay");
-  // The struck-out text and the mark that carries its replacement.
-  await count(8);
+  // One comment, though two marks: the struck-out text and the mark that carries its replacement.
+  await count(7);
 
   await tool(page, "Approved", "Confidential");
   await click(page, 450, 450);
-  await count(9);
+  await count(8);
 
   // A callout is a text box with a pointer, a cloud a polygon with a cloudy edge, and
-  // a replacement a strike-out with an insertion: each is listed as what it is in the file.
+  // a replacement an insertion with a strike-out: each is listed as what it is in the file.
   expect(await kinds()).toEqual(
-    ["Connected lines", "Inserted text", "Inserted text", "Polygon", "Polygon", "Squiggly underline", "Stamp", "Strikethrough", "Text box"].sort(),
+    ["Connected lines", "Inserted text", "Inserted text", "Polygon", "Polygon", "Squiggly underline", "Stamp", "Text box"].sort(),
   );
   await expect(page.locator(".comments-panel")).toContainText("and weighed");
   await expect(page.locator(".comments-panel")).toContainText("Stay");

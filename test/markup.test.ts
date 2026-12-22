@@ -152,12 +152,12 @@ describe("what is written", () => {
     expect(line([350, 500])).toBe("[350 292 350 452]");
   });
 
-  it("a replacement is a strike-out with a caret grouped with it", () => {
+  it("a replacement is a caret with a strike-out grouped with it", () => {
     const [strike, caret] = object("replacement");
     expect(strike.get("IT").asName()).toBe("StrikeOutTextEdit");
-    expect(strike.get("IRT").isNull()).toBe(true);
-    expect(caret.get("IRT").asIndirect()).toBe(strike.asIndirect());
-    expect(caret.get("RT").asName()).toBe("Group");
+    expect(caret.get("IRT").isNull()).toBe(true);
+    expect(strike.get("IRT").asIndirect()).toBe(caret.asIndirect());
+    expect(strike.get("RT").asName()).toBe("Group");
     expect(caret.get("IT").asName()).toBe("Replace");
     expect(caret.get("Contents").asString()).toBe("better words");
   });
@@ -213,8 +213,8 @@ describe("changing them", () => {
       expect(engine.getAnnotations(0)).toHaveLength(0);
       engine.undo();
       const [strike, caret] = engine.getAnnotations(0);
-      expect(strike).toMatchObject({ type: "StrikeOut", replyTo: null, movable: false });
-      expect(caret).toMatchObject({ type: "Caret", replyTo: strike.id, movable: false, resizable: false, contents: "better words" });
+      expect(strike).toMatchObject({ type: "StrikeOut", replyTo: caret.id, movable: false });
+      expect(caret).toMatchObject({ type: "Caret", replyTo: null, movable: false, resizable: false, contents: "better words" });
     }
   });
 
