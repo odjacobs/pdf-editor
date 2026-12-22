@@ -1,10 +1,12 @@
 import type { AttachmentInfo, LayerInfo } from "./extras";
 import type { DocumentProperties, OutlineNode, PageLink } from "./navigation";
+import type { Background, HeaderFooter, LabelRange, Margins, PageBoxes, PageSize, SplitBy, SplitPart, Stamped, Watermark } from "./organize-types";
 import type { RandomAccess } from "./revisions";
 import type { PageHits, SearchOptions } from "./search";
 
 export type { AttachmentInfo, DocumentProperties, LayerInfo, OutlineNode, PageHits, PageLink, SearchOptions };
 export type { SearchHit } from "./search";
+export type * from "./organize-types";
 
 /** Page size in PDF points (1/72 inch), after the page's rotation is applied. */
 export interface PageInfo {
@@ -313,8 +315,35 @@ export interface EngineApi {
    * page `to` in the current numbering (so `to` = page count means the end).
    */
   movePages(indices: number[], to: number): DocInfo;
-  /** Insert every page of another PDF before page `at`. */
-  insertPdf(bytes: Uint8Array, at: number, password?: string): DocInfo;
+  /**
+   * Insert every page of another PDF before page `at`, with its comments, links and form
+   * fields. With `bookmarks`, its bookmarks come too, under one named `bookmarks.name` when given.
+   */
+  insertPdf(bytes: Uint8Array, at: number, password?: string, bookmarks?: { name?: string }): DocInfo;
+  insertBlankPages(at: number, count: number, size: PageSize): DocInfo;
+  /**
+   * Put the content of another PDF's pages, from `sourceFrom`, in place of `count` pages from `at`.
+   * Bookmarks and links to those pages, and the comments on them, stay.
+   */
+  replacePages(at: number, count: number, bytes: Uint8Array, sourceFrom: number, password?: string): DocInfo;
+  pageBoxes(page: number): PageBoxes;
+  /** Trim the visible page by these margins, measured from the edges of the whole sheet; all zeros shows the whole sheet again. */
+  cropPages(pages: number[], margins: Margins): DocInfo;
+  resizePages(pages: number[], size: PageSize, options: { scaleContent: boolean; anchor: "center" | "top-left" }): DocInfo;
+  /** How the pages are numbered for the reader ("iv", "A-3"), as ranges, and as the labels of some pages. */
+  labelRanges(): LabelRange[];
+  setLabelRanges(ranges: LabelRange[]): DocInfo;
+  pageLabels(from: number, count: number): string[];
+  /** The header and footer, watermark and background this app has put on the pages. */
+  stamped(): Stamped;
+  /** Each puts its kind on the pages in place of what was there; null takes it off. */
+  setHeaderFooter(spec: HeaderFooter | null): DocInfo;
+  setWatermark(spec: Watermark | null): DocInfo;
+  setBackground(spec: Background | null): DocInfo;
+  /** The files that splitting the document this way would make. */
+  splitPlan(by: SplitBy): SplitPart[];
+  /** One of those files; the open document is unchanged. */
+  extractPart(part: SplitPart): Uint8Array;
   /** Build a new PDF from the given pages; the open document is unchanged. */
   extractPages(indices: number[]): Uint8Array;
 

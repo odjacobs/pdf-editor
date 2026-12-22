@@ -1,0 +1,84 @@
+/* The organize pages dialogs. Colors are the ones styles.css takes from the theme. */
+.organize-body { max-height: 80vh; overflow: auto; }
+.organize-body .organize-error { color: var(--color-text-error); }
+.organize-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.organize-range, .organize-fields { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.organize-split { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; }
+.organize-split > .organize-fields { flex: 1 1 320px; }
+.organize-pair, .organize-four, .organize-slots { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.organize-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.organize-four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.organize-inserts { display: flex; flex-wrap: wrap; gap: 6px; }
+.organize-group, .organize-swatches { margin: 0; padding: 0; border: 0; min-width: 0; }
+.organize-group { display: flex; flex-direction: column; gap: 8px; }
+.organize-group legend, .organize-swatches legend { padding: 0; margin-bottom: 6px; }
+.organize-swatches { display: flex; flex-wrap: wrap; gap: 8px; }
+.organize-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+
+/* Lists and tables */
+.organize-scroll { max-height: 300px; overflow: auto; }
+.organize-table { width: 100%; border-collapse: collapse; }
+.organize-table th, .organize-table td { padding: 4px 6px; text-align: left; vertical-align: top; }
+.organize-table th { color: var(--muted); font-weight: 500; }
+.organize-files { margin: 0; padding: 0; list-style: none; max-height: 320px; overflow: auto; }
+.organize-files li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+.organize-files li + li { margin-top: 4px; }
+.organize-files li:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.organize-files li.organize-dragged { opacity: 0.5; }
+.organize-files li.organize-target { border-color: var(--accent); }
+.organize-grip { color: var(--muted); }
+.organize-file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.organize-file-info { flex: none; color: var(--muted); }
+
+/* Page pictures and what is drawn over them */
+.organize-stage { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.organize-stage figcaption { max-width: 340px; color: var(--muted); }
+.organize-page { position: relative; overflow: hidden; flex: none; background: #fff; isolation: isolate; }
+.organize-page > canvas { display: block; width: 100%; height: 100%; }
+.organize-page-note { position: absolute; inset: 0; display: grid; place-items: center; color: #444; }
+.organize-layer { position: absolute; inset: 0; pointer-events: none; }
+.organize-under { mix-blend-mode: multiply; }
+.organize-stamp { position: absolute; max-width: none; line-height: 1; white-space: pre; pointer-events: none; }
+
+/* Cropping: the whole sheet, the visible page on it, and the rectangle to keep */
+.organize-sheet {
+  position: relative;
+  overflow: hidden;
+  background: repeating-linear-gradient(45deg, #777 0 4px, #999 4px 8px);
+  touch-action: none;
+}
+.organize-visible { position: absolute; }
+.organize-crop {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  box-shadow: 0 0 0 9999px #0008;
+  cursor: move;
+}
+.organize-handle { position: absolute; width: 11px; height: 11px; box-sizing: border-box; background: var(--accent); border: 1px solid #fff; }
+.organize-handle:focus-visible, .organize-crop:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+/* Kept inside the rectangle, so that one at the edge of the sheet can still be reached. */
+.organize-grip-left { left: 0; top: calc(50% - 5px); cursor: ew-resize; }
+.organize-grip-right { right: 0; top: calc(50% - 5px); cursor: ew-resize; }
+.organize-grip-top { top: 0; left: calc(50% - 5px); cursor: ns-resize; }
+.organize-grip-bottom { bottom: 0; left: calc(50% - 5px); cursor: ns-resize; }
+.organize-grip-left-top { left: 0; top: 0; cursor: nwse-resize; }
+.organize-grip-right-top { right: 0; top: 0; cursor: nesw-resize; }
+.organize-grip-left-bottom { left: 0; bottom: 0; cursor: nesw-resize; }
+.organize-grip-right-bottom { right: 0; bottom: 0; cursor: nwse-resize; }
+
+/* The nine places a watermark can go */
+.organize-positions { display: grid; grid-template-columns: repeat(3, 26px); gap: 4px; }
+.organize-positions button { width: 26px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
+.organize-positions button[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+.organize-positions button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }

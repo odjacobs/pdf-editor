@@ -15,6 +15,8 @@ import {
   remeasure,
 } from "./markup";
 import { links, outline, properties } from "./navigation";
+import * as organize from "./organize";
+import * as stamping from "./stamping";
 import { exportFdf, exportXfdf, importFdf, importXfdf, type ImportResult } from "./xfdf";
 import { searchPages } from "./search";
 import type * as MuPDF from "mupdf";
@@ -61,6 +63,7 @@ const SAVE_OPTIONS = "garbage=4,compress=yes,objstms=yes";
 
 /** A fresh engine with no document open. */
 export function createEngine(mupdf: typeof MuPDF): EngineApi {
+  stamping.useMupdf(mupdf);
   let textEditor: ReturnType<typeof createTextEditor> | null = null;
   const texts = () => (textEditor ??= createTextEditor(mupdf));
   let doc: MuPDF.PDFDocument | null = null;
@@ -618,22 +621,81 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       });
     },
 
-    insertPdf(bytes, at, password) {
+    insertPdf(bytes, at, password, bookmarks) {
       const source = openPdf(bytes, password);
       try {
         return edit("Insert pages", (d) => {
           if (!Number.isInteger(at) || at < 0 || at > d.countPages()) {
             throw new Error("Page number out of range");
           }
-          // A graft map copies shared resources (fonts, images) only once.
-          const map = d.newGraftMap();
-          const count = source.countPages();
-          for (let i = 0; i < count; i++) map.graftPage(at + i, source, i);
-          map.destroy();
+          organize.appendDocument(d, source, at, { bookmarks: !!bookmarks, name: bookmarks?.name });
         });
       } finally {
         source.destroy();
       }
+    },
+
+    insertBlankPages(at, count, size) {
+      return edit("Insert blank pages", (d) => organize.insertBlankPages(d, at, count, size));
+    },
+
+    replacePages(at, count, bytes, sourceFrom, password) {
+      const source = openPdf(bytes, password);
+      try {
+        // The old content is still in the file until it is written out whole.
+        return edit("Replace pages", (d) => organize.replacePages(d, at, count, source, sourceFrom), true, true);
+      } finally {
+        source.destroy();
+      }
+    },
+
+    pageBoxes(page) {
+      return organize.pageBoxes(requireDoc(), page);
+    },
+
+    cropPages(pages, margins) {
+      return edit("Crop pages", (d) => organize.cropPages(d, pages, margins));
+    },
+
+    resizePages(pages, size, options) {
+      return edit("Resize pages", (d) => organize.resizePages(d, pages, size, options));
+    },
+
+    labelRanges() {
+      return organize.labelRanges(requireDoc());
+    },
+
+    setLabelRanges(ranges) {
+      return edit("Number pages", (d) => organize.setLabelRanges(d, ranges), false);
+    },
+
+    pageLabels(from, count) {
+      return organize.pageLabels(requireDoc(), from, count);
+    },
+
+    stamped() {
+      return stamping.stamped(requireDoc());
+    },
+
+    // Taking one of these off is the point of the edit when the spec is null: the next save must really remove it.
+    setHeaderFooter(spec) {
+      return edit(spec ? "Header and footer" : "Remove header and footer", (d) => stamping.setHeaderFooter(d, spec), false, !spec);
+    },
+
+    setWatermark(spec) {
+      return edit(spec ? "Watermark" : "Remove watermark", (d) => stamping.setWatermark(d, spec), false, !spec);
+    },
+
+    setBackground(spec) {
+      return edit(spec ? "Background" : "Remove background", (d) => stamping.setBackground(d, spec), false, !spec);
+    },
+
+    splitPlan(by) {
+      return organize.splitPlan(requireDoc(), by);
+    },
+
+    extractPart(part) {
+      return organize.extractPart(requireDoc(), part);
     },
 
     extractPages(indices) {

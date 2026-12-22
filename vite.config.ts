@@ -22,8 +22,9 @@ export default defineConfig({
     // with its own copy of React, and the page fails until it is reloaded.
     // Add new entry points here as they come into use.
     include: [
-      "AppShell", "Banner", "Button", "CheckboxInput", "Dialog", "Divider", "DropdownMenu", "EmptyState",
-      "Popover", "Resizable", "Selector", "TextInput", "ToggleButton", "Toolbar", "theme",
+      "AppShell", "Banner", "Button", "CheckboxInput", "Dialog", "Divider", "DropdownMenu",
+      "EmptyState", "Popover", "ProgressBar", "RadioList", "Resizable", "Selector", "Slider",
+      "TextInput", "ToggleButton", "Toolbar", "theme",
     ]
       .map((name) => `@astryxdesign/core/${name}`)
       .concat("@astryxdesign/theme-neutral/built", "lucide-react"),

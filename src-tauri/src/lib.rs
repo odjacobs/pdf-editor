@@ -35,6 +35,8 @@ pub fn run() {
       files::file_size,
       files::save_whole,
       files::save_append,
+      files::pick_folder,
+      files::save_in_folder,
       recent::recent_files,
       recent::open_recent,
       recent::forget_recent,

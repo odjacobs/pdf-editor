@@ -132,6 +132,68 @@ pub async fn pick_save(app: AppHandle, files: State<'_, Files>, suggested: Strin
   }
 }
 
+/// Ask for a folder to save several files into. It is held like a picked file; the page gets its number and name.
+#[tauri::command]
+pub async fn pick_folder(app: AppHandle, files: State<'_, Files>) -> Result<Option<Picked>, String> {
+  match app.dialog().file().blocking_pick_folder() {
+    Some(picked) => Ok(Some(files.add(picked.into_path().map_err(|e| e.to_string())?))),
+    None => Ok(None),
+  }
+}
+
+/// A file name the page sent in a header, where only plain characters travel: `%41` for a byte.
+fn unescaped(text: &str) -> Option<String> {
+  let bytes = text.as_bytes();
+  let mut out = Vec::with_capacity(bytes.len());
+  let mut i = 0;
+  while i < bytes.len() {
+    if bytes[i] == b'%' {
+      let hex = std::str::from_utf8(bytes.get(i + 1..i + 3)?).ok()?;
+      out.push(u8::from_str_radix(hex, 16).ok()?);
+      i += 3;
+    } else {
+      out.push(bytes[i]);
+      i += 1;
+    }
+  }
+  String::from_utf8(out).ok()
+}
+
+/// Whether `name` is the name of a file and nothing more: no folders, no way out of the folder it goes in.
+fn plain_name(name: &str) -> bool {
+  let reserved = |c: char| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|');
+  !name.is_empty() && name.len() <= 200 && name != "." && name != ".." && !name.chars().any(reserved) && !name.ends_with(['.', ' '])
+}
+
+/// Write the request's bytes as a new file called `name` in the folder `dest`.
+/// Nothing is ever written over: a name already taken gets a number after it.
+/// Resolves to the name used.
+#[tauri::command]
+pub async fn save_in_folder(files: State<'_, Files>, request: Request<'_>) -> Result<String, String> {
+  let folder = files.path(header(&request, "dest")?)?;
+  let name = unescaped(&header::<String>(&request, "name")?).filter(|name| plain_name(name)).ok_or("That is not a usable file name")?;
+  if !folder.is_dir() {
+    return Err("That folder is no longer there".into());
+  }
+  let bytes = body(&request)?;
+  let (stem, extension) = match name.rfind('.') {
+    Some(dot) if dot > 0 => (&name[..dot], &name[dot..]),
+    _ => (name.as_str(), ""),
+  };
+  for attempt in 1..1000 {
+    let candidate = if attempt == 1 { name.clone() } else { format!("{stem} ({attempt}){extension}") };
+    match fs::OpenOptions::new().write(true).create_new(true).open(folder.join(&candidate)) {
+      Ok(mut out) => {
+        out.write_all(bytes).and_then(|_| out.sync_all()).map_err(|e| e.to_string())?;
+        return Ok(candidate);
+      }
+      Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+      Err(e) => return Err(e.to_string()),
+    }
+  }
+  Err("Too many files with that name are already in the folder".into())
+}
+
 /// What the page is told when the user drops a file on the window.
 #[derive(Serialize, Clone)]
 struct Dropped {

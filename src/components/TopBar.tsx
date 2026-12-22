@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import type { OrganizeKind } from "../app/useOrganize";
 import { SCALES, type useReview } from "../app/useReview";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import type { OpenDoc } from "../app/useDocument";
@@ -45,6 +46,8 @@ interface Props {
   /** Reviewing: the user's name, exchanging comments, the measuring scale. */
   review: ReturnType<typeof useReview>;
   showComments: () => unknown;
+  /** Open one of the dialogs for organizing pages. */
+  organize: (kind: OrganizeKind) => unknown;
 }
 
 /** A menu row's label, ticked when it is the choice in effect. */
@@ -79,6 +82,7 @@ export function TopBar({
   clearRecent,
   review,
   showComments,
+  organize,
 }: Props) {
   const { fit, pageLayout } = view;
   const { zoom, current, goToPage, zoomIn, zoomOut, fitWidth } = view;
@@ -169,6 +173,25 @@ export function TopBar({
                   isDisabled: !deleteTarget,
                   onClick: () => void confirmDelete(),
                 },
+              ]}
+            />
+            <DropdownMenu
+              button={{ label: "Pages", variant: "ghost" }}
+              hasChevron={false}
+              menuWidth={280}
+              items={[
+                { label: "Combine files…", description: "Add other PDFs to this one", isDisabled: !doc || busy, onClick: () => void organize("merge") },
+                { label: "Split…", description: "Into several files", isDisabled: !doc || busy, onClick: () => void organize("split") },
+                { type: "divider" },
+                { label: "Insert blank pages…", isDisabled: !doc || busy, onClick: () => void organize("blank") },
+                { label: "Replace pages…", description: "With pages of another PDF", isDisabled: !doc || busy, onClick: () => void organize("replace") },
+                { label: "Crop…", isDisabled: !doc || busy, onClick: () => void organize("crop") },
+                { label: "Change page size…", isDisabled: !doc || busy, onClick: () => void organize("resize") },
+                { label: "Number pages…", description: "The page numbers readers see, such as i, ii, iii", isDisabled: !doc || busy, onClick: () => void organize("labels") },
+                { type: "divider" },
+                { label: "Header and footer…", description: "Page numbers, dates, Bates numbers", isDisabled: !doc || busy, onClick: () => void organize("headerFooter") },
+                { label: "Watermark…", isDisabled: !doc || busy, onClick: () => void organize("watermark") },
+                { label: "Background…", isDisabled: !doc || busy, onClick: () => void organize("background") },
               ]}
             />
             <DropdownMenu

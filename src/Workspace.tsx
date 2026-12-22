@@ -37,8 +37,9 @@ import { useSearch } from "./components/search/useSearch";
 import { CommentsPanel } from "./components/comments/CommentsPanel";
 import { useComments } from "./components/comments/useComments";
 import { useReview } from "./app/useReview";
+import { useOrganize } from "./app/useOrganize";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
-import { chooseSaveTarget, onFileDropped, openPath, pickPdf, readFile, saveNextTo, writePdf, type OpenedFile } from "./platform/files";
+import { chooseSaveTarget, onFileDropped, openPath, folderNextTo, pickPdf, readFile, saveNextTo, writePdf, type OpenedFile } from "./platform/files";
 
 /** What a workspace asks of the window around it. */
 export interface Shell {
@@ -199,6 +200,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     textSelection,
     signature,
   });
+  /** Combining, splitting, cropping and numbering pages, and what goes on every page. */
+  const organize = useOrganize({ engine, dialogs, doc, run, setError, applyInfo, current, targets });
   /** Whose comments these are, the list of them, and exchanging them. */
   const review = useReview({ engine, dialogs, doc, run, setError, applyInfo, selection, selectedAnnot, setSelectedAnnot, annotate });
 
@@ -490,6 +493,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
       (window as unknown as { __openPath?: unknown }).__openPath = async (path: string) =>
         handlers.current.load(await openPath(path));
       // And Save As to a path, in place of its dialog.
+      // And the folder a split goes into, in place of its dialog.
+      (window as unknown as { __folderNext?: unknown }).__folderNext = (path: string) => folderNextTo(path);
       (window as unknown as { __saveAs?: unknown }).__saveAs = async (path: string) => {
         await saveNextTo(path);
         return handlers.current.save(true);
@@ -525,6 +530,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   return (
     <div className={fullScreen ? "app full-screen" : "app"} data-behind={active ? undefined : ""} onDragOver={(e) => e.preventDefault()} onDrop={onAppDrop}>
       {dialogs.element}
+      {organize.element}
       {pageDialog === "insert" && doc && (
         <InsertDialog
           pageCount={pageCount}
@@ -604,6 +610,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
             openRecent={openRecentFile}
             clearRecent={clearRecentFiles}
             review={review}
+            organize={organize.open}
             showComments={showComments}
           />
         }

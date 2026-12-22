@@ -154,6 +154,65 @@ export function pickAnyFile(accept = ""): Promise<File | null> {
   });
 }
 
+/** Somewhere to put several new files: a folder on disk, or the browser's downloads. */
+export type Folder = FileSystemDirectoryHandle | NativeFile | "downloads";
+
+let folderAhead: NativeFile | undefined;
+/** Make the next folder asked for the one at `path`, without asking. Only a development build of the desktop app allows it, for tests. */
+export async function folderNextTo(path: string): Promise<void> {
+  folderAhead = await invoke<NativeFile>("open_path", { path });
+}
+
+/** Ask for a folder to save several files into. Null when the user backs out. */
+export async function chooseFolder(): Promise<Folder | null> {
+  if (isDesktop) {
+    if (folderAhead) {
+      const ahead = folderAhead;
+      folderAhead = undefined;
+      return ahead;
+    }
+    return invoke<NativeFile | null>("pick_folder");
+  }
+  const pick = (window as unknown as { showDirectoryPicker?: (options: { mode: "readwrite" }) => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker;
+  if (!pick) return "downloads";
+  try {
+    return await pick({ mode: "readwrite" });
+  } catch (err) {
+    if (isAbort(err)) return null;
+    throw err;
+  }
+}
+
+/** Where a folder is, as the user would recognise it. */
+export const folderName = (folder: Folder) => (folder === "downloads" ? "your downloads" : folder.name);
+
+/**
+ * Write a new file into a folder. Nothing is written over: a name already
+ * taken gets a number after it. Resolves to the name used.
+ */
+export async function writeInFolder(folder: Folder, name: string, bytes: Uint8Array): Promise<string> {
+  if (folder === "downloads") {
+    await writePdf(bytes, name, "download");
+    return name;
+  }
+  if ("id" in folder) return invoke<string>("save_in_folder", bytes, { dest: String(folder.id), name: encodeURIComponent(name) });
+  const dot = name.lastIndexOf(".");
+  const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let attempt = 1; attempt < 1000; attempt++) {
+    const candidate = attempt === 1 ? name : `${stem} (${attempt})${extension}`;
+    const taken = await folder.getFileHandle(candidate).then(
+      () => true,
+      () => false,
+    );
+    if (taken) continue;
+    const writable = await (await folder.getFileHandle(candidate, { create: true })).createWritable();
+    await writable.write(bytes as Uint8Array<ArrayBuffer>);
+    await writable.close();
+    return candidate;
+  }
+  throw new Error("Too many files with that name are already in the folder");
+}
+
 export async function saveNextTo(path: string): Promise<void> {
   chosenAhead = await invoke<NativeFile>("open_path", { path });
 }
