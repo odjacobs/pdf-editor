@@ -19,7 +19,20 @@ const NAMES: Record<string, string> = {
   Stamp: "Stamp",
   FileAttachment: "Attached file",
   Redact: "Redaction mark",
+  // By what an annotation is meant as, where that says more than its type.
+  FreeTextCallout: "Callout",
+  FreeTextTypeWriter: "Typed text",
+  PolygonCloud: "Cloud",
+  Replace: "Replacement text",
+  LineArrow: "Arrow",
+  LineDimension: "Distance",
+  PolyLineDimension: "Perimeter",
+  PolygonDimension: "Area",
 };
+
+/** The kind a comment is listed, filtered and sorted as: what it is meant as when that has a name here, else its type. */
+export const kindOf = (comment: { type: string; intent?: string | null }): string =>
+  comment.intent && Object.hasOwn(NAMES, comment.intent) ? comment.intent : comment.type;
 
 /** What to call a kind of annotation. */
 export function kindName(type: string): string {
@@ -100,7 +113,7 @@ export function commentSummary(pages: PageComments[], fileName: string): string 
   const sections = listed.map(({ page, comments }) => {
     const items = [...comments].sort(byPosition).map((c) => {
       const replies = c.replies.map((r) => entry("reply", "", r.author, timeOf(r), r.text)).join("\n");
-      return entry("comment", kindName(c.type), c.author, timeOf(c), c.contents, replies);
+      return entry("comment", kindName(kindOf(c)), c.author, timeOf(c), c.contents, replies);
     });
     return `<h2>Page ${page + 1}</h2>\n${items.join("\n")}`;
   });

@@ -6,7 +6,7 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import { slotAt, useLongScroll, useVisibleRange, type Slot } from "../virtual";
 import { CommentCard, type CardActions, type Confirm, type Draft } from "./CommentCard";
 import { keyOf, listItems, NO_FILTERS, type Entry, type Filters, type Item, type SortBy } from "./list";
-import { authorName, kindName, plural } from "./summary";
+import { authorName, kindName, kindOf, plural } from "./summary";
 import type { CommentInfo, CommentSource } from "./types";
 import { STRETCH, type useComments } from "./useComments";
 import "./comments.css";
@@ -89,7 +89,7 @@ export function CommentsPanel({ comments, source, selected, onSelect, author }: 
     const authors = new Set<string>();
     for (const page of pages) {
       for (const c of page.comments) {
-        kinds.add(c.type);
+        kinds.add(kindOf(c));
         authors.add(c.author);
       }
     }

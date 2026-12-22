@@ -20,7 +20,7 @@ import {
   SpellCheck,
   Eraser,
 } from "lucide-react";
-import { authorName, cssColor, formatDate, kindName, plural, shortDate, timeOf } from "./summary";
+import { authorName, cssColor, formatDate, kindName, kindOf, plural, shortDate, timeOf } from "./summary";
 import type { CommentInfo, Rgb } from "./types";
 
 const ICONS: Record<string, typeof Type> = {
@@ -190,7 +190,7 @@ export function CommentCard(props: Props) {
   const { itemKey: key, page, comment, showPage, author, now, active, tabbable, selected, draft, confirm, busy, expanded, actions } = props;
   const Icon = ICONS[comment.type] ?? MessageSquare;
   const tab = active ? 0 : -1;
-  const kind = kindName(comment.type);
+  const kind = kindName(kindOf(comment));
 
   const byline = (who: string, time: number | null) => (
     <>

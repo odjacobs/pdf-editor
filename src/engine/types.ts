@@ -123,6 +123,8 @@ export interface AnnotInfo {
   modified: string | null;
   /** Id of the annotation on the same page that this one replies to or is grouped with. */
   replyTo: number | null;
+  /** What the annotation is meant as, where its type alone does not say (the PDF's /IT): "FreeTextCallout", "PolygonCloud", "Replace", "LineDimension"; null when the file gives none. */
+  intent: string | null;
   /** The colour inside a shape or behind a text box; null for none. */
   fill: Rgb | null;
 }

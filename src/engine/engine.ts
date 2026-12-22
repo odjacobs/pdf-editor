@@ -359,6 +359,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       created: dateEntry(object, "CreationDate"),
       modified: dateEntry(object, "M"),
       replyTo: entry?.parent ?? null,
+      intent: object.get("IT").isName() ? object.get("IT").asName() : null,
       // What the PDF calls a text box's colour is its background; its text has a colour of its own.
       fill: toRgb(type === "FreeText" ? annot.getColor() : annot.hasInteriorColor() ? annot.getInteriorColor() : []),
     };

@@ -1,5 +1,5 @@
 // Which comments the panel shows, and in what order. No React here.
-import { authorName, byPosition, kindName, timeOf } from "./summary";
+import { authorName, byPosition, kindName, kindOf, timeOf } from "./summary";
 import type { CommentInfo, PageComments } from "./types";
 
 export type SortBy = "page" | "date" | "author" | "type";
@@ -36,14 +36,14 @@ export function listItems(pages: PageComments[], filters: Filters, sort: SortBy)
   // A chosen kind or author that no longer exists must not hide everything.
   const present = (chosen: ReadonlySet<string>, of: (c: CommentInfo) => string) =>
     chosen.size > 0 && pages.some((p) => p.comments.some((c) => chosen.has(of(c))));
-  const byKind = present(filters.kinds, (c) => c.type);
+  const byKind = present(filters.kinds, kindOf);
   const byAuthor = present(filters.authors, (c) => c.author);
 
   const entries: Entry[] = [];
   const found = new Set<number>();
   for (const { page, comments } of pages) {
     for (const comment of [...comments].sort(byPosition)) {
-      if (byKind && !filters.kinds.has(comment.type)) continue;
+      if (byKind && !filters.kinds.has(kindOf(comment))) continue;
       if (byAuthor && !filters.authors.has(comment.author)) continue;
       if (needle && !matchesText(comment, needle)) continue;
       entries.push({ key: keyOf(page, comment.id), page, comment });
@@ -65,7 +65,7 @@ export function listItems(pages: PageComments[], filters: Filters, sort: SortBy)
     const times = new Map(entries.map((e) => [e, timeOf(e.comment) ?? -Infinity]));
     entries.sort((a, b) => (times.get(b)! > times.get(a)! ? 1 : times.get(b)! < times.get(a)! ? -1 : 0));
   } else {
-    const name = sort === "author" ? (c: CommentInfo) => authorName(c.author) : (c: CommentInfo) => kindName(c.type);
+    const name = sort === "author" ? (c: CommentInfo) => authorName(c.author) : (c: CommentInfo) => kindName(kindOf(c));
     const collator = new Intl.Collator();
     entries.sort((a, b) => collator.compare(name(a.comment), name(b.comment)));
   }
