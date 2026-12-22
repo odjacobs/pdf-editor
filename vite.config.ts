@@ -10,7 +10,8 @@ export default defineConfig({
     strictPort: true,
     // Rust's build output changes constantly and holds file locks while
     // compiling, which crashes the watcher on Windows.
-    watch: { ignored: ["**/src-tauri/**"] },
+    // The benchmark folder holds very large files and build output.
+    watch: { ignored: ["**/src-tauri/**", "**/bench/corpus/**", "**/bench/.out/**"] },
   },
   // mupdf ships an ES module that loads its own .wasm via import.meta.url;
   // pre-bundling it breaks that lookup.

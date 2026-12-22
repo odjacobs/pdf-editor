@@ -56,6 +56,8 @@ export function PageCanvas({ engine, index, page, cssScale, revision, root, over
   const scale = cssScale * window.devicePixelRatio;
   const fullPixels = page.width * page.height * scale * scale;
   const inParts = fullPixels > WHOLE_LIMIT;
+  // The coarse picture is the same at every zoom, so zooming does not redraw it.
+  const wholeScale = inParts ? Math.sqrt(COARSE_PIXELS / (page.width * page.height)) : scale;
 
   useEffect(() => {
     if (!holder.current) return;
@@ -77,13 +79,12 @@ export function PageCanvas({ engine, index, page, cssScale, revision, root, over
       return;
     }
     const abort = new AbortController();
-    const wholeScale = inParts ? scale * Math.sqrt(COARSE_PIXELS / fullPixels) : scale;
     engine
       .render(index, wholeScale, page, abort.signal)
       .then((picture) => picture && paint(el, picture))
       .catch((err) => console.error(`Rendering page ${index + 1} failed`, err));
     return () => abort.abort();
-  }, [engine, index, page.width, page.height, cssScale, revision, visible, inParts]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engine, index, page.width, page.height, wholeScale, revision, visible]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The part on screen, sharp, for a page too large to draw whole.
   useEffect(() => {
@@ -97,8 +98,8 @@ export function PageCanvas({ engine, index, page, cssScale, revision, root, over
     }
     const width = Math.max(1, Math.round(page.width * scale));
     const height = Math.max(1, Math.round(page.height * scale));
-    /** The part of the page's picture the sharp canvas shows now. */
-    let drawn: Rect | null = null;
+    /** The part of the page's picture last asked for: shown, or on its way. */
+    let asked: Rect | null = null;
     let abort: AbortController | null = null;
     let frame = 0;
 
@@ -113,7 +114,8 @@ export function PageCanvas({ engine, index, page, cssScale, revision, root, over
       const x1 = Math.min(pageBox.width, view.right - pageBox.left) * kx;
       const y1 = Math.min(pageBox.height, view.bottom - pageBox.top) * ky;
       if (x1 <= x0 || y1 <= y0) return;
-      if (drawn && x0 >= drawn[0] && y0 >= drawn[1] && x1 <= drawn[2] && y1 <= drawn[3]) return;
+      // Also true while that picture is still being drawn: asking again would only start the work over.
+      if (asked && x0 >= asked[0] && y0 >= asked[1] && x1 <= asked[2] && y1 <= asked[3]) return;
       const [mx, my] = [view.width * kx * MARGIN, view.height * ky * MARGIN];
       const area: Rect = [
         Math.max(0, Math.floor(x0 - mx)),
@@ -123,6 +125,7 @@ export function PageCanvas({ engine, index, page, cssScale, revision, root, over
       ];
       abort?.abort();
       const mine = (abort = new AbortController());
+      asked = area;
       engine
         .render(index, scale, page, mine.signal, area)
         .then((picture) => {
@@ -134,9 +137,11 @@ export function PageCanvas({ engine, index, page, cssScale, revision, root, over
           el.style.width = `${((area[2] - area[0]) / width) * 100}%`;
           el.style.height = `${((area[3] - area[1]) / height) * 100}%`;
           el.style.display = "block";
-          drawn = area;
         })
-        .catch((err) => console.error(`Rendering page ${index + 1} failed`, err));
+        .catch((err) => {
+          if (asked === area) asked = null;
+          console.error(`Rendering page ${index + 1} failed`, err);
+        });
     };
     const schedule = () => {
       frame ||= requestAnimationFrame(update);

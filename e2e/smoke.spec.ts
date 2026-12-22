@@ -95,6 +95,47 @@ test.describe("large files", () => {
     expect(errors).toEqual([]);
   });
 
+  test("every page of a 5,000-page document can be reached at the highest zoom", async ({ page }) => {
+    test.skip(!fs.existsSync(corpus("text-5000.pdf")), "benchmark files not generated");
+    const errors = await open(page, "/bench/corpus/text-5000.pdf", 5000);
+    for (let i = 0; i < 7; i++) await page.keyboard.press("Control+=");
+    await expect(page.locator(".zoom-label")).toHaveText("800%");
+    // Taller than any browser lays out: the scrolling area is capped instead.
+    expect(await page.locator(".pages").evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(8_000_000);
+    /** Whether a page's picture is drawn under the middle of the viewer. */
+    const pageInView = () =>
+      page.evaluate(() => {
+        const box = document.querySelector(".viewer")!.getBoundingClientRect();
+        const el = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        const canvas = el?.closest(".page")?.querySelector("canvas");
+        return !!canvas && canvas.width > 0;
+      });
+    for (const target of ["5000", "2500", "1"]) {
+      await page.locator(".page-nav input").fill(target);
+      await page.locator(".page-nav input").press("Enter");
+      await expect(page.locator(".thumb.current")).toHaveText(target);
+      await expect.poll(pageInView, { timeout: 15_000 }).toBe(true);
+    }
+    // The wheel moves the view by what it says, not by a multiple of it.
+    await page.locator(".page-nav input").fill("2500");
+    await page.locator(".page-nav input").press("Enter");
+    const top = () => page.locator(".viewer .page").first().evaluate((el) => el.getBoundingClientRect().top);
+    await expect.poll(pageInView, { timeout: 15_000 }).toBe(true);
+    const before = await top();
+    await page.locator(".viewer").hover();
+    await page.mouse.wheel(0, 300);
+    await expect.poll(async () => before - (await top())).toBe(300);
+    // Once scrolling pauses the scroll bar is put back in step, and the view does not move.
+    await page.waitForTimeout(500);
+    expect(before - (await top())).toBe(300);
+    await expect(page.locator(".thumb.current")).toHaveText("2500");
+    // From there to the end by the End of the scroll bar.
+    await page.locator(".viewer").evaluate((el) => (el.scrollTop = el.scrollHeight));
+    await expect(page.locator(".thumb.current")).toHaveText("5000");
+    await expect.poll(pageInView, { timeout: 15_000 }).toBe(true);
+    expect(errors).toEqual([]);
+  });
+
   test("a 500 MB scan opens, takes an edit and undoes it", async ({ page }) => {
     test.skip(!fs.existsSync(corpus("scan-500mb.pdf")), "benchmark files not generated");
     const errors = await open(page, "/bench/corpus/scan-500mb.pdf", 466);

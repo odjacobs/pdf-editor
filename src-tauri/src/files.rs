@@ -1,0 +1,254 @@
+//! Files on disk, for the desktop app. The page never names a path: the
+//! user picks a file in a system dialog here, and the page gets a number
+//! that stands for it. Through that number it can read any part of the
+//! file (the `pdffile` protocol, which the engine's workers call as they
+//! need bytes) and save to it, including adding to the end of a large file
+//! without rewriting what is already there.
+//!
+//! Measured in the app on a 500 MB file: a read this way takes 3 to 10 ms.
+//! Handing the page a file handle of its own (which WebView2 can do) was
+//! tried and was ten times slower, because the browser opens the file anew
+//! for every read.
+
+use std::{
+  borrow::Cow,
+  collections::HashMap,
+  fs::{self, File, OpenOptions},
+  io::{self, Read, Seek, SeekFrom, Write},
+  path::{Path, PathBuf},
+  str::FromStr,
+  sync::Mutex,
+};
+
+use serde::Serialize;
+use tauri::{
+  http,
+  ipc::{InvokeBody, Request},
+  AppHandle, Manager, State,
+};
+use tauri_plugin_dialog::DialogExt;
+
+/// A picked file. It is kept open for reading between requests: opening a
+/// large file can cost a hundred times what reading a piece of it does
+/// (virus scanners look at each open), and the engine reads thousands of pieces.
+struct Held {
+  path: PathBuf,
+  reader: Option<File>,
+}
+
+/// The files the user has picked in this run, by number.
+#[derive(Default)]
+pub struct Files(Mutex<(u32, HashMap<u32, Held>)>);
+
+/// What the page is told about a picked file.
+#[derive(Serialize)]
+pub struct Picked {
+  id: u32,
+  name: String,
+  /// Bytes on disk now; 0 for a file that does not exist yet.
+  size: u64,
+}
+
+impl Files {
+  fn add(&self, path: PathBuf) -> Picked {
+    let mut held = self.0.lock().unwrap();
+    held.0 += 1;
+    let id = held.0;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+    held.1.insert(id, Held { path, reader: None });
+    Picked { id, name, size }
+  }
+
+  fn path(&self, id: u32) -> Result<PathBuf, String> {
+    let held = self.0.lock().unwrap();
+    held.1.get(&id).map(|file| file.path.clone()).ok_or_else(|| "That file is not open".to_string())
+  }
+
+  /// Bytes `from` up to `to` of a file, or as many of them as it has.
+  fn read(&self, id: u32, from: u64, to: u64) -> Result<Vec<u8>, String> {
+    let mut held = self.0.lock().unwrap();
+    let file = held.1.get_mut(&id).ok_or_else(|| "That file is not open".to_string())?;
+    if file.reader.is_none() {
+      file.reader = Some(File::open(&file.path).map_err(|e| e.to_string())?);
+    }
+    let reader = file.reader.as_mut().unwrap();
+    let to = to.min(reader.metadata().map_err(|e| e.to_string())?.len());
+    if from >= to {
+      return Ok(Vec::new());
+    }
+    let mut bytes = Vec::with_capacity((to - from) as usize);
+    reader.seek(SeekFrom::Start(from)).map_err(|e| e.to_string())?;
+    reader.take(to - from).read_to_end(&mut bytes).map_err(|e| e.to_string())?;
+    Ok(bytes)
+  }
+
+  /// Stop holding any file at `path` open, before it is written.
+  fn release(&self, path: &Path) {
+    let same = |other: &Path| other == path || matches!((fs::canonicalize(other), fs::canonicalize(path)), (Ok(a), Ok(b)) if a == b);
+    for file in self.0.lock().unwrap().1.values_mut() {
+      if file.reader.is_some() && same(&file.path) {
+        file.reader = None;
+      }
+    }
+  }
+}
+
+const PDF: (&str, &[&str]) = ("PDF documents", &["pdf"]);
+
+/// Ask the user for a PDF to open.
+#[tauri::command]
+pub async fn pick_pdf(app: AppHandle, files: State<'_, Files>) -> Result<Option<Picked>, String> {
+  match app.dialog().file().add_filter(PDF.0, PDF.1).blocking_pick_file() {
+    Some(picked) => Ok(Some(files.add(picked.into_path().map_err(|e| e.to_string())?))),
+    None => Ok(None),
+  }
+}
+
+/// Ask the user where to save.
+#[tauri::command]
+pub async fn pick_save(app: AppHandle, files: State<'_, Files>, suggested: String) -> Result<Option<Picked>, String> {
+  match app.dialog().file().add_filter(PDF.0, PDF.1).set_file_name(suggested).blocking_save_file() {
+    Some(picked) => Ok(Some(files.add(picked.into_path().map_err(|e| e.to_string())?))),
+    None => Ok(None),
+  }
+}
+
+/// Open a file by its path, with no dialog: for automated tests of a
+/// development build only.
+#[tauri::command]
+pub fn open_path(files: State<'_, Files>, path: String) -> Result<Picked, String> {
+  if !cfg!(debug_assertions) {
+    return Err("Not available".into());
+  }
+  Ok(files.add(PathBuf::from(path)))
+}
+
+/// A picked file's size on disk now.
+#[tauri::command]
+pub fn file_size(files: State<'_, Files>, id: u32) -> Result<u64, String> {
+  fs::metadata(files.path(id)?).map(|m| m.len()).map_err(|e| e.to_string())
+}
+
+/// Answer a `pdffile` request: `/<number>?from=<byte>&to=<byte>`, the end
+/// not included; without them, the whole file. Or many pieces in one
+/// answer, each request being costly: `?block=<bytes>&at=<n>,<n>,...` gives
+/// blocks of that size by number, one after another.
+pub fn read(app: &AppHandle, uri: &http::Uri) -> http::Response<Cow<'static, [u8]>> {
+  let (status, body) = match read_range(app, uri) {
+    Ok(bytes) => (200, bytes),
+    Err(message) => (404, message.into_bytes()),
+  };
+  http::Response::builder()
+    .status(status)
+    // The engine's workers ask from the page's address, which is not this one.
+    .header("Access-Control-Allow-Origin", "*")
+    .header("Cache-Control", "no-store")
+    .header("Content-Type", "application/octet-stream")
+    .body(Cow::Owned(body))
+    .unwrap()
+}
+
+fn read_range(app: &AppHandle, uri: &http::Uri) -> Result<Vec<u8>, String> {
+  let id = uri.path().trim_matches('/').parse().map_err(|_| "Not a file number".to_string())?;
+  let (mut from, mut to) = (0u64, u64::MAX);
+  let (mut block, mut at) = (0u64, "");
+  for pair in uri.query().unwrap_or("").split('&') {
+    match pair.split_once('=') {
+      Some(("from", value)) => from = value.parse().map_err(|_| "Bad range".to_string())?,
+      Some(("to", value)) => to = value.parse().map_err(|_| "Bad range".to_string())?,
+      Some(("block", value)) => block = value.parse().map_err(|_| "Bad block size".to_string())?,
+      Some(("at", value)) => at = value,
+      _ => {}
+    }
+  }
+  if block > 0 {
+    let files = app.state::<Files>();
+    let mut all = Vec::new();
+    for number in at.split(',').filter(|n| !n.is_empty()) {
+      let n: u64 = number.parse().map_err(|_| "Bad block number".to_string())?;
+      all.extend(files.read(id, n * block, (n + 1) * block)?);
+    }
+    return Ok(all);
+  }
+  app.state::<Files>().read(id, from, to)
+}
+
+fn header<T: FromStr>(request: &Request<'_>, name: &str) -> Result<T, String> {
+  request
+    .headers()
+    .get(name)
+    .and_then(|value| value.to_str().ok())
+    .and_then(|value| value.parse().ok())
+    .ok_or_else(|| format!("The save request has no usable {name}"))
+}
+
+fn body<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
+  match request.body() {
+    InvokeBody::Raw(bytes) => Ok(bytes),
+    _ => Err("The save request has no bytes".into()),
+  }
+}
+
+/// Write a new file beside `dest` and put it in `dest`'s place only once it
+/// is complete, so a failure part-way leaves the old file as it was.
+fn replace(dest: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> Result<u64, String> {
+  let mut name = dest.as_os_str().to_owned();
+  name.push(".saving");
+  let temp = PathBuf::from(name);
+  let written = (|| {
+    let mut out = File::create(&temp)?;
+    fill(&mut out)?;
+    out.sync_all()?;
+    drop(out);
+    fs::rename(&temp, dest)?;
+    Ok::<u64, io::Error>(fs::metadata(dest)?.len())
+  })();
+  if written.is_err() {
+    let _ = fs::remove_file(&temp);
+  }
+  written.map_err(|e| e.to_string())
+}
+
+/// Save a whole document: the request's bytes become the file `dest`.
+/// Resolves to the file's new size.
+#[tauri::command]
+pub async fn save_whole(files: State<'_, Files>, request: Request<'_>) -> Result<u64, String> {
+  let dest = files.path(header(&request, "dest")?)?;
+  let bytes = body(&request)?;
+  files.release(&dest);
+  replace(&dest, |out| out.write_all(bytes))
+}
+
+/// Save a large document as the first `offset` bytes of the file it was
+/// opened from (`source`) followed by the request's bytes. When `dest` is
+/// that same file, only the new bytes are written, at `offset`: the cost
+/// does not depend on the file's size. Resolves to the file's new size.
+#[tauri::command]
+pub async fn save_append(files: State<'_, Files>, request: Request<'_>) -> Result<u64, String> {
+  let dest = files.path(header(&request, "dest")?)?;
+  let source = files.path(header(&request, "source")?)?;
+  let offset: u64 = header(&request, "offset")?;
+  let tail = body(&request)?;
+  files.release(&dest);
+  let same = matches!((fs::canonicalize(&dest), fs::canonicalize(&source)), (Ok(a), Ok(b)) if a == b);
+  if !same {
+    return replace(&dest, |out| {
+      io::copy(&mut File::open(&source)?.take(offset), out)?;
+      out.write_all(tail)
+    });
+  }
+  (|| {
+    let mut out = OpenOptions::new().write(true).open(&dest)?;
+    if out.metadata()?.len() < offset {
+      return Err(io::Error::other("the file on disk is shorter than when it was opened"));
+    }
+    out.seek(SeekFrom::Start(offset))?;
+    out.write_all(tail)?;
+    let size = offset + tail.len() as u64;
+    out.set_len(size)?;
+    out.sync_all()?;
+    Ok(size)
+  })()
+  .map_err(|e| e.to_string())
+}

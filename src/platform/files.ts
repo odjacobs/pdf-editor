@@ -1,17 +1,63 @@
-/// File open/save through the browser's File System Access API, which the
-/// desktop shell's WebView2 also provides. Falls back to <input type=file>
-/// and downloads where it is missing.
+/// Opening and saving files. The desktop app does it through its own native
+/// code (src-tauri/src/files.rs), which can add to the end of a large file
+/// without rewriting it. A browser uses the File System Access API, falling
+/// back to <input type=file> and downloads where that is missing.
+import type { RemoteFile } from "../engine/types";
+import { isDesktop } from "./desktop";
+
+/**
+ * A file on disk, held by the desktop app's native code, which saves to it.
+ * `id` stands for its path, which the page never sees.
+ */
+export interface NativeFile {
+  id: number;
+  name: string;
+}
+
+/** A file's contents, not yet read: a large file is never read into memory whole. */
+export type FileData = Blob | RemoteFile;
+/** A file on disk that can be written back to. */
+export type FileHandle = FileSystemFileHandle | NativeFile;
 
 export interface OpenedFile {
   name: string;
-  /** The file's contents, not yet read: a large file is never read into memory whole. */
-  data: Blob;
+  data: FileData;
   /** Present when we can write back to the same file. */
-  handle?: FileSystemFileHandle;
+  handle?: FileHandle;
 }
 
 /** Where a save goes: a file on disk, or the browser's download folder. */
-export type SaveTarget = FileSystemFileHandle | "download";
+export type SaveTarget = FileHandle | "download";
+
+const isNative = (file: SaveTarget): file is NativeFile => typeof file === "object" && "id" in file;
+
+async function invoke<T>(command: string, args?: Record<string, unknown> | Uint8Array, headers?: Record<string, string>) {
+  const core = await import("@tauri-apps/api/core");
+  return core.invoke<T>(command, args, headers && { headers });
+}
+
+let reads = 0;
+/** A native file's contents as they are on disk now: the shell serves any part of them. */
+async function contents(file: NativeFile, sameUntil?: number): Promise<FileData> {
+  const size = await invoke<number>("file_size", { id: file.id });
+  // A new address each time, so that nothing read before a save is served after it.
+  return { url: `http://pdffile.localhost/${file.id}?v=${++reads}`, size, sameUntil };
+}
+
+const opened = async (file: NativeFile): Promise<OpenedFile> => ({ name: file.name, data: await contents(file), handle: file });
+
+/** All of a file's bytes. */
+export async function readAll(data: FileData): Promise<Uint8Array> {
+  if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
+  const response = await fetch(data.url);
+  if (!response.ok) throw new Error("The file could not be read");
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+/** Open a file by its path, with no dialog. Only a development build of the desktop app allows it, for tests. */
+export async function openPath(path: string): Promise<OpenedFile> {
+  return opened(await invoke<NativeFile>("open_path", { path }));
+}
 
 const PDF_TYPES = [{ description: "PDF documents", accept: { "application/pdf": [".pdf"] } }];
 
@@ -33,6 +79,10 @@ export function readFile(file: File, handle?: FileSystemFileHandle): OpenedFile 
 }
 
 export async function pickPdf(): Promise<OpenedFile | null> {
+  if (isDesktop) {
+    const picked = await invoke<NativeFile | null>("pick_pdf");
+    return picked && opened(picked);
+  }
   if (fsAccess.showOpenFilePicker) {
     try {
       const [handle] = await fsAccess.showOpenFilePicker({ types: PDF_TYPES });
@@ -57,6 +107,9 @@ export async function pickPdf(): Promise<OpenedFile | null> {
 
 /** Ask where to save. Resolves to null if the user cancels. */
 export async function chooseSaveTarget(suggestedName: string): Promise<SaveTarget | null> {
+  if (isDesktop) {
+    return invoke<NativeFile | null>("pick_save", { suggested: suggestedName });
+  }
   if (!fsAccess.showSaveFilePicker) return "download";
   try {
     return await fsAccess.showSaveFilePicker({ suggestedName, types: PDF_TYPES });
@@ -70,12 +123,18 @@ export async function chooseSaveTarget(suggestedName: string): Promise<SaveTarge
  * Get write permission for a file that was opened for reading. Must be called
  * directly from a user action (click or key press), before any slow work.
  */
-export async function ensureWritable(handle: FileSystemFileHandle): Promise<boolean> {
+export async function ensureWritable(handle: FileHandle): Promise<boolean> {
+  if (isNative(handle)) return true;
   const request = (handle as PermissionHandle).requestPermission;
   return !request || (await request.call(handle, { mode: "readwrite" })) === "granted";
 }
 
 export async function writePdf(bytes: Uint8Array | Blob, name: string, target: SaveTarget): Promise<void> {
+  if (target !== "download" && isNative(target)) {
+    const whole = bytes instanceof Blob ? new Uint8Array(await bytes.arrayBuffer()) : bytes;
+    await invoke<number>("save_whole", whole, { dest: String(target.id) });
+    return;
+  }
   const data = bytes instanceof Blob ? bytes : new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
   if (target !== "download") {
     const writable = await target.createWritable();
@@ -94,17 +153,39 @@ export async function writePdf(bytes: Uint8Array | Blob, name: string, target: S
 /**
  * Write a save from the engine. A small document comes whole. For a large
  * one the engine gives only what follows the original file's bytes: when
- * saving over that file (`inPlace`) just that part is written, and
- * otherwise the original bytes are copied from `original` ahead of it.
+ * saving over the file it was opened from (`from`) just that part is
+ * written, and otherwise the original bytes are copied ahead of it.
  * Resolves to the file as it now is on disk, or null for a download.
  */
 export async function writeSave(
   save: { bytes?: Uint8Array; append?: { offset: number; tail: Uint8Array } },
   name: string,
   target: SaveTarget,
-  original: Blob,
-  inPlace: boolean,
-): Promise<Blob | null> {
+  original: FileData,
+  from?: FileHandle,
+): Promise<FileData | null> {
+  if (target !== "download" && isNative(target)) {
+    const dest = String(target.id);
+    let sameUntil: number | undefined;
+    if (save.bytes) {
+      await invoke("save_whole", save.bytes, { dest });
+    } else if (from && isNative(from)) {
+      // Native code adds to the file in place when it is the one being saved over, and copies it first when not.
+      const { offset, tail } = save.append!;
+      await invoke("save_append", tail, { dest, source: String(from.id), offset: String(offset) });
+      if (from.id === target.id) sameUntil = offset;
+    } else {
+      // Opened without a path (dropped onto the window): the original bytes have to pass through the page.
+      const { offset, tail } = save.append!;
+      const start = (await readAll(original)).subarray(0, offset);
+      const all = new Uint8Array(start.length + tail.length);
+      all.set(start);
+      all.set(tail, start.length);
+      await invoke("save_whole", all, { dest });
+    }
+    return contents(target, sameUntil);
+  }
+  if (!(original instanceof Blob)) throw new Error("A file opened by the desktop app can only be saved by it");
   const whole = () => {
     if (save.bytes) return new Blob([save.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
     const { offset, tail } = save.append!;
@@ -114,7 +195,7 @@ export async function writeSave(
     await writePdf(whole(), name, target);
     return null;
   }
-  if (save.append && inPlace) {
+  if (save.append && target === from) {
     const { offset, tail } = save.append;
     const writable = await target.createWritable({ keepExistingData: true });
     await writable.write({ type: "write", position: offset, data: tail as Uint8Array<ArrayBuffer> });

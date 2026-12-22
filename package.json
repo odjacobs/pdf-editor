@@ -14,7 +14,8 @@
     "bench": "esbuild bench/run.ts --bundle --platform=node --format=esm --external:mupdf --outfile=bench/.out/run.mjs --log-level=warning && node bench/.out/run.mjs",
     "bench:corpus": "node bench/make-corpus.mjs",
     "lint:platform": "node scripts/lint-platform.mjs",
-    "test:ui": "playwright test"
+    "test:ui": "playwright test",
+    "bench:ui": "vite build --outDir bench/.out/dist --logLevel warn && node bench/ui-timing.mjs --serve"
   },
   "dependencies": {
     "@astryxdesign/core": "0.7.17",

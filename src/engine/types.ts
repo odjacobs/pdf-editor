@@ -169,7 +169,17 @@ export interface SaveOptions {
  * (read piece by piece as needed when it is large), or anything else that
  * can be read at a position.
  */
-export type DocSource = Uint8Array | Blob | RandomAccess;
+/** A file served over HTTP, any part of it: `url` with `from` and `to` (end not included) added to its query. */
+export interface RemoteFile {
+  url: string;
+  size: number;
+  /** After a save that only added to the file: its bytes before this offset are as they were, so what was read of them still holds. */
+  sameUntil?: number;
+  /** Blocks to read before anything else, by number (see blocksRead). */
+  first?: number[];
+}
+
+export type DocSource = Uint8Array | Blob | RemoteFile | RandomAccess;
 
 /**
  * Everything the UI can ask of the PDF engine. The UI only ever talks to this
@@ -178,7 +188,8 @@ export type DocSource = Uint8Array | Blob | RandomAccess;
  * DocInfo, and every edit is one undo step.
  */
 export interface EngineApi {
-  open(source: DocSource, password?: string): DocInfo;
+  /** `measure` false skips finding the page sizes (the result's `pages` is then empty): for engines that only draw. */
+  open(source: DocSource, password?: string, measure?: boolean): DocInfo;
   close(): void;
   /**
    * Read the open document from a new copy of its file from now on. The copy
@@ -188,7 +199,7 @@ export interface EngineApi {
    * save says which is needed, if either: writing a file ends the browser's
    * access to the version of it that was opened.
    */
-  rebase(source: DocSource, replaced?: boolean): DocInfo;
+  rebase(source: DocSource, replaced?: boolean, measure?: boolean): DocInfo;
   /**
    * Draw a page at `scale` pixels per point; with `area`, only that part of
    * the picture (in its pixels), so that a page larger than the screen is
@@ -261,6 +272,12 @@ export interface EngineApi {
    * document as it is after `position` of them.
    */
   follow(keep: number, added: Uint8Array[], position: number): void;
+  /**
+   * For a file served to the engine's worker in blocks: the blocks read so
+   * far. Given to another engine opening the same file, they save it
+   * finding its way block by block. Empty for any other source.
+   */
+  blocksRead(): number[];
 
   undo(): DocInfo;
   redo(): DocInfo;

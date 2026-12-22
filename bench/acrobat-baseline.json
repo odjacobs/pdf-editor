@@ -40,22 +40,22 @@
     }
   },
   "ours": {
-    "note": "The same two actions in our app's UI (node bench/ui-timing.mjs, headless Chromium, 2026-12-22): from the key press to the last picture drawn in the viewer, which includes the pages just off screen.",
+    "note": "The same two actions in our app's UI (npm run bench:ui: the production build in headless Chromium, 2026-12-22), from the key event in the page to the last picture drawn on screen. Unlike Acrobat's figures these leave out the time taken to deliver the key, which was about 60 ms of each Acrobat figure, so differences under about 60 ms mean nothing.",
     "files": {
       "form-200.pdf": {
-        "jumpToLastPage": 116,
-        "zoomRedraw": 164
+        "jumpToLastPage": 34,
+        "zoomRedraw": 46
       },
       "text-5000.pdf": {
-        "jumpToLastPage": 122,
-        "zoomRedraw": 160
+        "jumpToLastPage": 43,
+        "zoomRedraw": 57
       },
       "scan-500mb.pdf": {
-        "jumpToLastPage": 187,
-        "zoomRedraw": 228
+        "jumpToLastPage": 115,
+        "zoomRedraw": 133
       },
       "vector-sheet.pdf": {
-        "zoomRedraw": 1305
+        "zoomRedraw": 678
       }
     }
   }

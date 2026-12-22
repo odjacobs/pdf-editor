@@ -1,3 +1,4 @@
+mod files;
 mod platform;
 
 use platform::Platform;
@@ -16,7 +17,22 @@ fn system_font(name: String) -> Result<tauri::ipc::Response, String> {
 pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_clipboard_manager::init())
-    .invoke_handler(tauri::generate_handler![system_font])
+    .plugin(tauri_plugin_dialog::init())
+    .manage(files::Files::default())
+    // Answered from another thread, so that reading never holds up the window.
+    .register_asynchronous_uri_scheme_protocol("pdffile", |context, request, responder| {
+      let app = context.app_handle().clone();
+      std::thread::spawn(move || responder.respond(files::read(&app, request.uri())));
+    })
+    .invoke_handler(tauri::generate_handler![
+      system_font,
+      files::pick_pdf,
+      files::pick_save,
+      files::open_path,
+      files::file_size,
+      files::save_whole,
+      files::save_append
+    ])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

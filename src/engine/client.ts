@@ -83,6 +83,8 @@ export class EngineClient {
   private synced: Promise<unknown> = Promise.resolve();
   private renderQueue: RenderJob[] = [];
   private pumping = false;
+  /** Waiting for every drawing engine to finish what it is drawing. */
+  private whenStill: (() => void)[] = [];
 
   constructor() {
     const cores = navigator.hardwareConcurrency || 4;
@@ -99,13 +101,30 @@ export class EngineClient {
     if (method === "open" || method === "rebase") {
       const [source, second] = args as [DocSource, unknown];
       if (method === "open" || second === true) [this.known, this.knownPosition] = [[], 0];
-      this.toDrawers((d) => (d.call as (m: string, ...a: unknown[]) => Promise<unknown>)(method, source, second));
+      // What the editing engine read to find its way around a served file, the drawing engines fetch at once.
+      const served = typeof source === "object" && "url" in source;
+      const theirs = served ? { ...source, first: await this.editor.call("blocksRead") } : source;
+      this.toDrawers((d) => (d.call as (m: string, ...a: unknown[]) => Promise<unknown>)(method, theirs, second, false));
     } else if (method === "close") {
       this.toDrawers((d) => d.call("close"));
     }
     const info = hasHistory(result) ? result : hasHistory((result as { info?: unknown })?.info) ? (result as { info: DocInfo }).info : null;
     if (info) this.follow(info.history);
     return result;
+  }
+
+  /**
+   * Run `work`, which changes the file under the engines, while nothing is
+   * being drawn from it: after the drawing in progress, and before any more.
+   * Drawing resumes once the engines have taken up whatever `work` gave them.
+   */
+  whileStill<T>(work: () => Promise<T>): Promise<T> {
+    const done = this.synced.then(async () => {
+      if (this.idle.length < this.drawers.length) await new Promise<void>((resolve) => this.whenStill.push(resolve));
+      return work();
+    });
+    this.synced = done.catch(() => undefined);
+    return done;
   }
 
   /** Queue something for every drawing engine, after what they were told before. */
@@ -189,6 +208,7 @@ export class EngineClient {
           }, job.reject)
           .finally(() => {
             this.idle.push(drawer);
+            if (this.idle.length === this.drawers.length) for (const resolve of this.whenStill.splice(0)) resolve();
             void this.pumpRenders();
           });
       }

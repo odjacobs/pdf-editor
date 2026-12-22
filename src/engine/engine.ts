@@ -212,8 +212,10 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     reload();
   }
 
-  function docInfo(): DocInfo {
+  /** `measure` false leaves out the page sizes unless they are already known: finding them reads every page's entry in the file. */
+  function docInfo(measure = true): DocInfo {
     const d = requireDoc();
+    if (!pageCache && !measure) return { pages: [], canUndo: position > 0, canRedo: position < steps.length, dirty: position !== savedAt, history: { ids: steps.map((s) => s.id), position } };
     if (!pageCache) {
       pageCache = [];
       const count = d.countPages();
@@ -387,7 +389,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
   }
 
   const api: EngineApi = {
-    open(source, password) {
+    open(source, password, measure) {
       const next = toAccess(source);
       const previous = { base, baseSize, baseInMemory, steps, position, docPassword };
       let opened: MuPDF.PDFDocument;
@@ -412,7 +414,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       doc = opened;
       savedAt = 0;
       subsetOnSave = false;
-      return docInfo();
+      return docInfo(measure);
     },
 
     close() {
@@ -424,7 +426,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       [baseSize, baseInMemory, steps, position] = [0, true, [], 0];
     },
 
-    rebase(source, replaced = false) {
+    rebase(source, replaced = false, measure) {
       requireDoc();
       const next = toAccess(source);
       if (replaced) {
@@ -435,11 +437,14 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         base = next.access;
       }
       reload();
-      return docInfo();
+      return docInfo(measure);
     },
 
     renderPage(index, scale, area): RenderResult {
-      const { width: w, height: h } = (pageCache ?? docInfo().pages)[index] ?? { width: 0, height: 0 };
+      // An engine that only draws has not measured every page, and need not: just this one.
+      const d = requireDoc();
+      const known = pageCache ? pageCache[index] : index >= 0 && index < d.countPages() ? pageSize(d, index) : undefined;
+      const { width: w, height: h } = known ?? { width: 0, height: 0 };
       if (!w) throw new Error("Page number out of range");
       const width = Math.max(1, Math.round(w * scale));
       const height = Math.max(1, Math.round(h * scale));
@@ -754,6 +759,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     sections(from) {
       return steps.slice(from).map((s) => s.bytes);
     },
+
+    blocksRead: () => [],
 
     follow(keep, added, at) {
       requireDoc();
