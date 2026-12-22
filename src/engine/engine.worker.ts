@@ -10,10 +10,15 @@ import { objectOffsets, smallObjectBlocks } from "./xref";
 declare const FileReaderSync: { new (): { readAsArrayBuffer(blob: Blob): ArrayBuffer } };
 
 
-/** A file picked in the browser. */
+/**
+ * A file picked in the browser. Small blocks, so that the many scattered
+ * small things MuPDF reads to find its way around a long document (every
+ * page's entry, each time the document is loaded afresh after an edit or
+ * an undo) all stay in memory; more at once when reading on through a picture.
+ */
 function fromBlob(blob: Blob) {
   const reader = new FileReaderSync();
-  return inBlocks(blob.size, (from, to) => new Uint8Array(reader.readAsArrayBuffer(blob.slice(from, to))));
+  return inBlocks(blob.size, (from, to) => new Uint8Array(reader.readAsArrayBuffer(blob.slice(from, to))), 1 << 16, 16);
 }
 
 /**

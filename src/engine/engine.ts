@@ -1,6 +1,9 @@
 /// MuPDF-backed implementation of EngineApi. It takes the mupdf module as an
 /// argument, so the same code runs in the app's Web Worker and under Node
 /// for tests and benchmarks.
+import { attachmentBytes, attachments, layers, setLayerVisible } from "./extras";
+import { links, outline, properties } from "./navigation";
+import { searchPages } from "./search";
 import type * as MuPDF from "mupdf";
 import {
   PASSWORD_REQUIRED,
@@ -70,6 +73,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
   let subsetOnSave = false;
   /** Page sizes, recomputed only after something that can change them. */
   let pageCache: PageInfo[] | null = null;
+  /** Layers the user has shown or hidden, by id: for viewing only, never written to the file. */
+  const layerChoices = new Map<number, boolean>();
   /** Counts the annotations added, for their names. */
   let annotNames = 0;
   /** Extracted text of the page most recently used for text selection. */
@@ -175,6 +180,18 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     doc?.destroy();
     doc = null;
     doc = openAt(position);
+    showLayersAsChosen();
+  }
+
+  /** Layers are shown or hidden in the loaded document only, so each fresh load is told the choices again. */
+  function showLayersAsChosen() {
+    for (const [id, visible] of layerChoices) {
+      try {
+        setLayerVisible(requireDoc(), id, visible);
+      } catch {
+        // The layer is gone, as after an undo: nothing to show or hide.
+      }
+    }
   }
 
   /**
@@ -414,6 +431,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       dropCaches(true);
       doc?.destroy();
       doc = opened;
+      layerChoices.clear();
       savedAt = 0;
       subsetOnSave = false;
       return docInfo(measure);
@@ -434,6 +452,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       if (replaced) {
         [base, baseSize, baseInMemory] = [next.access, next.access.size, next.inMemory];
         [steps, position, savedAt] = [[], 0, 0];
+        // A rewritten file numbers its objects afresh, and layers are known by those numbers.
+        layerChoices.clear();
       } else {
         if (next.access.size < baseSize) throw new Error("The file on disk is shorter than the document that was opened");
         base = next.access;
@@ -755,6 +775,22 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         (d) => withPage(index, (page) => texts().replaceParagraph(d, page, paragraph, parts)),
         false,
       );
+    },
+
+    outline: () => outline(requireDoc()),
+    links: (index) => links(requireDoc(), index),
+    properties: () => properties(requireDoc()),
+    searchPages: (query, options, from, count) => searchPages(requireDoc(), query, options, from, count),
+    attachments: () => attachments(requireDoc()),
+    attachmentBytes: (id) => attachmentBytes(requireDoc(), id),
+    layers: () => layers(requireDoc()),
+    setLayerVisible(id, visible) {
+      const all = setLayerVisible(requireDoc(), id, visible);
+      // Showing one of an either-or set hides the others: remember every layer's state as it now is.
+      for (const layer of all) layerChoices.set(layer.id, layer.visible);
+      // Pictures and text read before the change show the layers as they were.
+      dropCaches(false);
+      return all;
     },
 
     addFallbackFont(name, bytes, index) {

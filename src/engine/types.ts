@@ -1,4 +1,10 @@
+import type { AttachmentInfo, LayerInfo } from "./extras";
+import type { DocumentProperties, OutlineNode, PageLink } from "./navigation";
 import type { RandomAccess } from "./revisions";
+import type { PageHits, SearchOptions } from "./search";
+
+export type { AttachmentInfo, DocumentProperties, LayerInfo, OutlineNode, PageHits, PageLink, SearchOptions };
+export type { SearchHit } from "./search";
 
 /** Page size in PDF points (1/72 inch), after the page's rotation is applied. */
 export interface PageInfo {
@@ -257,6 +263,29 @@ export interface EngineApi {
    * below it, and one that shrinks leaves a gap.
    */
   replaceParagraph(page: number, paragraph: TextParagraph, parts: TextPart[]): DocInfo;
+
+  /** The document's bookmarks, as a tree. */
+  outline(): OutlineNode[];
+  /** The links on a page: where each is, and the page or address it leads to. */
+  links(page: number): PageLink[];
+  properties(): DocumentProperties;
+  /**
+   * Find text on `count` pages from page `from`. Pages with nothing found
+   * are left out. A long document is searched a stretch at a time, by
+   * several engines at once (see EngineClient.search).
+   */
+  searchPages(query: string, options: SearchOptions, from: number, count: number): PageHits[];
+  /** Files carried inside the document. */
+  attachments(): AttachmentInfo[];
+  attachmentBytes(id: string): Uint8Array;
+  /** The document's layers, which can be shown and hidden. */
+  layers(): LayerInfo[];
+  /**
+   * Show or hide a layer, for viewing only: the file is not changed and it
+   * is not an undo step. Returns every layer as it now is, since showing
+   * one of an either-or set hides the others.
+   */
+  setLayerVisible(id: number, visible: boolean): LayerInfo[];
 
   /**
    * Offer a font for characters that neither the document's fonts nor the

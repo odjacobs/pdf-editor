@@ -34,6 +34,8 @@ use tauri_plugin_dialog::DialogExt;
 struct Held {
   path: PathBuf,
   reader: Option<File>,
+  /// Opened by a test, by path: saving it is not noted in the user's list of recent files.
+  by_test: bool,
 }
 
 /// The files the user has picked in this run, by number.
@@ -50,13 +52,22 @@ pub struct Picked {
 }
 
 impl Files {
-  fn add(&self, path: PathBuf) -> Picked {
+  pub(crate) fn add(&self, path: PathBuf) -> Picked {
+    self.hold(path, false)
+  }
+
+  /// Whether the user chose this file themselves, as opposed to a test naming it by path.
+  fn chosen(&self, id: u32) -> bool {
+    self.0.lock().unwrap().1.get(&id).is_some_and(|file| !file.by_test)
+  }
+
+  fn hold(&self, path: PathBuf, by_test: bool) -> Picked {
     let mut held = self.0.lock().unwrap();
     held.0 += 1;
     let id = held.0;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let size = fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
-    held.1.insert(id, Held { path, reader: None });
+    held.1.insert(id, Held { path, reader: None, by_test });
     Picked { id, name, size }
   }
 
@@ -100,15 +111,22 @@ const PDF: (&str, &[&str]) = ("PDF documents", &["pdf"]);
 #[tauri::command]
 pub async fn pick_pdf(app: AppHandle, files: State<'_, Files>) -> Result<Option<Picked>, String> {
   match app.dialog().file().add_filter(PDF.0, PDF.1).blocking_pick_file() {
-    Some(picked) => Ok(Some(files.add(picked.into_path().map_err(|e| e.to_string())?))),
+    Some(picked) => {
+      let path = picked.into_path().map_err(|e| e.to_string())?;
+      crate::recent::note(&app, &path);
+      Ok(Some(files.add(path)))
+    }
     None => Ok(None),
   }
 }
 
 /// Ask the user where to save.
 #[tauri::command]
-pub async fn pick_save(app: AppHandle, files: State<'_, Files>, suggested: String) -> Result<Option<Picked>, String> {
-  match app.dialog().file().add_filter(PDF.0, PDF.1).set_file_name(suggested).blocking_save_file() {
+pub async fn pick_save(app: AppHandle, files: State<'_, Files>, suggested: String, any_type: Option<bool>) -> Result<Option<Picked>, String> {
+  // A file of any kind when saving something other than the document, such as one of its attachments.
+  let dialog = app.dialog().file().set_file_name(suggested);
+  let dialog = if any_type.unwrap_or(false) { dialog } else { dialog.add_filter(PDF.0, PDF.1) };
+  match dialog.blocking_save_file() {
     Some(picked) => Ok(Some(files.add(picked.into_path().map_err(|e| e.to_string())?))),
     None => Ok(None),
   }
@@ -132,6 +150,7 @@ struct Dropped {
 pub fn dropped(window: &tauri::Window, paths: &[PathBuf], x: f64, y: f64) {
   let is_pdf = |path: &&PathBuf| path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) && path.is_file();
   if let Some(path) = paths.iter().find(is_pdf) {
+    crate::recent::note(window.app_handle(), path);
     let Picked { id, name, size } = window.state::<Files>().add(path.clone());
     let _ = window.emit("pdf-dropped", Dropped { id, name, size, x, y });
   }
@@ -144,7 +163,7 @@ pub fn open_path(files: State<'_, Files>, path: String) -> Result<Picked, String
   if !cfg!(debug_assertions) {
     return Err("Not available".into());
   }
-  Ok(files.add(PathBuf::from(path)))
+  Ok(files.hold(PathBuf::from(path), true))
 }
 
 /// A picked file's size on disk now.
@@ -236,11 +255,16 @@ fn replace(dest: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> Resul
 /// Save a whole document: the request's bytes become the file `dest`.
 /// Resolves to the file's new size.
 #[tauri::command]
-pub async fn save_whole(files: State<'_, Files>, request: Request<'_>) -> Result<u64, String> {
-  let dest = files.path(header(&request, "dest")?)?;
+pub async fn save_whole(app: AppHandle, files: State<'_, Files>, request: Request<'_>) -> Result<u64, String> {
+  let id = header(&request, "dest")?;
+  let dest = files.path(id)?;
   let bytes = body(&request)?;
   files.release(&dest);
-  replace(&dest, |out| out.write_all(bytes))
+  let size = replace(&dest, |out| out.write_all(bytes))?;
+  if files.chosen(id) {
+    crate::recent::note(&app, &dest);
+  }
+  Ok(size)
 }
 
 /// Save a large document as the first `offset` bytes of the file it was
@@ -248,20 +272,28 @@ pub async fn save_whole(files: State<'_, Files>, request: Request<'_>) -> Result
 /// that same file, only the new bytes are written, at `offset`: the cost
 /// does not depend on the file's size. Resolves to the file's new size.
 #[tauri::command]
-pub async fn save_append(files: State<'_, Files>, request: Request<'_>) -> Result<u64, String> {
-  let dest = files.path(header(&request, "dest")?)?;
+pub async fn save_append(app: AppHandle, files: State<'_, Files>, request: Request<'_>) -> Result<u64, String> {
+  let id = header(&request, "dest")?;
+  let dest = files.path(id)?;
+  let note = |dest: &Path| {
+    if files.chosen(id) {
+      crate::recent::note(&app, dest);
+    }
+  };
   let source = files.path(header(&request, "source")?)?;
   let offset: u64 = header(&request, "offset")?;
   let tail = body(&request)?;
   files.release(&dest);
   let same = matches!((fs::canonicalize(&dest), fs::canonicalize(&source)), (Ok(a), Ok(b)) if a == b);
   if !same {
-    return replace(&dest, |out| {
+    let size = replace(&dest, |out| {
       io::copy(&mut File::open(&source)?.take(offset), out)?;
       out.write_all(tail)
-    });
+    })?;
+    note(&dest);
+    return Ok(size);
   }
-  (|| {
+  let size = (|| {
     let mut out = OpenOptions::new().write(true).open(&dest)?;
     if out.metadata()?.len() < offset {
       return Err(io::Error::other("the file on disk is shorter than when it was opened"));
@@ -273,5 +305,7 @@ pub async fn save_append(files: State<'_, Files>, request: Request<'_>) -> Resul
     out.sync_all()?;
     Ok(size)
   })()
-  .map_err(|e| e.to_string())
+  .map_err(|e: io::Error| e.to_string())?;
+  note(&dest);
+  Ok(size)
 }

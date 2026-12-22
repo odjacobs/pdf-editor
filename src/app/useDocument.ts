@@ -5,7 +5,6 @@ import { PASSWORD_REQUIRED, type DocInfo, type PageInfo } from "../engine/types"
 import {
   chooseSaveTarget,
   ensureWritable,
-  pickPdf,
   writeSave,
   type FileData,
   type FileHandle,
@@ -134,13 +133,6 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     return choice === "discard";
   };
 
-  const open = () =>
-    run(async () => {
-      if (!(await confirmDiscard())) return;
-      const file = await pickPdf();
-      if (file) await load(file);
-    });
-
   /** Resolves to true once the document has been written to disk. */
   const save = async (saveAs = false, optimize = false): Promise<boolean> => {
     let written = false;
@@ -191,5 +183,5 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     return ok && written;
   };
 
-  return { doc, unsaved, error, setError, busy, run, applyDoc, load, open, save, confirmDiscard };
+  return { doc, unsaved, error, setError, busy, run, applyDoc, load, save, confirmDiscard };
 }

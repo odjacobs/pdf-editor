@@ -4,6 +4,7 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import type { OpenDoc } from "../app/useDocument";
+import type { RecentFile } from "../platform/recent";
 import type { useViewport } from "../app/useViewport";
 
 /** A keyboard shortcut, shown at the end of a menu row. */
@@ -32,7 +33,18 @@ interface Props {
   paste: () => unknown;
   confirmDelete: () => unknown;
   rotate: (degrees: number) => unknown;
+  fullScreen: () => unknown;
+  find: () => unknown;
+  properties: () => unknown;
+  print: () => unknown;
+  /** Files opened lately, most recent first. */
+  recent: RecentFile[];
+  openRecent: (key: RecentFile["key"]) => unknown;
+  clearRecent: () => unknown;
 }
+
+/** A menu row's label, ticked when it is the choice in effect. */
+const ticked = (on: boolean, label: string) => (on ? `✓ ${label}` : `   ${label}`);
 
 /** The bar across the top: the File and Edit menus, zoom, page number, rotation and status. */
 export function TopBar({
@@ -54,7 +66,15 @@ export function TopBar({
   paste,
   confirmDelete,
   rotate,
+  fullScreen,
+  find,
+  properties,
+  print,
+  recent,
+  openRecent,
+  clearRecent,
 }: Props) {
+  const { fit, pageLayout } = view;
   const { zoom, current, goToPage, zoomIn, zoomOut, fitWidth } = view;
   const [pageInput, setPageInput] = useState("1");
   useEffect(() => setPageInput(String(current + 1)), [current]);
@@ -102,6 +122,20 @@ export function TopBar({
                   isDisabled: !doc || busy,
                   onClick: () => setPageDialog("extract"),
                 },
+                { type: "divider" },
+                { label: "Print…", endContent: key("Ctrl+P"), isDisabled: !doc || busy, onClick: () => void print() },
+                { label: "Properties…", endContent: key("Ctrl+D"), isDisabled: !doc, onClick: () => void properties() },
+                ...(recent.length
+                  ? [
+                      { type: "divider" as const },
+                      ...recent.slice(0, 8).map((file) => ({
+                        label: file.name,
+                        description: file.exists ? file.folder || undefined : "No longer there",
+                        onClick: () => void openRecent(file.key),
+                      })),
+                      { label: "Clear recent files", onClick: () => void clearRecent() },
+                    ]
+                  : []),
               ]}
             />
             <DropdownMenu
@@ -120,6 +154,8 @@ export function TopBar({
                   onClick: () => void paste(),
                 },
                 { type: "divider" },
+                { label: "Find…", endContent: key("Ctrl+F"), isDisabled: !doc, onClick: () => void find() },
+                { type: "divider" },
                 {
                   label: deleteTarget ? `Delete ${deleteTarget}…` : "Delete…",
                   endContent: key("Del"),
@@ -127,6 +163,43 @@ export function TopBar({
                   isDisabled: !deleteTarget,
                   onClick: () => void confirmDelete(),
                 },
+              ]}
+            />
+            <DropdownMenu
+              button={{ label: "View", variant: "ghost" }}
+              hasChevron={false}
+              menuWidth={260}
+              items={[
+                { label: ticked(fit === "page", "Fit page"), endContent: key("Ctrl+0"), isDisabled: !doc, onClick: () => view.fitTo("page") },
+                { label: ticked(fit === "width", "Fit width"), endContent: key("Ctrl+2"), isDisabled: !doc, onClick: () => view.fitTo("width") },
+                { label: ticked(fit === "none" && Math.abs(zoom - 1) < 0.001, "Actual size"), endContent: key("Ctrl+1"), isDisabled: !doc, onClick: () => view.changeZoom(1) },
+                { type: "divider" },
+                {
+                  label: ticked(pageLayout.continuous, "Scroll through pages"),
+                  isDisabled: !doc,
+                  onClick: () => view.changeLayout({ ...pageLayout, continuous: true }),
+                },
+                {
+                  label: ticked(!pageLayout.continuous, "One page at a time"),
+                  isDisabled: !doc,
+                  onClick: () => view.changeLayout({ ...pageLayout, continuous: false }),
+                },
+                {
+                  label: ticked(pageLayout.across === 2, "Two pages side by side"),
+                  isDisabled: !doc,
+                  onClick: () => view.changeLayout({ ...pageLayout, across: pageLayout.across === 2 ? 1 : 2 }),
+                },
+                { type: "divider" },
+                {
+                  label: "   Turn view clockwise",
+                  description: "For viewing only; the file is not changed",
+                  endContent: key("Ctrl+Shift++"),
+                  isDisabled: !doc,
+                  onClick: () => view.turnView(1),
+                },
+                { label: "   Turn view counterclockwise", endContent: key("Ctrl+Shift+-"), isDisabled: !doc, onClick: () => view.turnView(-1) },
+                { type: "divider" },
+                { label: "   Full screen", endContent: key("F11"), isDisabled: !doc, onClick: () => void fullScreen() },
               ]}
             />
             <Divider orientation="vertical" variant="strong" />

@@ -14,7 +14,26 @@ html, body, #root { height: 100%; margin: 0; }
 
 body { overflow: hidden; }
 
-.app { height: 100%; }
+/* The window: the tabs of open documents, and under them the documents, one in front. */
+.frame { height: 100%; display: flex; flex-direction: column; }
+.stage { flex: 1; min-height: 0; position: relative; overflow: hidden; }
+/* The shell would take the window's whole height; it has the space under the tabs. */
+.app > .astryx-app-shell, .app > .astryx-app-shell > .astryx-layout { height: 100%; min-height: 0; max-height: 100%; }
+.app { position: absolute; inset: 0; }
+/* A document behind the one in front keeps its place and its scroll position, unseen. */
+.app[data-behind] { visibility: hidden; pointer-events: none; }
+.tabs { flex: none; display: flex; gap: 2px; padding: 4px 6px 0; overflow-x: auto; background: var(--color-background-sunken, #0003); border-bottom: 1px solid var(--color-border, #fff2); }
+.tab { display: flex; align-items: center; max-width: 240px; min-width: 0; border-radius: 6px 6px 0 0; color: var(--muted); }
+.tab.front { background: var(--color-background, #fff1); color: var(--text); }
+.tab-name { display: flex; gap: 4px; min-width: 0; padding: 6px 4px 6px 10px; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tab-name > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab-unsaved { color: var(--accent); }
+.tab-close { flex: none; width: 22px; height: 22px; margin-right: 4px; border: 0; border-radius: 4px; background: none; color: inherit; font-size: 16px; line-height: 1; cursor: pointer; }
+.tab-close:hover, .tab-name:hover { color: var(--text); }
+.tab-close:hover { background: var(--color-overlay-hover); }
+.tab-name:focus-visible, .tab-close:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+/* Full screen has no tabs either. */
+.frame:has(.app.full-screen:not([data-behind])) .tabs { display: none; }
 .bars { display: flex; flex-direction: column; width: 100%; }
 
 /* Nothing in a toolbar may appear or disappear as the user works: a toolbar
@@ -47,11 +66,19 @@ body { overflow: hidden; }
 /* The thumbnail panel and the handle that resizes it. */
 .side { display: flex; height: 100%; min-height: 0; }
 
+/* The panel beside the pages: a heading that picks what it shows, and that below it. */
+.side-panel { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.side-head { flex: none; padding: 4px 6px; border-bottom: 1px solid var(--color-border, #fff2); }
+
 .thumbs {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   overflow-y: auto;
 }
+/* A link on the page: a place to click, marked only when pointed at. */
+.page-link { position: absolute; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 2px; }
+.page-link:hover, .page-link:focus-visible { background: #4c8dff33; outline: 1px solid var(--accent); }
 /* Only the thumbnails near the visible part of the panel exist; each is
    placed at its own offset in a box as tall as the whole list. */
 .thumb-list { position: relative; width: 100%; }
@@ -90,13 +117,17 @@ body { overflow: hidden; }
 
 .page {
   flex: none;
-  /* Centers the page when it fits; when it is wider than the viewer the auto
-     margins collapse so the left edge stays reachable by scrolling. */
-  margin: 0 auto;
   background: #fff;
   box-shadow: 0 1px 6px #0009;
 }
+/* Pages side by side, centered when they fit. */
+.page-row { display: flex; gap: 16px; margin: 0 auto; align-items: flex-start; }
+/* The page itself inside its place, which a turned view sets on its side. */
+.page-face { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
 .page canvas { display: block; width: 100%; height: 100%; }
+/* Full screen: the pages and nothing else. */
+.app.full-screen .bars, .app.full-screen .side { display: none; }
+.app.full-screen .viewer { background: #000; }
 /* The sharp picture of the part of a large page that is on screen; placed by PageCanvas. */
 .page canvas.detail { position: absolute; }
 

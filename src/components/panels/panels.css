@@ -1,0 +1,67 @@
+/* The side panels (bookmarks, attachments, layers) and the properties dialog.
+   Colors are the ones styles.css takes from the theme. */
+
+/* Fills the side panel and scrolls inside it. */
+.panel-scroll {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  color: var(--text);
+}
+.panel-note { margin: 0; padding: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.panel-error, .panel-note.panel-error, .modal-body p.panel-error { color: var(--color-text-error); }
+.panel-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Bookmarks: only the rows near the visible part exist, each at its own offset. */
+.panel-tree:focus { outline: none; }
+.panel-rows { position: relative; width: 100%; }
+.panel-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 8px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  border-radius: 4px;
+}
+.panel-row:hover { background: var(--color-overlay-hover); }
+.panel-row.panel-current { background: #4c8dff2e; border-color: var(--accent); }
+.panel-row.panel-dim { color: var(--muted); opacity: 0.6; cursor: default; }
+.panel-tree:focus-visible .panel-row.panel-active { outline: 2px solid var(--accent); outline-offset: -2px; }
+.panel-twisty { flex: none; width: 18px; height: 100%; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
+
+/* Attachments */
+.panel-list { list-style: none; margin: 0; padding: 0; }
+.panel-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.panel-file-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.panel-detail { color: var(--muted); font-size: var(--font-size-xs, 11px); }
+.panel-file-error { flex-basis: 100%; margin: 0; font-size: var(--font-size-xs, 11px); overflow-wrap: anywhere; }
+
+/* Layers */
+.panel-layers { display: flex; flex-direction: column; padding: 6px 10px; }
+.panel-heading { margin: 10px 0 2px; font-size: var(--font-size-xs, 11px); color: var(--muted); overflow-wrap: anywhere; }
+.panel-layer { min-width: 0; overflow-wrap: anywhere; }
+
+/* Document properties */
+.panel-properties { width: 100%; border-collapse: collapse; table-layout: fixed; color: var(--text); }
+.panel-properties th,
+.panel-properties td { padding: 4px 0; text-align: left; vertical-align: top; }
+.panel-properties th { width: 9.5em; padding-right: 12px; font-weight: normal; color: var(--muted); }
+.panel-properties td { overflow-wrap: anywhere; user-select: text; }

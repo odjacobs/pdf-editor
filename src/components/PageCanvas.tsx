@@ -24,6 +24,8 @@ interface Props {
   revision: number;
   /** Scroll container, used to render only pages near the viewport. */
   root: HTMLElement | null;
+  /** Quarter turns clockwise the page is shown at, for viewing only. */
+  turn?: 0 | 1 | 2 | 3;
   /** Extra content drawn over the page; told whether the page is near the screen. */
   overlay?: (visible: boolean) => ReactNode;
 }
@@ -45,7 +47,7 @@ function paint(el: HTMLCanvasElement, picture: RenderedPage) {
 }
 
 /** One page, rendered lazily when it is on or near the screen. */
-export function PageCanvas({ engine, index, page, cssScale, revision, root, overlay }: Props) {
+export function PageCanvas({ engine, index, page, cssScale, revision, root, turn = 0, overlay }: Props) {
   const holder = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const detail = useRef<HTMLCanvasElement>(null);
@@ -108,15 +110,24 @@ export function PageCanvas({ engine, index, page, cssScale, revision, root, over
       const pageBox = box.getBoundingClientRect();
       const view = root.getBoundingClientRect();
       // The part of the page inside the viewer, in the page's picture's pixels.
-      const [kx, ky] = [width / pageBox.width, height / pageBox.height];
-      const x0 = Math.max(0, view.left - pageBox.left) * kx;
-      const y0 = Math.max(0, view.top - pageBox.top) * ky;
-      const x1 = Math.min(pageBox.width, view.right - pageBox.left) * kx;
-      const y1 = Math.min(pageBox.height, view.bottom - pageBox.top) * ky;
-      if (x1 <= x0 || y1 <= y0) return;
+      // First as shares of the page as it sits on screen, then of the page before any turn.
+      const sx0 = Math.max(0, view.left - pageBox.left) / pageBox.width;
+      const sy0 = Math.max(0, view.top - pageBox.top) / pageBox.height;
+      const sx1 = Math.min(pageBox.width, view.right - pageBox.left) / pageBox.width;
+      const sy1 = Math.min(pageBox.height, view.bottom - pageBox.top) / pageBox.height;
+      if (sx1 <= sx0 || sy1 <= sy0) return;
+      const [u0, v0, u1, v1] = [
+        [sx0, sy0, sx1, sy1],
+        [sy0, 1 - sx1, sy1, 1 - sx0],
+        [1 - sx1, 1 - sy1, 1 - sx0, 1 - sy0],
+        [1 - sy1, sx0, 1 - sy0, sx1],
+      ][turn];
+      const [x0, y0, x1, y1] = [u0 * width, v0 * height, u1 * width, v1 * height];
+      const sideways = turn % 2 === 1;
+      const [kx, ky] = [width / (sideways ? pageBox.height : pageBox.width), height / (sideways ? pageBox.width : pageBox.height)];
       // Also true while that picture is still being drawn: asking again would only start the work over.
       if (asked && x0 >= asked[0] && y0 >= asked[1] && x1 <= asked[2] && y1 <= asked[3]) return;
-      const [mx, my] = [view.width * kx * MARGIN, view.height * ky * MARGIN];
+      const [mx, my] = [(sideways ? view.height : view.width) * kx * MARGIN, (sideways ? view.width : view.height) * ky * MARGIN];
       const area: Rect = [
         Math.max(0, Math.floor(x0 - mx)),
         Math.max(0, Math.floor(y0 - my)),
@@ -156,13 +167,18 @@ export function PageCanvas({ engine, index, page, cssScale, revision, root, over
       cancelAnimationFrame(frame);
       abort?.abort();
     };
-  }, [engine, index, page.width, page.height, cssScale, revision, visible, inParts, root]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [engine, index, page.width, page.height, cssScale, revision, visible, inParts, root, turn]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // A turned page is the same page, drawn as ever, set on its side by the browser.
+  const sideways = turn % 2 === 1;
+  const moved = [``, `translate(${cssHeight}px, 0) rotate(90deg)`, `translate(${cssWidth}px, ${cssHeight}px) rotate(180deg)`, `translate(0, ${cssWidth}px) rotate(270deg)`][turn];
   return (
-    <div ref={holder} className="page" style={{ width: cssWidth, height: cssHeight }}>
-      <canvas ref={canvas} />
-      <canvas ref={detail} className="detail" style={{ display: "none" }} />
-      {overlay?.(visible)}
+    <div ref={holder} className="page" style={{ width: sideways ? cssHeight : cssWidth, height: sideways ? cssWidth : cssHeight }}>
+      <div className="page-face" style={{ width: cssWidth, height: cssHeight, transform: moved || undefined }}>
+        <canvas ref={canvas} />
+        <canvas ref={detail} className="detail" style={{ display: "none" }} />
+        {overlay?.(visible)}
+      </div>
     </div>
   );
 }

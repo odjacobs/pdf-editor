@@ -1,4 +1,5 @@
 mod files;
+mod recent;
 mod platform;
 
 use platform::Platform;
@@ -18,7 +19,9 @@ pub fn run() {
   tauri::Builder::default()
     .plugin(tauri_plugin_clipboard_manager::init())
     .plugin(tauri_plugin_dialog::init())
+    .plugin(tauri_plugin_opener::init())
     .manage(files::Files::default())
+    .manage(recent::Recent::default())
     // Answered from another thread, so that reading never holds up the window.
     .register_asynchronous_uri_scheme_protocol("pdffile", |context, request, responder| {
       let app = context.app_handle().clone();
@@ -31,7 +34,11 @@ pub fn run() {
       files::open_path,
       files::file_size,
       files::save_whole,
-      files::save_append
+      files::save_append,
+      recent::recent_files,
+      recent::open_recent,
+      recent::forget_recent,
+      recent::clear_recent
     ])
     .on_window_event(|window, event| {
       if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) = event {

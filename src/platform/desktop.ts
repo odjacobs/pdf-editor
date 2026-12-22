@@ -58,6 +58,44 @@ const SCRIPT_FONTS: { test: RegExp; fonts: FontChoice[] }[] = [
   },
 ];
 
+/** The kinds of address a link in a document may open: web pages and mail. Anything else (programs, files, scripts) is refused. */
+export const canOpen = (address: string) => /^(https?:\/\/|mailto:)/i.test(address.trim());
+
+/** Open a web or mail address in the user's browser or mail program. The caller asks the user first. */
+export async function openExternal(address: string): Promise<void> {
+  const url = address.trim();
+  if (!canOpen(url)) throw new Error("This kind of link cannot be opened");
+  if (isDesktop) {
+    const { invoke } = await import("@tauri-apps/api/core");
+    return void (await invoke("plugin:opener|open_url", { url }));
+  }
+  window.open(url, "_blank", "noopener,noreferrer");
+}
+
+/**
+ * Give the whole screen to the app, or take it back. The desktop app asks
+ * its window; a browser tab asks the browser, which may refuse outside a
+ * key press or click.
+ */
+export async function showFullScreen(on: boolean): Promise<void> {
+  if (isDesktop) {
+    const { getCurrentWindow } = await import("@tauri-apps/api/window");
+    return getCurrentWindow().setFullscreen(on);
+  }
+  if (on) await document.documentElement.requestFullscreen();
+  else if (document.fullscreenElement) await document.exitFullscreen();
+}
+
+/** Call `left` when a browser tab's full screen ends by the browser's own means. Returns a function that stops it. */
+export function onFullScreenLeft(left: () => void): () => void {
+  if (isDesktop) return () => {};
+  const changed = () => {
+    if (!document.fullscreenElement) left();
+  };
+  document.addEventListener("fullscreenchange", changed);
+  return () => document.removeEventListener("fullscreenchange", changed);
+}
+
 export interface SystemFont extends FontChoice {
   bytes: Uint8Array;
 }

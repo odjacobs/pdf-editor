@@ -44,7 +44,7 @@ async function contents(file: NativeFile, sameUntil?: number): Promise<FileData>
   return { url: `http://pdffile.localhost/${file.id}?v=${++reads}`, size, sameUntil };
 }
 
-const opened = async (file: NativeFile): Promise<OpenedFile> => ({ name: file.name, data: await contents(file), handle: file });
+export const opened = async (file: NativeFile): Promise<OpenedFile> => ({ name: file.name, data: await contents(file), handle: file });
 
 /**
  * Call `handler` when the user drops a PDF on the desktop app's window,
@@ -143,18 +143,19 @@ export async function saveNextTo(path: string): Promise<void> {
   chosenAhead = await invoke<NativeFile>("open_path", { path });
 }
 
-export async function chooseSaveTarget(suggestedName: string): Promise<SaveTarget | null> {
+/** Ask where to save. `anyType` is for a file that is not a PDF, such as an attachment. */
+export async function chooseSaveTarget(suggestedName: string, anyType = false): Promise<SaveTarget | null> {
   if (isDesktop) {
     if (chosenAhead) {
       const ahead = chosenAhead;
       chosenAhead = undefined;
       return ahead;
     }
-    return invoke<NativeFile | null>("pick_save", { suggested: suggestedName });
+    return invoke<NativeFile | null>("pick_save", { suggested: suggestedName, anyType });
   }
   if (!fsAccess.showSaveFilePicker) return "download";
   try {
-    return await fsAccess.showSaveFilePicker({ suggestedName, types: PDF_TYPES });
+    return await fsAccess.showSaveFilePicker(anyType ? { suggestedName } : { suggestedName, types: PDF_TYPES });
   } catch (err) {
     if (isAbort(err)) return null;
     throw err;

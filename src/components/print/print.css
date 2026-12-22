@@ -1,0 +1,24 @@
+/* The pages being printed (see print.ts). On screen they are never shown. */
+.print-job { display: none; }
+
+/* All of this applies only while a print job is in the page, so printing at
+   any other time behaves as it did before. */
+@media print {
+  html:has(> body.print-active),
+  body.print-active {
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+  /* The app, and any dialog or menu placed beside it. */
+  body.print-active > :not(.print-job) { display: none !important; }
+  body.print-active > .print-job { display: block; }
+
+  /* One picture per sheet. */
+  .print-sheet { overflow: hidden; break-after: page; }
+  .print-sheet:last-child { break-after: auto; }
+  .print-sheet img { display: block; max-width: none; }
+  .print-fit img { width: 100%; height: 100%; object-fit: contain; }
+}

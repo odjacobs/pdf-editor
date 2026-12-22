@@ -116,6 +116,8 @@ interface Props {
   revision: number;
   /** Whether the page is on or near the screen. */
   visible: boolean;
+  /** Quarter turns clockwise the page is shown at. */
+  turn?: 0 | 1 | 2 | 3;
   tool: Tool;
   color: Rgb;
   strokeWidth: number;
@@ -142,7 +144,7 @@ interface Props {
  * points), so everything here works in page space whatever the zoom.
  */
 export function AnnotationLayer(props: Props) {
-  const { engine, index, page, cssScale, revision, visible, tool, color, strokeWidth } = props;
+  const { engine, index, page, cssScale, revision, visible, tool, color, strokeWidth, turn = 0 } = props;
   const svg = useRef<SVGSVGElement>(null);
   const [annots, setAnnots] = useState<AnnotInfo[]>([]);
   const [fields, setFields] = useState<FieldInfo[]>([]);
@@ -189,12 +191,15 @@ export function AnnotationLayer(props: Props) {
     setEditor(next);
   };
 
+  /** A place on screen, as shares of the layer's box there, to a place on the page, whichever way up it is shown. */
+  const unturned = (sx: number, sy: number): Point => {
+    const [u, v] = [[sx, sy], [sy, 1 - sx], [1 - sx, 1 - sy], [1 - sy, sx]][turn];
+    return [u * page.width, v * page.height];
+  };
+
   const toPoint = (e: React.PointerEvent): Point => {
     const box = svg.current!.getBoundingClientRect();
-    return [
-      ((e.clientX - box.left) / box.width) * page.width,
-      ((e.clientY - box.top) / box.height) * page.height,
-    ];
+    return unturned((e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height);
   };
 
   /**
@@ -204,10 +209,8 @@ export function AnnotationLayer(props: Props) {
    */
   const traveled = (press: Press, e: React.PointerEvent): Point => {
     const box = svg.current!.getBoundingClientRect();
-    return [
-      ((e.clientX - press.clientX) / box.width) * page.width,
-      ((e.clientY - press.clientY) / box.height) * page.height,
-    ];
+    const [from, to] = [unturned(0, 0), unturned((e.clientX - press.clientX) / box.width, (e.clientY - press.clientY) / box.height)];
+    return [to[0] - from[0], to[1] - from[1]];
   };
 
   const scaleFor = (annot: AnnotInfo, [dx, dy]: Point): Point => {

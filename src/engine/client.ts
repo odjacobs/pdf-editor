@@ -6,8 +6,11 @@ import type {
   EngineMethod,
   EngineRequest,
   EngineResponse,
+  LayerInfo,
+  PageHits,
   PageInfo,
   RenderResult,
+  SearchOptions,
 } from "./types";
 
 type Pending = { resolve: (value: unknown) => void; reject: (reason: Error) => void };
@@ -27,6 +30,13 @@ class Remote {
       if (msg.ok) entry.resolve(msg.result);
       else entry.reject(new Error(msg.error));
     };
+  }
+
+  /** Stop the worker. Anything still asked of it fails. */
+  terminate() {
+    this.worker.terminate();
+    for (const entry of this.pending.values()) entry.reject(new Error("The engine was closed"));
+    this.pending.clear();
   }
 
   call<K extends EngineMethod>(method: K, ...args: Parameters<EngineApi[K]>): Promise<ReturnType<EngineApi[K]>> {
@@ -62,6 +72,19 @@ interface RenderJob {
  */
 const STRIP_PIXELS = 400_000;
 
+/** Pages searched in one go by one engine: few enough that a picture never waits long behind them. */
+const SEARCH_STRETCH = 24;
+
+interface SearchJob {
+  query: string;
+  options: SearchOptions;
+  from: number;
+  count: number;
+  signal: AbortSignal;
+  resolve: (hits: PageHits[]) => void;
+  reject: (reason: Error) => void;
+}
+
 const hasHistory = (value: unknown): value is DocInfo =>
   typeof value === "object" && value !== null && "history" in value && "pages" in value;
 
@@ -82,15 +105,71 @@ export class EngineClient {
   /** Settles once the drawing engines have been told everything the editing one has done. */
   private synced: Promise<unknown> = Promise.resolve();
   private renderQueue: RenderJob[] = [];
+  private searchQueue: SearchJob[] = [];
   private pumping = false;
   /** Waiting for every drawing engine to finish what it is drawing. */
   private whenStill: (() => void)[] = [];
 
+  /** What the drawing engines were last given to open, to give to new ones (see wake). */
+  private opened: { source: DocSource; password: unknown } | null = null;
+  private history: DocInfo["history"] | null = null;
+  /** Layers shown or hidden since the document was opened: new drawing engines are told (see wake). */
+  private layerChoices = new Map<number, boolean>();
+  private resting = false;
+
   constructor() {
+    this.startDrawers();
+  }
+
+  private startDrawers() {
     const cores = navigator.hardwareConcurrency || 4;
     const count = Math.max(1, Math.min(6, cores - 2));
     for (let i = 0; i < count; i++) this.drawers.push(new Remote());
     this.idle = [...this.drawers];
+  }
+
+  /**
+   * Let go of the drawing engines, and the memory each holds, while the
+   * document is out of sight (another tab is in front). The document stays
+   * open in the editing engine; anything asked to be drawn waits for wake.
+   */
+  rest() {
+    this.resting = true;
+    // Once nothing is being drawn, and before anything more is.
+    void this.whileStill(async () => {
+      if (!this.resting) return;
+      for (const drawer of this.drawers) drawer.terminate();
+      [this.drawers, this.idle] = [[], []];
+    });
+  }
+
+  /** Start the drawing engines again after rest, and bring them to where the document is. */
+  wake() {
+    this.resting = false;
+    this.synced = this.synced.then(() => {
+      if (this.drawers.length || this.resting) return;
+      this.startDrawers();
+      const opened = this.opened;
+      if (!opened) return;
+      [this.known, this.knownPosition] = [[], 0];
+      const again = Promise.all(
+        this.drawers.map(async (d) => {
+          await (d.call as (m: string, ...a: unknown[]) => Promise<unknown>)("open", opened.source, opened.password, false);
+          for (const [id, visible] of this.layerChoices) await d.call("setLayerVisible", id, visible).catch(() => undefined);
+        }),
+      );
+      if (this.history) this.follow(this.history);
+      return again;
+    });
+    this.synced = this.synced.catch((err) => console.error("The drawing engines could not be started again", err));
+    void this.pumpRenders();
+  }
+
+  /** Stop every engine: the document's tab has been closed. */
+  dispose() {
+    for (const drawer of this.drawers) drawer.terminate();
+    [this.drawers, this.idle, this.renderQueue, this.searchQueue] = [[], [], [], []];
+    this.editor.terminate();
   }
 
   async call<K extends EngineMethod>(
@@ -100,16 +179,25 @@ export class EngineClient {
     const result = await this.editor.call(method, ...args);
     if (method === "open" || method === "rebase") {
       const [source, second] = args as [DocSource, unknown];
-      if (method === "open" || second === true) [this.known, this.knownPosition] = [[], 0];
+      if (method === "open" || second === true) {
+        [this.known, this.knownPosition] = [[], 0];
+        this.layerChoices.clear();
+      }
       // What the editing engine read to find its way around a served file, the drawing engines fetch at once.
       const served = typeof source === "object" && "url" in source;
       const theirs = served ? { ...source, first: await this.editor.call("blocksRead") } : source;
+      this.opened = { source: theirs, password: method === "open" ? second : this.opened?.password };
       this.toDrawers((d) => (d.call as (m: string, ...a: unknown[]) => Promise<unknown>)(method, theirs, second, false));
     } else if (method === "close") {
+      [this.opened, this.history] = [null, null];
       this.toDrawers((d) => d.call("close"));
+    } else if (method === "setLayerVisible") {
+      const [id, visible] = args as [number, boolean];
+      for (const layer of result as LayerInfo[]) this.layerChoices.set(layer.id, layer.visible);
+      this.toDrawers((d) => d.call("setLayerVisible", id, visible));
     }
     const info = hasHistory(result) ? result : hasHistory((result as { info?: unknown })?.info) ? (result as { info: DocInfo }).info : null;
-    if (info) this.follow(info.history);
+    if (info) this.follow((this.history = info.history));
     return result;
   }
 
@@ -186,14 +274,60 @@ export class EngineClient {
     return { area, strips: strips as RenderResult[] };
   }
 
+  /**
+   * Find text in the whole document, `pages` long. The pages are searched a
+   * stretch at a time by the drawing engines, between the pictures they
+   * draw, and `found` is given each stretch's results as they come, which
+   * is not in page order. Resolves when every page has been searched, or
+   * `signal` aborts.
+   */
+  async search(
+    query: string,
+    options: SearchOptions,
+    pages: number,
+    found: (hits: PageHits[], pagesDone: number) => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    let done = 0;
+    const stretches: Promise<void>[] = [];
+    // Queued last stretch first: the queue is served from its end.
+    for (let from = Math.floor((pages - 1) / SEARCH_STRETCH) * SEARCH_STRETCH; from >= 0; from -= SEARCH_STRETCH) {
+      const count = Math.min(SEARCH_STRETCH, pages - from);
+      stretches.push(
+        new Promise<PageHits[]>((resolve, reject) => this.searchQueue.push({ query, options, from, count, signal, resolve, reject })).then(
+          (hits) => {
+            done += count;
+            if (!signal.aborted) found(hits, done);
+          },
+        ),
+      );
+    }
+    void this.pumpRenders();
+    await Promise.all(stretches);
+  }
+
   private async pumpRenders() {
     if (this.pumping) return;
     this.pumping = true;
     try {
       // Nothing is drawn until the drawing engines have the latest edits.
       for (let seen; seen !== this.synced; ) await (seen = this.synced);
-      while (this.idle.length && this.renderQueue.length) {
-        const job = this.renderQueue.pop()!;
+      while (this.idle.length && (this.renderQueue.length || this.searchQueue.length)) {
+        // Pictures come first: a search fills in between them.
+        const job = this.renderQueue.pop();
+        if (!job) {
+          const stretch = this.searchQueue.pop()!;
+          if (stretch.signal.aborted) {
+            stretch.resolve([]);
+            continue;
+          }
+          const drawer = this.idle.pop()!;
+          drawer
+            .call("searchPages", stretch.query, stretch.options, stretch.from, stretch.count)
+            .then(stretch.resolve, stretch.reject)
+            .finally(() => this.freed(drawer));
+          continue;
+        }
         if (job.signal.aborted) {
           job.resolve(null);
           continue;
@@ -206,16 +340,19 @@ export class EngineClient {
             result.bitmap?.close();
             job.resolve(null);
           }, job.reject)
-          .finally(() => {
-            this.idle.push(drawer);
-            if (this.idle.length === this.drawers.length) for (const resolve of this.whenStill.splice(0)) resolve();
-            void this.pumpRenders();
-          });
+          .finally(() => this.freed(drawer));
       }
     } finally {
       this.pumping = false;
     }
     // Work that arrived while waiting above.
-    if (this.idle.length && this.renderQueue.length) void this.pumpRenders();
+    if (this.idle.length && (this.renderQueue.length || this.searchQueue.length)) void this.pumpRenders();
+  }
+
+  /** A drawing engine has finished what it was given. */
+  private freed(drawer: Remote) {
+    this.idle.push(drawer);
+    if (this.idle.length === this.drawers.length) for (const resolve of this.whenStill.splice(0)) resolve();
+    void this.pumpRenders();
   }
 }
