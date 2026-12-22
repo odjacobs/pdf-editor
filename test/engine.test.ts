@@ -6,6 +6,18 @@ import { fixture, matchesGolden, mupdf, openFixture, validatePdf } from "./helpe
 /** The page numbers written on the sample's pages, in their current order. */
 const order = (text: string[]) => text.map((t) => Number(/Sample page (\d+)/.exec(t)?.[1]));
 
+it("keeps two identical annotations apart when saving", () => {
+  const { engine } = openFixture("sample.pdf");
+  const ink: AnnotSpec = { type: "Ink", strokes: [[[100, 100], [150, 150]]], color: [1, 0, 0], width: 2 };
+  engine.addAnnotation(0, ink);
+  engine.addAnnotation(0, ink);
+  const saved = mupdf.Document.openDocument(engine.save().bytes!, "application/pdf").asPDF()!;
+  const annots = saved.findPage(0).get("Annots");
+  const listed = Array.from({ length: annots.length }, (_, i) => annots.get(i).toString());
+  expect(listed).toHaveLength(2);
+  expect(new Set(listed).size).toBe(2);
+});
+
 describe("opening and rendering", () => {
   it("reports the pages of a document", () => {
     const { info } = openFixture("sample.pdf");

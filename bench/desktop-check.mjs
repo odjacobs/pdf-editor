@@ -35,11 +35,11 @@ console.log("desktop:", await page.evaluate(() => "__TAURI_INTERNALS__" in windo
 try {
 for (const [label, file] of [["small", small], ["big", big]]) {
   const original = fs.statSync(file).size;
-  let t = Date.now();
+  const t0 = Date.now();
   await page.evaluate((p) => window.__openPath(p), file);
   await waitStatus((s) => s.trim() === file.split(/[\\/]/).pop());
   await drawn();
-  console.log(label, "opened and drawn in", Date.now() - t, "ms;", await page.locator(".page-nav").textContent());
+  console.log(label, "opened and drawn in", Date.now() - t0, "ms;", await page.locator(".page-nav").textContent());
   await draw();
   console.log(label, "save 1:", JSON.stringify(await save(file)));
   await page.keyboard.press("Control+z");
@@ -49,7 +49,17 @@ for (const [label, file] of [["small", small], ["big", big]]) {
   await waitStatus((s) => !s.includes("unsaved") || true, 1000);
   await draw();
   console.log(label, "save 2:", JSON.stringify(await save(file)), "original", original);
+  // Save As to a new file beside it, then an edit saved to that file.
+  const copy = file.replace(/\.pdf$/, "-copy.pdf");
+  fs.rmSync(copy, { force: true });
+  await draw();
+  let t = Date.now();
+  const ok = await page.evaluate((p) => window.__saveAs(p), copy);
+  console.log(label, "save as:", ok, Date.now() - t, "ms; copy", fs.statSync(copy).size, "original now", fs.statSync(file).size, "status", await status());
+  await draw();
+  console.log(label, "save to the copy:", JSON.stringify(await save(copy)), "original unchanged at", fs.statSync(file).size);
   await page.locator(".viewer").hover(); await page.mouse.wheel(0, 3000); await page.waitForTimeout(800);
+  await drawn();
 }
 } catch (e) { console.log("FAILED:", String(e).slice(0, 400)); }
 console.log("reader:", await page.evaluate(() => typeof window.chrome?.webview));

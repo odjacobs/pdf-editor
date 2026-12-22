@@ -33,6 +33,11 @@ pub fn run() {
       files::save_whole,
       files::save_append
     ])
+    .on_window_event(|window, event| {
+      if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) = event {
+        files::dropped(window, paths, position.x, position.y);
+      }
+    })
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

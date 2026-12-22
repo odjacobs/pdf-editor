@@ -46,6 +46,35 @@ async function contents(file: NativeFile, sameUntil?: number): Promise<FileData>
 
 const opened = async (file: NativeFile): Promise<OpenedFile> => ({ name: file.name, data: await contents(file), handle: file });
 
+/**
+ * Call `handler` when the user drops a PDF on the desktop app's window,
+ * with where it was dropped in the page's own coordinates. The shell hears
+ * of such drops in place of the page; in a browser the page's own drop
+ * events do the job, and this does nothing. Returns a function that stops it.
+ */
+export function onFileDropped(handler: (file: OpenedFile, at: { x: number; y: number }) => void): () => void {
+  if (!isDesktop) return () => {};
+  let stopped = false;
+  let stop: (() => void) | undefined;
+  import("@tauri-apps/api/event")
+    .then(({ listen }) =>
+      listen<NativeFile & { x: number; y: number }>("pdf-dropped", async ({ payload }) => {
+        const { x, y, ...file } = payload;
+        // The shell reports the place in device pixels.
+        handler(await opened(file), { x: x / window.devicePixelRatio, y: y / window.devicePixelRatio });
+      }),
+    )
+    .then((off) => {
+      if (stopped) off();
+      else stop = off;
+    })
+    .catch((err) => console.error("Could not listen for dropped files", err));
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+}
+
 /** All of a file's bytes. */
 export async function readAll(data: FileData): Promise<Uint8Array> {
   if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
@@ -106,8 +135,21 @@ export async function pickPdf(): Promise<OpenedFile | null> {
 }
 
 /** Ask where to save. Resolves to null if the user cancels. */
+/** Where the next save goes, given ahead by a test of the desktop app in place of the system dialog. */
+let chosenAhead: NativeFile | undefined;
+
+/** Make the next save go to the file at `path` without asking. Only a development build of the desktop app allows it, for tests. */
+export async function saveNextTo(path: string): Promise<void> {
+  chosenAhead = await invoke<NativeFile>("open_path", { path });
+}
+
 export async function chooseSaveTarget(suggestedName: string): Promise<SaveTarget | null> {
   if (isDesktop) {
+    if (chosenAhead) {
+      const ahead = chosenAhead;
+      chosenAhead = undefined;
+      return ahead;
+    }
     return invoke<NativeFile | null>("pick_save", { suggested: suggestedName });
   }
   if (!fsAccess.showSaveFilePicker) return "download";

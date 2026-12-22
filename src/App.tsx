@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from "react";
-import { AnnotationLayer,
-  isParagraph, FREE_TEXT_SIZE, type Tool } from "./components/AnnotationLayer";
+import { AnnotationLayer, type Tool } from "./components/AnnotationLayer";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Banner } from "@astryxdesign/core/Banner";
 import { Button } from "@astryxdesign/core/Button";
-import { Divider } from "@astryxdesign/core/Divider";
-import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { EmptyState } from "@astryxdesign/core/EmptyState";
 import { ResizeHandle, useResizable } from "@astryxdesign/core/Resizable";
-import { Toolbar } from "@astryxdesign/core/Toolbar";
 import { useDialogs } from "./components/Dialog";
 import { ExtractDialog, InsertDialog } from "./components/PageDialogs";
 import { ToolRail } from "./components/ToolRail";
 import { PageCanvas } from "./components/PageCanvas";
-import { Thumbnails } from "./components/Thumbnails";
-import { useDocument, withPassword } from "./app/useDocument";
+import { FILE_DROPPED, Thumbnails } from "./components/Thumbnails";
+import { TopBar } from "./components/TopBar";
+import { PALETTE, STROKE_WIDTHS, useAnnotations } from "./app/useAnnotations";
+import { useDocument } from "./app/useDocument";
+import { range, usePageTools } from "./app/usePageTools";
 import { useViewport } from "./app/useViewport";
 import {
   SignatureDialog,
@@ -23,29 +22,9 @@ import {
   type Signature,
 } from "./components/SignatureDialog";
 import { EngineClient } from "./engine/client";
-import {
-  MISSING_GLYPHS,
-  type AnnotInfo,
-  type AnnotSpec,
-  type DocInfo,
-  type Point,
-  type Quad,
-  type Rect,
-  type Rgb,
-  type TextLine,
-  type TextParagraph,
-  type TextPart,
-} from "./engine/types";
-import { findSystemFont, guardWindowClose, isDesktop, readClipboard } from "./platform/desktop";
-import {
-  chooseSaveTarget,
-  openPath,
-  pickPdf,
-  readAll,
-  readFile,
-  writePdf,
-  type OpenedFile,
-} from "./platform/files";
+import type { AnnotInfo, DocInfo, Quad } from "./engine/types";
+import { guardWindowClose, isDesktop } from "./platform/desktop";
+import { onFileDropped, openPath, readFile, saveNextTo, type OpenedFile } from "./platform/files";
 
 // Kept across hot reloads in development, so that editing this file does not
 // leave the UI talking to a fresh engine with no document open.
@@ -53,40 +32,10 @@ const engine: EngineClient = import.meta.hot
   ? (import.meta.hot.data.engine ??= new EngineClient())
   : new EngineClient();
 
-/** Tools that stay active after use, because they are usually used repeatedly. */
-const STICKY_TOOLS: Tool[] = ["highlight", "underline", "strikeout", "ink", "check", "cross"];
-const MARKUP_TOOLS: Tool[] = ["highlight", "underline", "strikeout"];
-
-const PALETTE: { name: string; rgb: Rgb }[] = [
-  { name: "Yellow", rgb: [1, 0.9, 0] },
-  { name: "Green", rgb: [0.3, 0.85, 0.3] },
-  { name: "Blue", rgb: [0.2, 0.5, 1] },
-  { name: "Red", rgb: [0.9, 0.1, 0.1] },
-  { name: "Orange", rgb: [1, 0.55, 0] },
-  { name: "Black", rgb: [0, 0, 0] },
-];
-/** A keyboard shortcut, shown at the end of a menu row. */
-const key = (keys: string) => <span className="menu-key">{keys}</span>;
-
 /** Width of the strip of tool buttons, in CSS pixels. */
 const RAIL_WIDTH = 48;
-const STROKE_WIDTHS = [1, 2, 4, 8];
-/** Shapes for the check mark and cross tools, in a unit square. */
-const MARKS: Record<"check" | "cross", Point[][]> = {
-  check: [[[0, 0.55], [0.35, 1], [1, 0]]],
-  cross: [[[0, 0], [1, 1]], [[1, 0], [0, 1]]],
-};
-const MARK_SIZE = 12;
-/** Width a signature is placed at, in points; it can be resized afterwards. */
-const SIGNATURE_WIDTH = 150;
-const BLACK: Rgb = [0, 0, 0];
-
-const dataUrlBytes = (dataUrl: string) =>
-  Uint8Array.from(atob(dataUrl.slice(dataUrl.indexOf(",") + 1)), (c) => c.charCodeAt(0));
-
 
 const sorted = (pages: Iterable<number>) => [...pages].sort((a, b) => a - b);
-const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
 
 export function App() {
   const dialogs = useDialogs();
@@ -102,17 +51,10 @@ export function App() {
   });
   /** Zoom, scrolling and which pages are on screen. */
   const view = useViewport(doc?.pages);
-  const { zoom, cssScale, current, viewer, layout, scroll, firstPage, lastPage, goToPage, changeZoom, zoomIn, zoomOut, fitWidth } = view;
+  const { cssScale, current, viewer, layout, scroll, firstPage, lastPage, goToPage, changeZoom, zoomIn, zoomOut } = view;
   /** Pages explicitly selected in the thumbnail panel (Ctrl/Shift+click). */
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
-  const [pageInput, setPageInput] = useState("1");
   const [tool, setTool] = useState<Tool>("select");
-  /** Text markup and drawn annotations each remember their own color. */
-  const [colors, setColors] = useState<{ markup: Rgb; draw: Rgb }>({
-    markup: PALETTE[0].rgb,
-    draw: PALETTE[3].rgb,
-  });
-  const [strokeWidth, setStrokeWidth] = useState(2);
   const [selectedAnnot, setSelectedAnnot] = useState<{ page: number; info: AnnotInfo } | null>(null);
   const [textSelection, setTextSelection] = useState<{ page: number; quads: Quad[]; text: string } | null>(null);
   /** The signature the Sign tool will place. */
@@ -136,174 +78,7 @@ export function App() {
     if (options.scrollTo !== undefined) view.goToAfterLayout(options.scrollTo);
   };
 
-  // ---- Page tools --------------------------------------------------------
-
-  const undo = () => run(async () => applyInfo(await engine.call("undo")));
-  const redo = () => run(async () => applyInfo(await engine.call("redo")));
-
-  const rotate = (degrees: number) =>
-    run(async () =>
-      applyInfo(await engine.call("rotatePages", targets, degrees), { select: [...selection] }),
-    );
-
-  const remove = () => run(async () => applyInfo(await engine.call("deletePages", targets)));
-
-  /** Move pages to the gap before page `slot` (in the current numbering). */
-  const move = (pages: number[], slot: number) =>
-    run(async () => {
-      const contiguous = pages[pages.length - 1] - pages[0] === pages.length - 1;
-      if (contiguous && slot >= pages[0] && slot <= pages[pages.length - 1] + 1) return;
-      const info = await engine.call("movePages", pages, slot);
-      const landed = slot - pages.filter((p) => p < slot).length;
-      applyInfo(info, { select: pages.length > 1 ? range(landed, pages.length) : [] });
-    });
-
-  const insertFile = (file: OpenedFile, at: number) =>
-    run(async () => {
-      const bytes = await readAll(file.data);
-      const info = await withPassword(dialogs, file.name, (password) =>
-        engine.call("insertPdf", bytes, at, password),
-      );
-      if (!info) return;
-      const added = info.pages.length - pageCount;
-      applyInfo(info, { select: added > 1 ? range(at, added) : [], scrollTo: at });
-    }, true);
-
-  /** Insert another PDF's pages at gap `at`, once the user has picked the file. */
-  const insertAt = (at: number) =>
-    run(async () => {
-      const file = await pickPdf();
-      if (file) await insertFile(file, at);
-    });
-
-  const extract = (pages: number[]) =>
-    run(async () => {
-      if (!doc) return;
-      const base = doc.name.replace(/\.pdf$/i, "");
-      const suffix = pages.length === 1 ? `page-${pages[0] + 1}` : "extract";
-      const target = await chooseSaveTarget(`${base}-${suffix}.pdf`);
-      if (!target) return;
-      const bytes = await engine.call("extractPages", pages);
-      await writePdf(bytes, target === "download" ? `${base}-${suffix}.pdf` : target.name, target);
-    }, true);
-
-  // ---- Annotations --------------------------------------------------------
-
-  const colorGroup = MARKUP_TOOLS.includes(tool) ? "markup" : "draw";
-  /** The color the swatches show as active. */
-  const activeColor =
-    tool === "select" && selectedAnnot ? selectedAnnot.info.color : colors[colorGroup];
-
-  const annotate = (page: number, spec: AnnotSpec) =>
-    run(async () => {
-      applyInfo(await engine.call("addAnnotation", page, spec), { select: [...selection] });
-      if (!STICKY_TOOLS.includes(tool)) setTool("select");
-    });
-
-  const moveAnnotation = (page: number, id: number, dx: number, dy: number) =>
-    run(async () =>
-      applyInfo(await engine.call("moveAnnotation", page, id, dx, dy), {
-        select: [...selection],
-        keepAnnotation: true,
-      }),
-    );
-
-  const editAnnotationText = (page: number, id: number, text: string) =>
-    run(async () =>
-      applyInfo(await engine.call("updateAnnotation", page, id, { text }), {
-        select: [...selection],
-        keepAnnotation: true,
-      }),
-    );
-
-  const deleteAnnotation = () =>
-    run(async () => {
-      if (!selectedAnnot) return;
-      const { page, info } = selectedAnnot;
-      applyInfo(await engine.call("deleteAnnotation", page, info.id), { select: [...selection] });
-    });
-
-  /** Put the selected page text on the clipboard. */
-  const copy = () =>
-    run(async () => {
-      if (textSelection) await navigator.clipboard.writeText(textSelection.text);
-    });
-
-  /** Paste from the Edit menu, which has to ask the system for the clipboard. */
-  const paste = async () => {
-    let content: Awaited<ReturnType<typeof readClipboard>>;
-    try {
-      content = await readClipboard();
-    } catch {
-      return setError("The clipboard could not be read. Press Ctrl+V instead.");
-    }
-    if (!content) return setError("There is no text or picture on the clipboard to paste");
-    await ("text" in content ? pasteText(content.text) : pasteImage(content.image));
-  };
-
-  /** Add a picture to the middle of the current page, as a stamp that can be moved and resized. */
-  const pasteImage = (picture: Blob) =>
-    run(async () => {
-      if (!doc) return;
-      let bitmap: ImageBitmap;
-      try {
-        bitmap = await createImageBitmap(picture);
-      } catch {
-        throw new Error("The picture on the clipboard is not one this app can read");
-      }
-      const { width: w, height: h } = bitmap;
-      // PDFs hold PNG and JPEG data; anything else is redrawn as a PNG.
-      let png = picture;
-      if (picture.type !== "image/png" && picture.type !== "image/jpeg") {
-        const canvas = document.createElement("canvas");
-        [canvas.width, canvas.height] = [w, h];
-        canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
-        png = await new Promise<Blob>((resolve, reject) =>
-          canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The picture could not be converted"))), "image/png"),
-        );
-      }
-      bitmap.close();
-      const page = doc.pages[current];
-      // Screen pixels are 1/96 inch and points 1/72; shrink to fit the page with a margin.
-      const scale = Math.min(0.75, (page.width * 0.8) / w, (page.height * 0.8) / h);
-      const [width, height] = [w * scale, h * scale];
-      const [left, top] = [(page.width - width) / 2, (page.height - height) / 2];
-      applyInfo(
-        await engine.call("addAnnotation", current, {
-          type: "Stamp",
-          rect: [left, top, left + width, top + height],
-          image: new Uint8Array(await png.arrayBuffer()),
-        }),
-        { select: [...selection] },
-      );
-      setTool("select");
-    });
-
-  /** Add text to the current page as a text box. */
-  const pasteText = (pasted: string) =>
-    run(async () => {
-      if (!doc) return;
-      const text = pasted.replace(/\r\n?/g, "\n").trim();
-      if (!text) return;
-      const page = doc.pages[current];
-      // Sized to hold the text at roughly half an em per character.
-      const width = Math.min(300, page.width - 72);
-      const perLine = Math.max(1, Math.floor(width / (FREE_TEXT_SIZE * 0.5)));
-      const lines = text.split("\n").reduce((n, line) => n + Math.max(1, Math.ceil(line.length / perLine)), 0);
-      const height = Math.min(lines * FREE_TEXT_SIZE * 1.3 + 8, page.height - 72);
-      const rect: Rect = [36, 36, 36 + width, 36 + height];
-      applyInfo(
-        await engine.call("addAnnotation", current, {
-          type: "FreeText",
-          rect,
-          text,
-          color: colors.draw,
-          fontSize: FREE_TEXT_SIZE,
-        }),
-        { select: [...selection] },
-      );
-      setTool("select");
-    });
+  // ---- Deleting -----------------------------------------------------------
 
   /** What the Delete button would remove: the selected annotation, else the pages. */
   const deleteTarget = selectedAnnot
@@ -330,93 +105,53 @@ export function App() {
       await (selectedAnnot ? deleteAnnotation() : remove());
     });
 
-  /** Run an edit that leaves the page list and the selected annotation alone. */
-  const editInPlace = (task: () => Promise<DocInfo>) =>
-    run(async () => applyInfo(await task(), { select: [...selection], keepAnnotation: true }));
+  const { undo, redo, rotate, remove, move, insertFile, insertAt, extract } = usePageTools({
+    engine,
+    dialogs,
+    doc,
+    run,
+    applyInfo,
+    selection,
+    targets,
+  });
 
-  const resizeAnnotation = (page: number, id: number, sx: number, sy: number) =>
-    editInPlace(() => engine.call("resizeAnnotation", page, id, sx, sy));
-  const setField = (page: number, id: number, value: string) =>
-    editInPlace(() => engine.call("setFieldValue", page, id, value));
-  const toggleField = (page: number, id: number) =>
-    editInPlace(() => engine.call("toggleField", page, id));
-  const replaceText = (page: number, line: TextLine | TextParagraph, parts: TextPart[]) =>
-    editInPlace(async () => {
-      // When no font in hand has some character, look for an installed font
-      // that does, hand it to the engine and try again.
-      const tried: string[] = [];
-      for (;;) {
-        try {
-          return isParagraph(line)
-            ? await engine.call("replaceParagraph", page, line, parts)
-            : await engine.call("replaceTextLine", page, line, parts);
-        } catch (err) {
-          const message = (err as Error).message;
-          if (!message.startsWith(MISSING_GLYPHS)) throw err;
-          const chars = message.slice(MISSING_GLYPHS.length);
-          const font = await findSystemFont(chars, tried);
-          if (!font) {
-            throw new Error(
-              isDesktop
-                ? `No installed font could be found for: ${chars}`
-                : `These characters need a system font, which only the desktop app can use: ${chars}`,
-            );
-          }
-          tried.push(font.file);
-          await engine.call("addFallbackFont", font.file, font.bytes, font.index);
-        }
-      }
-    });
-
-  /** Place a check mark, cross or the chosen signature, centered on a point. */
-  const place = (page: number, [x, y]: Point) => {
-    if (tool === "check" || tool === "cross") {
-      const strokes = MARKS[tool].map((s) =>
-        s.map(([u, v]): Point => [x + (u - 0.5) * MARK_SIZE, y + (v - 0.5) * MARK_SIZE]),
-      );
-      return annotate(page, { type: "Ink", strokes, color: colors.draw, width: 2 });
-    }
-    if (tool !== "sign" || !signature || !doc) return;
-    const width = Math.min(SIGNATURE_WIDTH, doc.pages[page].width * 0.6);
-    const scale = width / signature.width;
-    const [left, top] = [x - width / 2, y - (signature.height * scale) / 2];
-    if (signature.kind === "ink") {
-      const strokes = signature.strokes.map((s) =>
-        s.map(([u, v]): Point => [left + u * scale, top + v * scale]),
-      );
-      return annotate(page, { type: "Ink", strokes, color: BLACK, width: 1.5 });
-    }
-    return annotate(page, {
-      type: "Stamp",
-      rect: [left, top, left + width, top + signature.height * scale],
-      image: dataUrlBytes(signature.dataUrl),
-    });
-  };
-
-  const flatten = () =>
-    run(async () => {
-      const choice = await dialogs.choose({
-        title: "Flatten document",
-        message:
-          "Make every annotation and form field a permanent part of its page? They can no longer be edited afterwards.",
-        buttons: [
-          { id: "flatten", label: "Flatten", kind: "destructive" },
-          { id: "cancel", label: "Cancel" },
-        ],
-      });
-      if (choice === "flatten") applyInfo(await engine.call("flatten"));
-    });
-
-  /** Recolor the selected annotation, or set the color for the current tool. */
-  const pickColor = (rgb: Rgb) =>
-    run(async () => {
-      if (tool !== "select") return setColors((c) => ({ ...c, [colorGroup]: rgb }));
-      if (!selectedAnnot) return;
-      const { page, info } = selectedAnnot;
-      const result = await engine.call("updateAnnotation", page, info.id, { color: rgb });
-      applyInfo(result, { select: [...selection], keepAnnotation: true });
-      setSelectedAnnot({ page, info: { ...info, color: rgb } });
-    });
+  const {
+    colors,
+    colorGroup,
+    activeColor,
+    strokeWidth,
+    setStrokeWidth,
+    pickColor,
+    annotate,
+    moveAnnotation,
+    editAnnotationText,
+    deleteAnnotation,
+    resizeAnnotation,
+    setField,
+    toggleField,
+    replaceText,
+    place,
+    flatten,
+    copy,
+    paste,
+    pasteImage,
+    pasteText,
+  } = useAnnotations({
+    engine,
+    dialogs,
+    doc,
+    run,
+    setError,
+    applyInfo,
+    current,
+    selection,
+    tool,
+    setTool,
+    selectedAnnot,
+    setSelectedAnnot,
+    textSelection,
+    signature,
+  });
 
   // ---- Dropped files ------------------------------------------------------
 
@@ -426,8 +161,6 @@ export function App() {
     const file = e.dataTransfer.files[0];
     if (file && (await confirmDiscard())) await load(readFile(file));
   };
-
-  useEffect(() => setPageInput(String(current + 1)), [current]);
 
   // ---- Global input ------------------------------------------------------
 
@@ -489,8 +222,15 @@ export function App() {
     void (text.trim() ? pasteText(text) : pasteImage(picture!));
   };
 
-  const handlers = useRef({ onKey, onPaste, load, confirmDiscard });
-  handlers.current = { onKey, onPaste, load, confirmDiscard };
+  /** A file dropped on the desktop app's window: onto the page panel adds its pages there, anywhere else opens it. */
+  const onDropped = async (file: OpenedFile, at: { x: number; y: number }) => {
+    const panel = doc && document.elementFromPoint(at.x, at.y)?.closest(".thumbs");
+    if (panel) panel.dispatchEvent(new CustomEvent(FILE_DROPPED, { detail: { file, clientY: at.y } }));
+    else if (await confirmDiscard()) await load(file);
+  };
+
+  const handlers = useRef({ onKey, onPaste, load, save, confirmDiscard, onDropped });
+  handlers.current = { onKey, onPaste, load, save, confirmDiscard, onDropped };
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => handlers.current.onKey(e);
@@ -514,6 +254,7 @@ export function App() {
   }, [doc, unsaved]);
 
   useEffect(() => guardWindowClose(() => handlers.current.confirmDiscard()), []);
+  useEffect(() => onFileDropped((file, at) => void handlers.current.onDropped(file, at)), []);
 
   // Development aid: ?open=/dev/sample.pdf loads a file served by the dev server.
   useEffect(() => {
@@ -524,6 +265,11 @@ export function App() {
       // The same for the desktop app, by path.
       (window as unknown as { __openPath?: unknown }).__openPath = async (path: string) =>
         handlers.current.load(await openPath(path));
+      // And Save As to a path, in place of its dialog.
+      (window as unknown as { __saveAs?: unknown }).__saveAs = async (path: string) => {
+        await saveNextTo(path);
+        return handlers.current.save(true);
+      };
     }
     const url = import.meta.env.DEV && new URLSearchParams(location.search).get("open");
     if (!url) return;
@@ -547,8 +293,6 @@ export function App() {
 
   // Thumbnails fill the panel, less its padding.
   const thumbWidth = Math.max(thumbPanel.size - 48, 60);
-
-  const pagesLabel = targets.length === 1 ? "page" : `${targets.length} pages`;
 
   return (
     <div className="app" onDragOver={(e) => e.preventDefault()} onDrop={onAppDrop}>
@@ -593,126 +337,26 @@ export function App() {
           error ? <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} /> : undefined
         }
         topNav={
-          <div className="bars">
-      <Toolbar
-        label="Document"
-        size="sm"
-        dividers={["bottom"]}
-        className="bar"
-        startContent={
-          <>
-            <DropdownMenu
-              button={{ label: "File", variant: "ghost" }}
-              hasChevron={false}
-              menuWidth={240}
-              items={[
-                { label: "Open…", endContent: key("Ctrl+O"), onClick: () => void open() },
-                { label: "Save", endContent: key("Ctrl+S"), isDisabled: !doc || busy, onClick: () => void save() },
-                {
-                  label: "Save as…",
-                  endContent: key("Ctrl+Shift+S"),
-                  isDisabled: !doc || busy,
-                  onClick: () => void save(true),
-                },
-                {
-                  label: "Save optimized",
-                  description: "Rewrite the file as small as it can be",
-                  isDisabled: !doc || busy,
-                  onClick: () => void save(false, true),
-                },
-                { type: "divider" },
-                {
-                  label: "Insert pages…",
-                  description: "From another PDF",
-                  isDisabled: !doc || busy,
-                  onClick: () => setPageDialog("insert"),
-                },
-                {
-                  label: "Extract pages…",
-                  description: "Save as a new PDF",
-                  isDisabled: !doc || busy,
-                  onClick: () => setPageDialog("extract"),
-                },
-              ]}
-            />
-            <DropdownMenu
-              button={{ label: "Edit", variant: "ghost" }}
-              hasChevron={false}
-              menuWidth={240}
-              items={[
-                { label: "Undo", endContent: key("Ctrl+Z"), isDisabled: !doc?.canUndo, onClick: () => void undo() },
-                { label: "Redo", endContent: key("Ctrl+Y"), isDisabled: !doc?.canRedo, onClick: () => void redo() },
-                { type: "divider" },
-                { label: "Copy", endContent: key("Ctrl+C"), isDisabled: !textSelection, onClick: () => void copy() },
-                {
-                  label: "Paste",
-                  endContent: key("Ctrl+V"),
-                  isDisabled: !doc,
-                  onClick: () => void paste(),
-                },
-                { type: "divider" },
-                {
-                  label: deleteTarget ? `Delete ${deleteTarget}…` : "Delete…",
-                  endContent: key("Del"),
-                  variant: "destructive",
-                  isDisabled: !deleteTarget,
-                  onClick: () => void confirmDelete(),
-                },
-              ]}
-            />
-            <Divider orientation="vertical" variant="strong" />
-            <Button variant="ghost" label="Zoom out" tooltip="Zoom out (Ctrl+-)" isDisabled={!doc} onClick={zoomOut}>
-              −
-            </Button>
-            <span className="zoom-label">{Math.round(zoom * 100)}%</span>
-            <Button variant="ghost" label="Zoom in" tooltip="Zoom in (Ctrl+=)" isDisabled={!doc} onClick={zoomIn}>
-              +
-            </Button>
-            <Button variant="ghost" label="Fit width" isDisabled={!doc} onClick={fitWidth} />
-            <Divider orientation="vertical" variant="strong" />
-            <form
-              className="page-nav"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const n = parseInt(pageInput, 10);
-                if (Number.isFinite(n)) goToPage(n - 1);
-                else setPageInput(String(current + 1));
-              }}
-            >
-              <input
-                aria-label="Page number"
-                value={doc ? pageInput : ""}
-                disabled={!doc}
-                onChange={(e) => setPageInput(e.target.value)}
-                onBlur={() => setPageInput(String(current + 1))}
-              />
-              <span>/ {pageCount}</span>
-            </form>
-            <Divider orientation="vertical" variant="strong" />
-            <Button
-              variant="ghost"
-              label="Rotate left"
-              tooltip={`Rotate ${pagesLabel} left`}
-              isDisabled={!doc}
-              onClick={() => rotate(-90)}
-            />
-            <Button
-              variant="ghost"
-              label="Rotate right"
-              tooltip={`Rotate ${pagesLabel} right`}
-              isDisabled={!doc}
-              onClick={() => rotate(90)}
-            />
-            {/* Status text takes only leftover space, so it never reflows the buttons. */}
-            <span className="status">
-              {textSelection && <span className="selection-count">Ctrl+C to copy · </span>}
-              {selection.size > 0 && <span className="selection-count">{selection.size} selected · </span>}
-              {doc && `${doc.name}${unsaved ? " (unsaved)" : ""}`}
-            </span>
-          </>
-        }
-      />
-          </div>
+          <TopBar
+            doc={doc}
+            busy={busy}
+            unsaved={unsaved}
+            view={view}
+            pageCount={pageCount}
+            targets={targets}
+            selection={selection}
+            textSelection={textSelection}
+            deleteTarget={deleteTarget}
+            open={open}
+            save={save}
+            setPageDialog={setPageDialog}
+            undo={undo}
+            redo={redo}
+            copy={copy}
+            paste={paste}
+            confirmDelete={confirmDelete}
+            rotate={rotate}
+          />
         }
         sideNav={
           doc ? (
@@ -746,7 +390,7 @@ export function App() {
                 onSelect={setSelection}
                 onGoTo={goToPage}
                 onMove={move}
-                onDropFile={(dropped, slot) => insertFile(readFile(dropped), slot)}
+                onDropFile={insertFile}
               />
               <ResizeHandle resizable={thumbPanel} direction="horizontal" hasDivider label="Resize the page panel" />
             </div>

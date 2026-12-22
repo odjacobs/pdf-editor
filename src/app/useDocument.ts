@@ -161,7 +161,9 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
       const result = await engine.call("save", { optimize });
       on.saved(result.info);
       // No page is drawn from the file while it is written and taken up again.
-      await engine.whileStill(async () => {
+      // A document held in memory is not drawn from its file, and need not wait.
+      const still = result.reread === "none" ? <T,>(work: () => Promise<T>) => work() : engine.whileStill.bind(engine);
+      await still(async () => {
         let onDisk: FileData | null;
         try {
           onDisk = await writeSave(result, name, target, doc.data, doc.handle);

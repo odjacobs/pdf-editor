@@ -1,79 +1,14 @@
 /// The engine in a Web Worker, so that parsing and rendering never block the
 /// UI thread. The engine itself is in engine.ts.
 import type * as MuPDF from "mupdf";
+import { IN_MEMORY_LIMIT, inBlocks } from "./blocks";
 import { createEngine } from "./engine";
-import type { RandomAccess } from "./revisions";
 import type { EngineApi, EngineRequest, EngineResponse, RemoteFile, RenderResult } from "./types";
+import { objectOffsets, smallObjectBlocks } from "./xref";
 
 // Reading a file synchronously is allowed only in workers; TypeScript's page types leave it out.
 declare const FileReaderSync: { new (): { readAsArrayBuffer(blob: Blob): ArrayBuffer } };
 
-/** Files up to this size are read into memory whole; larger ones are read from disk as needed. */
-const IN_MEMORY_LIMIT = 48 * 1024 * 1024;
-/** How much of a large file is kept in memory, in the pieces it was read in. */
-const KEPT = 64 << 20;
-
-/**
- * A file of `size` bytes that `range` can read any part of, synchronously
- * as MuPDF needs (which only a worker may do). A small file is read whole.
- * MuPDF asks a large one for many small pieces; reading whole blocks and
- * keeping the most recent ones makes that cheap.
- */
-function inBlocks(
-  size: number,
-  range: (from: number, to: number) => Uint8Array,
-  /** Bytes read at a time. */
-  BLOCK = 1 << 20,
-  /**
-   * For sources where each read is costly whatever its size: the most blocks
-   * to read at once. Reading on from where the last read ended takes four
-   * times as many blocks as that one did, up to this.
-   */
-  most = 1,
-  /** Blocks already in hand. */
-  blocks = new Map<number, Uint8Array>(),
-  /** Bytes kept. */
-  kept = KEPT,
-): Uint8Array | RandomAccess {
-  if (size <= IN_MEMORY_LIMIT) return range(0, size);
-  const keep = (n: number, data: Uint8Array) => {
-    blocks.delete(n);
-    blocks.set(n, data);
-    if (blocks.size > kept / BLOCK) blocks.delete(blocks.keys().next().value!);
-  };
-  /** The block after the last run read, and that run's length. */
-  let [next, length] = [-1, 1];
-  const block = (n: number) => {
-    let data = blocks.get(n);
-    if (!data) {
-      length = n === next ? Math.min(most, length * 4) : 1;
-      const run = range(n * BLOCK, Math.min(size, (n + length) * BLOCK));
-      for (let i = length - 1; i > 0; i--) {
-        if (i * BLOCK < run.length && !blocks.has(n + i)) keep(n + i, run.subarray(i * BLOCK, (i + 1) * BLOCK));
-      }
-      next = n + length;
-      data = run.subarray(0, BLOCK);
-    }
-    keep(n, data);
-    return data;
-  };
-  return {
-    size,
-    read(into, offset, length, position) {
-      let done = 0;
-      while (done < length && position + done < size) {
-        const at = position + done;
-        const data = block(Math.floor(at / BLOCK));
-        const from = at % BLOCK;
-        const n = Math.min(length - done, data.length - from);
-        if (n <= 0) break;
-        into.set(data.subarray(from, from + n), offset + done);
-        done += n;
-      }
-      return done;
-    },
-  };
-}
 
 /** A file picked in the browser. */
 function fromBlob(blob: Blob) {
@@ -92,7 +27,9 @@ const REMOTE_BLOCK = 1 << 14;
 const REMOTE_MOST = 64;
 const REMOTE_KEPT = 24 << 20;
 /** The most blocks asked for in one request by number. */
-const REMOTE_LIST = 1500;
+const REMOTE_LIST = 1100;
+/** Objects up to this size are fetched up front (see smallObjects). */
+const SMALL_OBJECT = 1 << 16;
 /** What has been read of the file being served, by its address less the query. */
 let served: { address: string; blocks: Map<number, Uint8Array> } | undefined;
 
@@ -124,6 +61,25 @@ function fromRemote(file: RemoteFile) {
   return inBlocks(file.size, range, REMOTE_BLOCK, REMOTE_MOST, blocks, REMOTE_KEPT);
 }
 
+/**
+ * The blocks of a served file that hold its small objects, found from the
+ * file's own index in a handful of requests. MuPDF reads these one at a
+ * time as it finds its way around a file: every page's entry, for one.
+ * Fetched together first, opening a long document takes a few requests in
+ * place of hundreds.
+ */
+async function smallObjects(file: RemoteFile): Promise<number[] | undefined> {
+  const more = file.url.includes("?") ? "&" : "?";
+  const read = async (from: number, to: number) =>
+    new Uint8Array(await (await fetch(`${file.url}${more}from=${from}&to=${to}`)).arrayBuffer());
+  const inflate = async (data: Uint8Array) => {
+    const unpacked = new Blob([data as Uint8Array<ArrayBuffer>]).stream().pipeThrough(new DecompressionStream("deflate"));
+    return new Uint8Array(await new Response(unpacked).arrayBuffer());
+  };
+  const offsets = await objectOffsets(file.size, read, inflate);
+  return offsets ? smallObjectBlocks(offsets, file.size, REMOTE_BLOCK, SMALL_OBJECT, REMOTE_LIST) : undefined;
+}
+
 const isRemote = (value: unknown): value is RemoteFile =>
   typeof value === "object" && value !== null && typeof (value as RemoteFile).url === "string";
 
@@ -142,7 +98,12 @@ self.onmessage = async (event: MessageEvent<EngineRequest>) => {
     api ??= createEngine(await mupdfReady);
     if (method === "open" || method === "rebase") {
       if (args[0] instanceof Blob) args[0] = fromBlob(args[0]);
-      else if (isRemote(args[0])) args[0] = fromRemote(args[0]);
+      else if (isRemote(args[0])) {
+        const served = args[0];
+        // The first engine to open a large file works out what to fetch up front; the others are told.
+        if (!served.first && !served.sameUntil && served.size > IN_MEMORY_LIMIT) served.first = await smallObjects(served);
+        args[0] = fromRemote(served);
+      }
     }
     // Which blocks of a served file this engine has read: answered here, the engine knowing nothing of blocks.
     const result = method === "blocksRead" ? [...(served?.blocks.keys() ?? [])] : (api[method] as (...a: unknown[]) => unknown)(...args);

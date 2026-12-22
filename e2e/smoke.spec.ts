@@ -169,10 +169,15 @@ test.describe("large files", () => {
     await drawn(page);
     const onDisk = () =>
       page.evaluate(async (original) => {
-        const dir = await navigator.storage.getDirectory();
-        const file = await (await dir.getFileHandle("large.pdf")).getFile();
-        const added = await file.slice(original).text();
-        return { grew: file.size - original, complete: file.size === original || added.trimEnd().endsWith("%%EOF") };
+        // Looked at while a save is replacing it, the file may not be readable for a moment: that is "not yet", not a failure.
+        try {
+          const dir = await navigator.storage.getDirectory();
+          const file = await (await dir.getFileHandle("large.pdf")).getFile();
+          const added = await file.slice(original).text();
+          return { grew: file.size - original, complete: file.size === original || added.trimEnd().endsWith("%%EOF") };
+        } catch {
+          return { grew: -1, complete: false };
+        }
       }, size);
 
     await page.locator("nav.rail .rail-item > button[aria-label=\"Draw\"]").first().click();

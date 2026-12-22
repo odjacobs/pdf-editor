@@ -24,7 +24,7 @@ use serde::Serialize;
 use tauri::{
   http,
   ipc::{InvokeBody, Request},
-  AppHandle, Manager, State,
+  AppHandle, Emitter, Manager, State,
 };
 use tauri_plugin_dialog::DialogExt;
 
@@ -111,6 +111,29 @@ pub async fn pick_save(app: AppHandle, files: State<'_, Files>, suggested: Strin
   match app.dialog().file().add_filter(PDF.0, PDF.1).set_file_name(suggested).blocking_save_file() {
     Some(picked) => Ok(Some(files.add(picked.into_path().map_err(|e| e.to_string())?))),
     None => Ok(None),
+  }
+}
+
+/// What the page is told when the user drops a file on the window.
+#[derive(Serialize, Clone)]
+struct Dropped {
+  id: u32,
+  name: String,
+  size: u64,
+  /// Where in the window, in its own pixels.
+  x: f64,
+  y: f64,
+}
+
+/// A file was dropped on the window. The shell is told of drops in place of
+/// the page, and with the file's path, so a dropped file is held, read and
+/// saved the same way as one picked in a dialog. The first PDF among the
+/// files is passed on to the page as a `pdf-dropped` event.
+pub fn dropped(window: &tauri::Window, paths: &[PathBuf], x: f64, y: f64) {
+  let is_pdf = |path: &&PathBuf| path.extension().is_some_and(|e| e.eq_ignore_ascii_case("pdf")) && path.is_file();
+  if let Some(path) = paths.iter().find(is_pdf) {
+    let Picked { id, name, size } = window.state::<Files>().add(path.clone());
+    let _ = window.emit("pdf-dropped", Dropped { id, name, size, x, y });
   }
 }
 

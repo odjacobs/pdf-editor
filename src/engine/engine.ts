@@ -70,6 +70,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
   let subsetOnSave = false;
   /** Page sizes, recomputed only after something that can change them. */
   let pageCache: PageInfo[] | null = null;
+  /** Counts the annotations added, for their names. */
+  let annotNames = 0;
   /** Extracted text of the page most recently used for text selection. */
   let textCache: { index: number; text: MuPDF.StructuredText } | null = null;
 
@@ -547,6 +549,9 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         () =>
           withPage(index, (page) => {
             const annot = page.createAnnotation(spec.type);
+            // A name of its own (the PDF's /NM). Without one, two annotations alike in every
+            // respect are merged into one object by a whole save, and the page then lists it twice.
+            annot.getObject().put("NM", requireDoc().newString(`pe-${Date.now().toString(36)}-${(annotNames++).toString(36)}-${Math.floor(Math.random() * 1e9).toString(36)}`));
             try {
               switch (spec.type) {
                 case "Highlight":

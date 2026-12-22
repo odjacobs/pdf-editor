@@ -2,7 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { EngineClient } from "../engine/client";
 import type { PageInfo } from "../engine/types";
 import { PageCanvas } from "./PageCanvas";
+import { readFile, type OpenedFile } from "../platform/files";
 import { gapAt, useVisibleRange } from "./virtual";
+
+/** Sent to the panel by the app when the desktop shell reports a file dropped on it. */
+export const FILE_DROPPED = "file-dropped";
+export type FileDropped = CustomEvent<{ file: OpenedFile; clientY: number }>;
 
 /** Space around a thumbnail's picture: its padding and border, the page number under it, and the gap to the next. */
 const EXTRA = 34;
@@ -28,7 +33,7 @@ interface Props {
   /** Pages were dragged to the gap before page `slot`. */
   onMove: (pages: number[], slot: number) => unknown;
   /** A file was dropped on the gap before page `slot`. */
-  onDropFile: (file: File, slot: number) => unknown;
+  onDropFile: (file: OpenedFile, slot: number) => unknown;
 }
 
 /** The panel of page thumbnails: pick, select and reorder pages, or drop a file between them. */
@@ -86,6 +91,19 @@ export function Thumbnails({ engine, pages, revision, width, current, selection,
   const slotAt = (clientY: number) =>
     panel ? gapAt(layout, clientY - panel.getBoundingClientRect().top + panel.scrollTop) : 0;
 
+  // A file dropped on the desktop app's window arrives from the shell, by way of the app.
+  const latest = useRef({ slotAt, onDropFile });
+  latest.current = { slotAt, onDropFile };
+  useEffect(() => {
+    if (!panel) return;
+    const drop = (event: Event) => {
+      const { file, clientY } = (event as FileDropped).detail;
+      latest.current.onDropFile(file, latest.current.slotAt(clientY));
+    };
+    panel.addEventListener(FILE_DROPPED, drop);
+    return () => panel.removeEventListener(FILE_DROPPED, drop);
+  }, [panel]);
+
   const onDragOver = (e: React.DragEvent) => {
     const fromFile = e.dataTransfer.types.includes("Files");
     if (!dragging.current && !fromFile) return;
@@ -103,7 +121,7 @@ export function Thumbnails({ engine, pages, revision, width, current, selection,
     dragging.current = null;
     setDropSlot(null);
     if (moved) onMove(moved, slot);
-    else if (e.dataTransfer.files[0]) onDropFile(e.dataTransfer.files[0], slot);
+    else if (e.dataTransfer.files[0]) onDropFile(readFile(e.dataTransfer.files[0]), slot);
   };
 
   return (
