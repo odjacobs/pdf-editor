@@ -1,33 +1,62 @@
 {
-  "note": "Acrobat's times on the same files and machine, measured by hand (stopwatch or screen recording), in milliseconds. Fill these in once; npm run bench prints them beside ours. null means not measured yet.",
+  "note": "Acrobat's times on the same files and machine, in milliseconds; null means not measured yet. npm run bench prints them beside ours.",
+  "method": "Measured 2026-12-22 by script: Acrobat started on the file from not running, twice each. 'open' is the second start (files already in the disk cache), from launch until Acrobat stopped using processor time, to the nearest half second; it includes starting the program, which our engine figures do not. 'openFirstRun' is the first start. 'windowTitled' is when the window showed the file's name. The installed program ran as Adobe Acrobat Reader (64-bit). 'jumpToLastPage' and 'zoomRedraw' were measured by sending keys to Acrobat (Go To Page, then Ctrl+Plus) and watching the document area of its window: the time from the key to the start of the first 400 ms without change, to about 40 ms. Screenshots confirmed each action took effect. The vector sheet's zoom was from fit-to-window to 25%, with the whole sheet in view. 'saveAfterOneAnnotation' is not measured: Ctrl+S in this Acrobat opens a Save As dialog, which could not be worked reliably by script.",
   "files": {
     "text-5000.pdf": {
-      "open": null,
-      "jumpToLastPage": null,
-      "zoomRedraw": null,
-      "saveAfterOneAnnotation": null,
-      "memoryMb": null
+      "open": 1065,
+      "openFirstRun": 6340,
+      "windowTitled": 533,
+      "memoryMb": 259,
+      "jumpToLastPage": 150,
+      "zoomRedraw": 86,
+      "saveAfterOneAnnotation": null
     },
     "scan-500mb.pdf": {
-      "open": null,
-      "jumpToLastPage": null,
-      "zoomRedraw": null,
-      "saveAfterOneAnnotation": null,
-      "memoryMb": null
+      "open": 1508,
+      "openFirstRun": 3161,
+      "windowTitled": 465,
+      "memoryMb": 263,
+      "jumpToLastPage": 163,
+      "zoomRedraw": 232,
+      "saveAfterOneAnnotation": null
     },
     "vector-sheet.pdf": {
-      "open": null,
+      "open": 2842,
+      "openFirstRun": 2800,
+      "windowTitled": 1290,
+      "memoryMb": 335,
       "jumpToLastPage": null,
-      "zoomRedraw": null,
-      "saveAfterOneAnnotation": null,
-      "memoryMb": null
+      "zoomRedraw": 752,
+      "saveAfterOneAnnotation": null
     },
     "form-200.pdf": {
-      "open": null,
-      "jumpToLastPage": null,
-      "zoomRedraw": null,
-      "saveAfterOneAnnotation": null,
-      "memoryMb": null
+      "open": 1608,
+      "openFirstRun": 4201,
+      "windowTitled": 591,
+      "memoryMb": 295,
+      "jumpToLastPage": 151,
+      "zoomRedraw": 128,
+      "saveAfterOneAnnotation": null
+    }
+  },
+  "ours": {
+    "note": "The same two actions in our app's UI (node bench/ui-timing.mjs, headless Chromium, 2026-12-22): from the key press to the last picture drawn in the viewer, which includes the pages just off screen.",
+    "files": {
+      "form-200.pdf": {
+        "jumpToLastPage": 116,
+        "zoomRedraw": 164
+      },
+      "text-5000.pdf": {
+        "jumpToLastPage": 122,
+        "zoomRedraw": 160
+      },
+      "scan-500mb.pdf": {
+        "jumpToLastPage": 187,
+        "zoomRedraw": 228
+      },
+      "vector-sheet.pdf": {
+        "zoomRedraw": 1305
+      }
     }
   }
 }
