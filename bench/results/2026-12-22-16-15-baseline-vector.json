@@ -1,0 +1,24 @@
+{
+  "label": "baseline-vector",
+  "when": "2026-12-22T16:15:23.417Z",
+  "node": "v24.19.0",
+  "results": [
+    {
+      "file": "vector-sheet.pdf",
+      "sizeMb": 3.0637636184692383,
+      "readFile": 22.4,
+      "open": 6.2,
+      "pages": 1,
+      "firstPage": 4501.9,
+      "lastPage": 4301.1,
+      "jumpToPage": 4302.9,
+      "zoom": 4310,
+      "textPerPage": 1,
+      "textWholeDoc": 1,
+      "annotate": 7.4,
+      "save": 7.3,
+      "savedMb": 3.064054489135742,
+      "peakRssMb": 389.5234375
+    }
+  ]
+}

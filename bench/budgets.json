@@ -1,0 +1,25 @@
+{
+  "note": "The most each measurement may be, in milliseconds (peakRssMb in megabytes). 'files' overrides the defaults for one file, matched by the start of its name. npm run bench fails when a budget is exceeded.",
+  "defaults": {
+    "open": 400,
+    "firstPage": 250,
+    "lastPage": 250,
+    "jumpToPage": 250,
+    "zoom": 400,
+    "annotate": 100,
+    "save": 300,
+    "undo": 200,
+    "peakRssMb": 500
+  },
+  "files": {
+    "scan-": {
+      "save": 50
+    },
+    "vector-": {
+      "firstPage": 6500,
+      "lastPage": 6500,
+      "jumpToPage": 6500,
+      "zoom": 6500
+    }
+  }
+}

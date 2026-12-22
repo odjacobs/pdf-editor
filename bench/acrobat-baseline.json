@@ -1,0 +1,33 @@
+{
+  "note": "Acrobat's times on the same files and machine, measured by hand (stopwatch or screen recording), in milliseconds. Fill these in once; npm run bench prints them beside ours. null means not measured yet.",
+  "files": {
+    "text-5000.pdf": {
+      "open": null,
+      "jumpToLastPage": null,
+      "zoomRedraw": null,
+      "saveAfterOneAnnotation": null,
+      "memoryMb": null
+    },
+    "scan-500mb.pdf": {
+      "open": null,
+      "jumpToLastPage": null,
+      "zoomRedraw": null,
+      "saveAfterOneAnnotation": null,
+      "memoryMb": null
+    },
+    "vector-sheet.pdf": {
+      "open": null,
+      "jumpToLastPage": null,
+      "zoomRedraw": null,
+      "saveAfterOneAnnotation": null,
+      "memoryMb": null
+    },
+    "form-200.pdf": {
+      "open": null,
+      "jumpToLastPage": null,
+      "zoomRedraw": null,
+      "saveAfterOneAnnotation": null,
+      "memoryMb": null
+    }
+  }
+}

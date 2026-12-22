@@ -4,7 +4,8 @@
 
 export interface OpenedFile {
   name: string;
-  bytes: Uint8Array;
+  /** The file's contents, not yet read: a large file is never read into memory whole. */
+  data: Blob;
   /** Present when we can write back to the same file. */
   handle?: FileSystemFileHandle;
 }
@@ -27,8 +28,8 @@ function isAbort(err: unknown) {
   return err instanceof DOMException && err.name === "AbortError";
 }
 
-export async function readFile(file: File, handle?: FileSystemFileHandle): Promise<OpenedFile> {
-  return { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()), handle };
+export function readFile(file: File, handle?: FileSystemFileHandle): OpenedFile {
+  return { name: file.name, data: file, handle };
 }
 
 export async function pickPdf(): Promise<OpenedFile | null> {
@@ -41,14 +42,13 @@ export async function pickPdf(): Promise<OpenedFile | null> {
       throw err;
     }
   }
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve) => {
     const input = document.createElement("input");
     input.type = "file";
     input.accept = "application/pdf,.pdf";
     input.onchange = () => {
       const file = input.files?.[0];
-      if (file) readFile(file).then(resolve, reject);
-      else resolve(null);
+      resolve(file ? readFile(file) : null);
     };
     input.oncancel = () => resolve(null);
     input.click();
@@ -75,18 +75,53 @@ export async function ensureWritable(handle: FileSystemFileHandle): Promise<bool
   return !request || (await request.call(handle, { mode: "readwrite" })) === "granted";
 }
 
-export async function writePdf(bytes: Uint8Array, name: string, target: SaveTarget): Promise<void> {
-  const data = bytes as Uint8Array<ArrayBuffer>;
+export async function writePdf(bytes: Uint8Array | Blob, name: string, target: SaveTarget): Promise<void> {
+  const data = bytes instanceof Blob ? bytes : new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
   if (target !== "download") {
     const writable = await target.createWritable();
     await writable.write(data);
     await writable.close();
     return;
   }
-  const url = URL.createObjectURL(new Blob([data], { type: "application/pdf" }));
+  const url = URL.createObjectURL(data);
   const link = document.createElement("a");
   link.href = url;
   link.download = name;
   link.click();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/**
+ * Write a save from the engine. A small document comes whole. For a large
+ * one the engine gives only what follows the original file's bytes: when
+ * saving over that file (`inPlace`) just that part is written, and
+ * otherwise the original bytes are copied from `original` ahead of it.
+ * Resolves to the file as it now is on disk, or null for a download.
+ */
+export async function writeSave(
+  save: { bytes?: Uint8Array; append?: { offset: number; tail: Uint8Array } },
+  name: string,
+  target: SaveTarget,
+  original: Blob,
+  inPlace: boolean,
+): Promise<Blob | null> {
+  const whole = () => {
+    if (save.bytes) return new Blob([save.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
+    const { offset, tail } = save.append!;
+    return new Blob([original.slice(0, offset), tail as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
+  };
+  if (target === "download") {
+    await writePdf(whole(), name, target);
+    return null;
+  }
+  if (save.append && inPlace) {
+    const { offset, tail } = save.append;
+    const writable = await target.createWritable({ keepExistingData: true });
+    await writable.write({ type: "write", position: offset, data: tail as Uint8Array<ArrayBuffer> });
+    await writable.truncate(offset + tail.length);
+    await writable.close();
+  } else {
+    await writePdf(whole(), name, target);
+  }
+  return target.getFile();
 }

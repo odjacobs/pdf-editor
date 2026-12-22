@@ -1,0 +1,820 @@
+/// MuPDF-backed implementation of EngineApi. It takes the mupdf module as an
+/// argument, so the same code runs in the app's Web Worker and under Node
+/// for tests and benchmarks.
+import type * as MuPDF from "mupdf";
+import {
+  PASSWORD_REQUIRED,
+  type AnnotInfo,
+  type DocInfo,
+  type DocSource,
+  type EngineApi,
+  type FieldInfo,
+  type FieldKind,
+  type Point,
+  type PageInfo,
+  type RenderResult,
+  type Rgb,
+  type SaveResult,
+} from "./types";
+import { bytesAccess, compose, readSection, writeSection, type RandomAccess, type Section } from "./revisions";
+import { createTextEditor } from "./text-edit";
+
+
+/** One edit in the document's history: the section of changed objects it added to the file. */
+interface Step {
+  /** Unlike its place in the history, never reused: tells two histories apart after an undo and a new edit. */
+  id: number;
+  name: string;
+  /** The section taken apart, for writing saves; null in an engine that only follows another's history. */
+  section: Section | null;
+  bytes: Uint8Array;
+  /** Where this section's object index starts in the file. */
+  xref: number;
+  /** The original file keeps what this edit removed, so only a full rewrite gets rid of it. */
+  leavesTraces: boolean;
+}
+
+// garbage=4 also merges identical objects, such as a replacement font that
+// ended up in the document more than once. Object streams pack the file's
+// structure compactly; without them a saved file can outgrow its original.
+const SAVE_OPTIONS = "garbage=4,compress=yes,objstms=yes";
+
+
+/** A fresh engine with no document open. */
+export function createEngine(mupdf: typeof MuPDF): EngineApi {
+  let textEditor: ReturnType<typeof createTextEditor> | null = null;
+  const texts = () => (textEditor ??= createTextEditor(mupdf));
+  let doc: MuPDF.PDFDocument | null = null;
+  /** Needed again each time the document is reloaded at another point in its history. */
+  let docPassword: string | undefined;
+  /**
+   * The file as it was opened; its first `baseSize` bytes are never changed.
+   * Small files are held in memory and large ones are read from disk as needed.
+   */
+  let base: RandomAccess = bytesAccess(new Uint8Array());
+  let baseSize = 0;
+  let baseInMemory = true;
+  /** Every edit made, including undone ones that can be redone. */
+  let steps: Step[] = [];
+  /** How many of `steps` are in effect. */
+  let position = 0;
+  let nextStepId = 1;
+  /** Drawing instructions of recently drawn pages, ready to be drawn again at another size. */
+  const lists = new Map<number, MuPDF.DisplayList>();
+  const LISTS_KEPT = 4;
+  /** The position at which the document matched the file; -1 once that point is gone. */
+  let savedAt = 0;
+  /** True while MuPDF must be kept from copying the original file into a save (see changesOf). */
+  let withholdFile = false;
+  /** Set once a large font has been embedded, so every save subsets fonts. */
+  let subsetOnSave = false;
+  /** Page sizes, recomputed only after something that can change them. */
+  let pageCache: PageInfo[] | null = null;
+  /** Extracted text of the page most recently used for text selection. */
+  let textCache: { index: number; text: MuPDF.StructuredText } | null = null;
+
+  function dropLists() {
+    for (const list of lists.values()) list.destroy();
+    lists.clear();
+  }
+
+  function displayList(index: number): MuPDF.DisplayList {
+    let list = lists.get(index);
+    if (list) lists.delete(index);
+    else {
+      const page = requireDoc().loadPage(index);
+      try {
+        list = page.toDisplayList(true);
+      } finally {
+        page.destroy();
+      }
+    }
+    lists.set(index, list);
+    if (lists.size > LISTS_KEPT) {
+      const oldest = lists.keys().next().value!;
+      lists.get(oldest)!.destroy();
+      lists.delete(oldest);
+    }
+    return list;
+  }
+
+  /**
+   * A page's size, read from the page's own entries. Loading the page would
+   * give the same answer but also reads its annotations and form fields,
+   * which is far too slow to do for every page of a long document.
+   */
+  function pageSize(d: MuPDF.PDFDocument, index: number): PageInfo {
+    const obj = d.findPage(index);
+    const box = (name: string): number[] | null => {
+      const value = obj.getInheritable(name);
+      if (!value.isArray() || value.length < 4) return null;
+      const n = [0, 1, 2, 3].map((k) => value.get(k).asNumber());
+      const rect = [Math.min(n[0], n[2]), Math.min(n[1], n[3]), Math.max(n[0], n[2]), Math.max(n[1], n[3])];
+      return rect[2] - rect[0] >= 1 && rect[3] - rect[1] >= 1 ? rect : null;
+    };
+    let rect = box("MediaBox") ?? [0, 0, 612, 792];
+    const crop = box("CropBox");
+    if (crop) {
+      const cut = [Math.max(rect[0], crop[0]), Math.max(rect[1], crop[1]), Math.min(rect[2], crop[2]), Math.min(rect[3], crop[3])];
+      if (cut[2] - cut[0] >= 1 && cut[3] - cut[1] >= 1) rect = cut;
+    }
+    const unit = obj.get("UserUnit");
+    const scale = unit.isNumber() && unit.asNumber() > 0 ? unit.asNumber() : 1;
+    const turn = obj.getInheritable("Rotate");
+    const sideways = turn.isNumber() && Math.abs(Math.round(turn.asNumber() / 90)) % 2 === 1;
+    const [width, height] = [(rect[2] - rect[0]) * scale, (rect[3] - rect[1]) * scale];
+    return sideways ? { width: height, height: width } : { width, height };
+  }
+
+  function dropCaches(pagesToo: boolean) {
+    dropLists();
+    textCache?.text.destroy();
+    textCache = null;
+    if (pagesToo) {
+      pageCache = null;
+      textEditor?.reset();
+    }
+  }
+
+  function requireDoc(): MuPDF.PDFDocument {
+    if (!doc) throw new Error("No document is open");
+    return doc;
+  }
+
+  function openPdf(from: Uint8Array | MuPDF.Stream, password?: string): MuPDF.PDFDocument {
+    const opened = mupdf.Document.openDocument(from, "application/pdf");
+    const pdf = opened.asPDF();
+    if (!pdf) {
+      opened.destroy();
+      throw new Error("Only PDF files are supported");
+    }
+    if (pdf.needsPassword() && !pdf.authenticatePassword(password ?? "")) {
+      pdf.destroy();
+      throw new Error(PASSWORD_REQUIRED);
+    }
+    return pdf;
+  }
+
+  /** The document as it was after the first `count` edits, loaded afresh. */
+  function openAt(count: number): MuPDF.PDFDocument {
+    const file = compose(base, baseSize, steps.slice(0, count).map((s) => s.bytes));
+    const stream = new mupdf.Stream({
+      fileSize: () => file.size,
+      // See changesOf for why the start of the file is sometimes withheld.
+      read: (memory, offset, length, at) => (withholdFile && at === 0 ? 0 : file.read(memory, offset, length, at)),
+      close() {},
+    });
+    return openPdf(stream, docPassword);
+  }
+
+  /** Make the open document the one at `position` in the history. */
+  function reload() {
+    dropCaches(true);
+    doc?.destroy();
+    doc = null;
+    doc = openAt(position);
+  }
+
+  /**
+   * The changes made to `d` since it was loaded, as MuPDF writes them for an
+   * incremental save. MuPDF starts such a save by copying the original file
+   * from its first byte; it is told the file ends there, which leaves only
+   * the changes, however large the file. Reads anywhere else still work,
+   * because a changed object's stream may have to be fetched from the file.
+   * Afterwards `d` must not be used again: its idea of where objects are in
+   * the file is wrong.
+   */
+  function changesOf(d: MuPDF.PDFDocument): Uint8Array {
+    withholdFile = true;
+    try {
+      return toBytes(d.saveToBuffer("incremental"));
+    } finally {
+      withholdFile = false;
+    }
+  }
+
+  /** Record what the open document has had done to it as the next step of the history. */
+  function commit(name: string, leavesTraces: boolean) {
+    const changes = changesOf(requireDoc());
+    if (changes.length) {
+      const section = readSection(changes);
+      const start = steps.slice(0, position).reduce((n, s) => n + s.bytes.length, baseSize);
+      // The document was loaded from the file as it stands, so the section
+      // already names the right previous index.
+      const { bytes, xref } = writeSection([section], start, section.prev);
+      // An edit made after undoing discards the steps that were undone,
+      // and with them the saved state if it was among them.
+      if (savedAt > position) savedAt = -1;
+      steps.length = position;
+      steps.push({ id: nextStepId++, name, section, bytes, xref, leavesTraces });
+      position++;
+    }
+    reload();
+  }
+
+  function docInfo(): DocInfo {
+    const d = requireDoc();
+    if (!pageCache) {
+      pageCache = [];
+      const count = d.countPages();
+      for (let i = 0; i < count; i++) pageCache.push(pageSize(d, i));
+    }
+    return {
+      pages: pageCache,
+      title: d.getMetaData("info:Title") || undefined,
+      canUndo: position > 0,
+      canRedo: position < steps.length,
+      dirty: position !== savedAt,
+      history: { ids: steps.map((s) => s.id), position },
+    };
+  }
+
+  /**
+   * Run an edit as a single undo step. `changesPages` is false for edits that
+   * cannot add, remove, reorder or resize pages. `leavesTraces` marks edits
+   * whose point is to remove something, which the next save must really remove.
+   */
+  function edit(name: string, run: (d: MuPDF.PDFDocument) => void, changesPages = true, leavesTraces = false): DocInfo {
+    const d = requireDoc();
+    const pages = changesPages ? null : pageCache;
+    dropCaches(changesPages);
+    try {
+      run(d);
+      commit(name, leavesTraces);
+    } catch (err) {
+      // Back to the document as it was before the edit began.
+      reload();
+      throw err;
+    }
+    pageCache = pages;
+    return docInfo();
+  }
+
+  /**
+   * Load a page and its annotations for the duration of `run`. Pages are never
+   * kept between calls: a page object held across an undo or redo goes stale.
+   */
+  function withPage<T>(index: number, run: (page: MuPDF.PDFPage, annots: MuPDF.PDFAnnotation[]) => T): T {
+    const page = requireDoc().loadPage(index);
+    const annots = page.getAnnotations();
+    try {
+      return run(page, annots);
+    } finally {
+      for (const annot of annots) annot.destroy();
+      page.destroy();
+    }
+  }
+
+  const annotId = (annot: MuPDF.PDFAnnotation) => annot.getObject().asIndirect();
+
+  function findAnnot(annots: MuPDF.PDFAnnotation[], id: number): MuPDF.PDFAnnotation {
+    const annot = annots.find((a) => annotId(a) === id);
+    if (!annot) throw new Error("That annotation no longer exists");
+    return annot;
+  }
+
+  function toRgb(color: number[]): Rgb | null {
+    if (color.length === 3) return [color[0], color[1], color[2]];
+    if (color.length === 1) return [color[0], color[0], color[0]];
+    if (color.length === 4) {
+      const [c, m, y, k] = color;
+      return [(1 - c) * (1 - k), (1 - m) * (1 - k), (1 - y) * (1 - k)];
+    }
+    return null;
+  }
+
+  const MARKUP_TYPES = ["Highlight", "Underline", "StrikeOut", "Squiggly"];
+  const TEXT_TYPES = ["FreeText", "Text"];
+
+  function annotInfo(annot: MuPDF.PDFAnnotation): AnnotInfo {
+    const type = annot.getType();
+    const color = type === "FreeText" ? annot.getDefaultAppearance().color : annot.getColor();
+    return {
+      id: annotId(annot),
+      type,
+      bounds: annot.getBounds(),
+      contents: annot.getContents(),
+      color: toRgb(color),
+      movable: !MARKUP_TYPES.includes(type),
+      hasText: TEXT_TYPES.includes(type),
+      resizable: !MARKUP_TYPES.includes(type) && type !== "Text",
+      keepAspect: type === "Ink" || type === "Stamp",
+    };
+  }
+
+  function fieldKind(widget: MuPDF.PDFWidget): FieldKind {
+    if (widget.isText()) return "text";
+    if (widget.isCheckbox()) return "checkbox";
+    if (widget.isRadioButton()) return "radio";
+    if (widget.isComboBox()) return "combo";
+    if (widget.isListBox()) return "list";
+    return "other";
+  }
+
+  function fieldInfo(widget: MuPDF.PDFWidget): FieldInfo {
+    const kind = fieldKind(widget);
+    const state = widget.getObject().get("AS");
+    return {
+      id: annotId(widget),
+      name: widget.getName(),
+      kind,
+      bounds: widget.getBounds(),
+      value: widget.getValue(),
+      on: state.isName() && state.asName() !== "Off",
+      readOnly: widget.isReadOnly(),
+      multiline: kind === "text" && widget.isMultiline(),
+      password: kind === "text" && widget.isPassword(),
+      maxLength: kind === "text" ? widget.getMaxLen() : 0,
+      options: kind === "combo" || kind === "list" ? widget.getOptions() : [],
+    };
+  }
+
+  /** Like withPage, but for the page's form field widgets. */
+  function withWidgets<T>(index: number, run: (widgets: MuPDF.PDFWidget[]) => T): T {
+    const page = requireDoc().loadPage(index);
+    const widgets = page.getWidgets();
+    try {
+      return run(widgets);
+    } finally {
+      for (const widget of widgets) widget.destroy();
+      page.destroy();
+    }
+  }
+
+  function editField(name: string, index: number, id: number, run: (widget: MuPDF.PDFWidget) => void) {
+    return edit(
+      name,
+      () =>
+        withWidgets(index, (widgets) => {
+          const widget = widgets.find((w) => annotId(w) === id);
+          if (!widget) throw new Error("That form field no longer exists");
+          if (widget.isReadOnly()) throw new Error("That form field is read-only");
+          run(widget);
+          // Changing one widget can change others (radio groups, shared names).
+          for (const w of widgets) w.update();
+        }),
+      false,
+    );
+  }
+
+  /** Scale points about the top-left corner of their bounding box. */
+  function scalePoints(points: Point[], all: Point[], sx: number, sy: number): Point[] {
+    const x0 = Math.min(...all.map((p) => p[0]));
+    const y0 = Math.min(...all.map((p) => p[1]));
+    return points.map(([x, y]) => [x0 + (x - x0) * sx, y0 + (y - y0) * sy]);
+  }
+
+  function checkIndices(indices: number[], count: number): number[] {
+    const unique = [...new Set(indices)].sort((a, b) => a - b);
+    if (!unique.length) throw new Error("No pages given");
+    if (unique.some((i) => !Number.isInteger(i) || i < 0 || i >= count)) {
+      throw new Error("Page number out of range");
+    }
+    return unique;
+  }
+
+  function toBytes(buffer: MuPDF.Buffer): Uint8Array {
+    const bytes = buffer.asUint8Array().slice();
+    buffer.destroy();
+    return bytes;
+  }
+
+  /** Small files are read into memory in the worker before they get here; anything else is read as needed. */
+  function toAccess(source: DocSource): { access: RandomAccess; inMemory: boolean } {
+    if (source instanceof Uint8Array) return { access: bytesAccess(source), inMemory: true };
+    if ("read" in source) return { access: source, inMemory: false };
+    throw new Error("This kind of file source has to be opened through the engine worker");
+  }
+
+  const api: EngineApi = {
+    open(source, password) {
+      const next = toAccess(source);
+      const previous = { base, baseSize, baseInMemory, steps, position, docPassword };
+      let opened: MuPDF.PDFDocument;
+      try {
+        [base, baseSize, baseInMemory] = [next.access, next.access.size, next.inMemory];
+        [steps, position, docPassword] = [[], 0, password];
+        opened = openAt(0);
+        if (!opened.canBeSavedIncrementally()) {
+          // A damaged file that MuPDF had to repair cannot be added to. Work
+          // from a clean copy of it in memory, and save that whole.
+          const clean = toBytes(opened.saveToBuffer(""));
+          opened.destroy();
+          [base, baseSize, baseInMemory] = [bytesAccess(clean), clean.length, true];
+          opened = openAt(0);
+        }
+      } catch (err) {
+        ({ base, baseSize, baseInMemory, steps, position, docPassword } = previous);
+        throw err;
+      }
+      dropCaches(true);
+      doc?.destroy();
+      doc = opened;
+      savedAt = 0;
+      subsetOnSave = false;
+      return docInfo();
+    },
+
+    close() {
+      dropCaches(true);
+      doc?.destroy();
+      doc = null;
+      docPassword = undefined;
+      base = bytesAccess(new Uint8Array());
+      [baseSize, baseInMemory, steps, position] = [0, true, [], 0];
+    },
+
+    rebase(source, replaced = false) {
+      requireDoc();
+      const next = toAccess(source);
+      if (replaced) {
+        [base, baseSize, baseInMemory] = [next.access, next.access.size, next.inMemory];
+        [steps, position, savedAt] = [[], 0, 0];
+      } else {
+        if (next.access.size < baseSize) throw new Error("The file on disk is shorter than the document that was opened");
+        base = next.access;
+      }
+      reload();
+      return docInfo();
+    },
+
+    renderPage(index, scale, area): RenderResult {
+      const { width: w, height: h } = (pageCache ?? docInfo().pages)[index] ?? { width: 0, height: 0 };
+      if (!w) throw new Error("Page number out of range");
+      const width = Math.max(1, Math.round(w * scale));
+      const height = Math.max(1, Math.round(h * scale));
+      const [left, top, right, bottom] = area
+        ? [Math.max(0, area[0]), Math.max(0, area[1]), Math.min(width, area[2]), Math.min(height, area[3])]
+        : [0, 0, width, height];
+      if (right <= left || bottom <= top) throw new Error("Nothing of the page is in the area to draw");
+      const list = displayList(index);
+      // Draw onto an RGBA pixmap pre-filled with white so the result is fully
+      // opaque and can be handed straight to canvas ImageData.
+      const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [left, top, right, bottom], true);
+      pixmap.clear(255);
+      // The scale that makes the page exactly as many pixels as were asked for.
+      const device = new mupdf.DrawDevice([width / w, 0, 0, height / h, 0, 0], pixmap);
+      try {
+        list.run(device, [1, 0, 0, 1, 0, 0]);
+        device.close();
+        // getPixels() is a view into WASM memory; copy it out before freeing.
+        const pixels = new Uint8ClampedArray(pixmap.getPixels()).buffer;
+        return { width: right - left, height: bottom - top, left, top, pixels };
+      } finally {
+        device.destroy();
+        pixmap.destroy();
+      }
+    },
+
+    rotatePages(indices, degrees) {
+      return edit("Rotate pages", (d) => {
+        for (const index of checkIndices(indices, d.countPages())) {
+          const page = d.loadPage(index);
+          const obj = page.getObject();
+          const current = obj.getInheritable("Rotate");
+          const base = current.isNumber() ? current.asNumber() : 0;
+          obj.put("Rotate", (((base + degrees) % 360) + 360) % 360);
+          page.destroy();
+        }
+      });
+    },
+
+    deletePages(indices) {
+      return edit("Delete pages", (d) => {
+        const targets = checkIndices(indices, d.countPages());
+        if (targets.length >= d.countPages()) throw new Error("Cannot delete every page");
+        for (const index of targets.reverse()) d.deletePage(index);
+      }, true, true);
+    },
+
+    movePages(indices, to) {
+      return edit("Move pages", (d) => {
+        const count = d.countPages();
+        const moving = checkIndices(indices, count);
+        if (!Number.isInteger(to) || to < 0 || to > count) throw new Error("Page number out of range");
+        const staying = [];
+        for (let i = 0; i < count; i++) if (!moving.includes(i)) staying.push(i);
+        const slot = staying.filter((i) => i < to).length;
+        d.rearrangePages([...staying.slice(0, slot), ...moving, ...staying.slice(slot)]);
+      });
+    },
+
+    insertPdf(bytes, at, password) {
+      const source = openPdf(bytes, password);
+      try {
+        return edit("Insert pages", (d) => {
+          if (!Number.isInteger(at) || at < 0 || at > d.countPages()) {
+            throw new Error("Page number out of range");
+          }
+          // A graft map copies shared resources (fonts, images) only once.
+          const map = d.newGraftMap();
+          const count = source.countPages();
+          for (let i = 0; i < count; i++) map.graftPage(at + i, source, i);
+          map.destroy();
+        });
+      } finally {
+        source.destroy();
+      }
+    },
+
+    extractPages(indices) {
+      const d = requireDoc();
+      const out = new mupdf.PDFDocument();
+      try {
+        const map = out.newGraftMap();
+        for (const index of checkIndices(indices, d.countPages())) map.graftPage(-1, d, index);
+        map.destroy();
+        return toBytes(out.saveToBuffer(SAVE_OPTIONS));
+      } finally {
+        out.destroy();
+      }
+    },
+
+    getAnnotations(index) {
+      return withPage(index, (_page, annots) =>
+        annots.filter((a) => a.getType() !== "Popup").map(annotInfo),
+      );
+    },
+
+    addAnnotation(index, spec) {
+      return edit(
+        `Add ${spec.type}`,
+        () =>
+          withPage(index, (page) => {
+            const annot = page.createAnnotation(spec.type);
+            try {
+              switch (spec.type) {
+                case "Highlight":
+                case "Underline":
+                case "StrikeOut":
+                  annot.setQuadPoints(spec.quads);
+                  annot.setColor(spec.color);
+                  break;
+                case "Ink":
+                  annot.setInkList(spec.strokes);
+                  annot.setColor(spec.color);
+                  annot.setBorderWidth(spec.width);
+                  break;
+                case "Square":
+                case "Circle":
+                  annot.setRect(spec.rect);
+                  annot.setColor(spec.color);
+                  annot.setBorderWidth(spec.width);
+                  break;
+                case "Line":
+                  annot.setLine(spec.from, spec.to);
+                  annot.setColor(spec.color);
+                  annot.setBorderWidth(spec.width);
+                  annot.setLineEndingStyles("None", spec.arrow ? "OpenArrow" : "None");
+                  break;
+                case "FreeText":
+                  annot.setRect(spec.rect);
+                  annot.setContents(spec.text);
+                  annot.setDefaultAppearance("Helv", spec.fontSize, spec.color);
+                  break;
+                case "Text":
+                  annot.setRect([spec.at[0], spec.at[1], spec.at[0] + 20, spec.at[1] + 20]);
+                  annot.setContents(spec.text);
+                  annot.setColor(spec.color);
+                  break;
+                case "Stamp": {
+                  const image = new mupdf.Image(spec.image);
+                  annot.setRect(spec.rect);
+                  annot.setStampImage(image);
+                  image.destroy();
+                  break;
+                }
+              }
+              annot.update();
+            } finally {
+              annot.destroy();
+            }
+          }),
+        false,
+      );
+    },
+
+    moveAnnotation(index, id, dx, dy) {
+      return edit(
+        "Move annotation",
+        () =>
+          withPage(index, (_page, annots) => {
+            const annot = findAnnot(annots, id);
+            if (annot.hasInkList()) {
+              annot.setInkList(annot.getInkList().map((s) => s.map(([x, y]) => [x + dx, y + dy])));
+            } else if (annot.hasLine()) {
+              const [a, b] = annot.getLine();
+              annot.setLine([a[0] + dx, a[1] + dy], [b[0] + dx, b[1] + dy]);
+            } else if (annot.hasVertices()) {
+              annot.setVertices(annot.getVertices().map(([x, y]) => [x + dx, y + dy]));
+            } else if (annot.hasRect() && !annot.hasQuadPoints()) {
+              const [x0, y0, x1, y1] = annot.getRect();
+              annot.setRect([x0 + dx, y0 + dy, x1 + dx, y1 + dy]);
+            } else {
+              throw new Error("This kind of annotation cannot be moved");
+            }
+            annot.update();
+          }),
+        false,
+      );
+    },
+
+    updateAnnotation(index, id, patch) {
+      return edit(
+        "Edit annotation",
+        () =>
+          withPage(index, (_page, annots) => {
+            const annot = findAnnot(annots, id);
+            if (patch.text !== undefined) annot.setContents(patch.text);
+            if (patch.color) {
+              if (annot.getType() === "FreeText") {
+                const { font, size } = annot.getDefaultAppearance();
+                annot.setDefaultAppearance(font, size, patch.color);
+              } else {
+                annot.setColor(patch.color);
+              }
+            }
+            annot.update();
+          }),
+        false,
+      );
+    },
+
+    deleteAnnotation(index, id) {
+      return edit(
+        "Delete annotation",
+        () => withPage(index, (page, annots) => page.deleteAnnotation(findAnnot(annots, id))),
+        false,
+      );
+    },
+
+    resizeAnnotation(index, id, sx, sy) {
+      if (!(sx > 0 && sy > 0)) throw new Error("Invalid size");
+      return edit(
+        "Resize annotation",
+        () =>
+          withPage(index, (_page, annots) => {
+            const annot = findAnnot(annots, id);
+            if (annot.hasInkList()) {
+              const strokes = annot.getInkList();
+              const all = strokes.flat();
+              annot.setInkList(strokes.map((stroke) => scalePoints(stroke, all, sx, sy)));
+            } else if (annot.hasLine()) {
+              const line = annot.getLine();
+              const [a, b] = scalePoints(line, line, sx, sy);
+              annot.setLine(a, b);
+            } else if (annot.hasVertices()) {
+              const vertices = annot.getVertices();
+              annot.setVertices(scalePoints(vertices, vertices, sx, sy));
+            } else if (annot.hasRect() && !annot.hasQuadPoints()) {
+              const [x0, y0, x1, y1] = annot.getRect();
+              annot.setRect([x0, y0, x0 + (x1 - x0) * sx, y0 + (y1 - y0) * sy]);
+            } else {
+              throw new Error("This kind of annotation cannot be resized");
+            }
+            annot.update();
+          }),
+        false,
+      );
+    },
+
+    getFields(index) {
+      return withWidgets(index, (widgets) => widgets.map(fieldInfo));
+    },
+
+    setFieldValue(index, id, value) {
+      return editField("Fill in field", index, id, (widget) => {
+        if (widget.isText()) widget.setTextValue(value);
+        else if (widget.isChoice()) widget.setChoiceValue(value);
+        else throw new Error("This kind of form field cannot be typed into");
+      });
+    },
+
+    toggleField(index, id) {
+      return editField("Check field", index, id, (widget) => {
+        if (!widget.isCheckbox() && !widget.isRadioButton()) {
+          throw new Error("This kind of form field cannot be checked");
+        }
+        widget.toggle();
+      });
+    },
+
+    flatten() {
+      return edit("Flatten", (d) => d.bake(true, true), true, true);
+    },
+
+    selectText(index, from, to) {
+      if (textCache?.index !== index) {
+        dropCaches(false);
+        const page = requireDoc().loadPage(index);
+        try {
+          textCache = { index, text: page.toStructuredText("preserve-whitespace") };
+        } finally {
+          page.destroy();
+        }
+      }
+      const { text } = textCache;
+      return { quads: text.highlight(from, to), text: text.copy(from, to) };
+    },
+
+    getTextLines(index) {
+      const page = requireDoc().loadPage(index);
+      try {
+        return texts().readLines(page).map(texts().toPublic);
+      } finally {
+        page.destroy();
+      }
+    },
+
+    replaceTextLine(index, line, parts) {
+      return edit("Edit text", (d) => withPage(index, (page) => texts().replaceLine(d, page, line, parts)), false);
+    },
+
+    getParagraphs(index) {
+      const page = requireDoc().loadPage(index);
+      try {
+        return texts().readParagraphs(page).map(texts().paragraphToPublic);
+      } finally {
+        page.destroy();
+      }
+    },
+
+    replaceParagraph(index, paragraph, parts) {
+      return edit(
+        "Edit paragraph",
+        (d) => withPage(index, (page) => texts().replaceParagraph(d, page, paragraph, parts)),
+        false,
+      );
+    },
+
+    addFallbackFont(name, bytes, index) {
+      texts().addFallbackFont(name, bytes, index);
+    },
+
+    sections(from) {
+      return steps.slice(from).map((s) => s.bytes);
+    },
+
+    follow(keep, added, at) {
+      requireDoc();
+      steps.length = Math.min(keep, steps.length);
+      for (const bytes of added) steps.push({ id: nextStepId++, name: "", section: null, bytes, xref: 0, leavesTraces: false });
+      position = Math.min(at, steps.length);
+      reload();
+    },
+
+    undo() {
+      requireDoc();
+      if (position > 0) {
+        position--;
+        reload();
+      }
+      return docInfo();
+    },
+
+    redo() {
+      requireDoc();
+      if (position < steps.length) {
+        position++;
+        reload();
+      }
+      return docInfo();
+    },
+
+    save(options = {}): SaveResult {
+      requireDoc();
+      subsetOnSave ||= texts().takeSubsetFlag();
+      const current = steps.slice(0, position);
+      const whole = baseInMemory || options.optimize || current.some((s) => s.leavesTraces);
+      // The open document is never the one written: a second copy of it is
+      // loaded for that, so writing cannot disturb the one being edited.
+      const copy = openAt(position);
+      let result: Omit<SaveResult, "info">;
+      try {
+        // A system font embedded for new text is many megabytes until it is
+        // cut down to the glyphs actually used.
+        if (subsetOnSave) copy.subsetFonts();
+        if (whole) {
+          // Garbage collection matters: without it, deleted pages would
+          // still be recoverable from the saved file.
+          result = { bytes: toBytes(copy.saveToBuffer(SAVE_OPTIONS)), reread: baseInMemory ? "none" : "replaced" };
+        } else {
+          // Everything done since the file was opened, as one section to go
+          // straight after the original bytes.
+          const sections = current.map((s) => s.section!);
+          const subset = subsetOnSave ? changesOf(copy) : null;
+          if (subset?.length) sections.push(readSection(subset));
+          // The first section was made from the file as opened, so it names that file's index.
+          const tail = sections.length ? writeSection(sections, baseSize, sections[0].prev).bytes : new Uint8Array();
+          result = { append: { offset: baseSize, tail }, reread: "same" };
+        }
+      } finally {
+        copy.destroy();
+      }
+      savedAt = position;
+      return { ...result, info: docInfo() };
+    },
+  };
+
+  return api;
+}

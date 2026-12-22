@@ -1,0 +1,49 @@
+{
+  "label": "baseline",
+  "when": "2026-12-22T16:14:13.661Z",
+  "node": "v24.19.0",
+  "results": [
+    {
+      "file": "form-200.pdf",
+      "sizeMb": 1.278212547302246,
+      "readFile": 0.9,
+      "open": 122.6,
+      "pages": 200,
+      "firstPage": 26.4,
+      "lastPage": 5.4,
+      "jumpToPage": 3.7,
+      "zoom": 28.4,
+      "textPerPage": 0.5,
+      "textWholeDoc": 100,
+      "annotate": 6.3,
+      "save": 97.5,
+      "savedMb": 0.2724781036376953,
+      "peakRssMb": 221.39453125
+    },
+    {
+      "file": "scan-500mb.pdf",
+      "error": "realloc (551620174 bytes) failed"
+    },
+    {
+      "file": "text-5000.pdf",
+      "sizeMb": 6.998254776000977,
+      "readFile": 74.4,
+      "open": 55.6,
+      "pages": 5000,
+      "firstPage": 30.6,
+      "lastPage": 4.9,
+      "jumpToPage": 4.2,
+      "zoom": 27.9,
+      "textPerPage": 1.1,
+      "textWholeDoc": 5500,
+      "annotate": 5.6,
+      "save": 116.5,
+      "savedMb": 6.248991012573242,
+      "peakRssMb": 233.859375
+    },
+    {
+      "file": "vector-sheet.pdf",
+      "error": "gave up after 180 s during: render page 1"
+    }
+  ]
+}

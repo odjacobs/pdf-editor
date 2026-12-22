@@ -13,6 +13,7 @@ import { useDialogs, type Dialogs } from "./components/Dialog";
 import { ExtractDialog, InsertDialog } from "./components/PageDialogs";
 import { ToolRail } from "./components/ToolRail";
 import { PageCanvas } from "./components/PageCanvas";
+import { gapAt, slotAt as layoutSlotAt, useVisibleRange } from "./components/virtual";
 import {
   SignatureDialog,
   loadSignature,
@@ -42,6 +43,7 @@ import {
   pickPdf,
   readFile,
   writePdf,
+  writeSave,
   type OpenedFile,
   type SaveTarget,
 } from "./platform/files";
@@ -54,6 +56,10 @@ const engine: EngineClient = import.meta.hot
 
 const PT_TO_CSS = 96 / 72;
 const PAGE_GAP = 16;
+/** Space around a thumbnail's picture: its padding and border, the page number under it, and the gap to the next. */
+const THUMB_EXTRA = 34;
+const THUMB_GAP = 6;
+const THUMB_MARGIN = 10;
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 8;
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 2, 3, 4, 6, 8];
@@ -93,6 +99,8 @@ const dataUrlBytes = (dataUrl: string) =>
 interface OpenDoc {
   name: string;
   handle?: FileSystemFileHandle;
+  /** The file as it was opened or last written. */
+  data: Blob;
   pages: PageInfo[];
   canUndo: boolean;
   canRedo: boolean;
@@ -184,11 +192,14 @@ export function App() {
     });
   }, [doc?.pages, cssScale]);
 
-  const pageAt = (offset: number) => {
-    let index = 0;
-    for (let i = 0; i < layout.length && layout[i].top <= offset; i++) index = i;
-    return index;
-  };
+  const pageAt = (offset: number) => layoutSlotAt(layout, offset);
+  /** Height of everything in the viewer, and the width of its widest page. */
+  const viewerSize = useMemo(() => {
+    const last = layout[layout.length - 1];
+    const widest = (doc?.pages ?? []).reduce((w, p) => Math.max(w, p.width), 0);
+    return { height: last ? last.top + last.height + PAGE_GAP : 0, width: Math.round(widest * cssScale) + PAGE_GAP * 2 };
+  }, [layout, doc?.pages, cssScale]);
+  const [firstPage, lastPage] = useVisibleRange(viewer, layout);
 
   /** Run a user action, showing any failure in the error bar. */
   const run = async (task: () => Promise<void>, showBusy = false): Promise<boolean> => {
@@ -233,12 +244,13 @@ export function App() {
   const load = (file: OpenedFile) =>
     run(async () => {
       const info = await withPassword(dialogs, file.name, (password) =>
-        engine.call("open", file.bytes, password),
+        engine.call("open", file.data, password),
       );
       if (!info) return;
       setDoc({
         name: file.name,
         handle: file.handle,
+        data: file.data,
         pages: info.pages,
         canUndo: info.canUndo,
         canRedo: info.canRedo,
@@ -280,7 +292,7 @@ export function App() {
     });
 
   /** Resolves to true once the document has been written to disk. */
-  const save = async (saveAs = false): Promise<boolean> => {
+  const save = async (saveAs = false, optimize = false): Promise<boolean> => {
     let written = false;
     const ok = await run(async () => {
       if (!doc) return;
@@ -296,19 +308,32 @@ export function App() {
       }
       if (!target) return;
       const name = target === "download" ? doc.name : target.name;
-      const { bytes, info } = await engine.call("save");
-      applyInfo(info, { select: [...selection], keepAnnotation: true });
+      const result = await engine.call("save", { optimize });
+      applyInfo(result.info, { select: [...selection], keepAnnotation: true });
+      let onDisk: Blob | null;
       try {
-        await writePdf(bytes, name, target);
+        onDisk = await writeSave(result, name, target, doc.data, target === doc.handle);
       } catch (err) {
         setDoc((d) => d && { ...d, unwritten: true });
         throw new Error(`Could not write ${name}: ${(err as Error).message}`);
       }
       setDoc(
         (d) =>
-          d && { ...d, name, handle: target === "download" ? d.handle : target, unwritten: false },
+          d && {
+            ...d,
+            name,
+            handle: target === "download" ? d.handle : target,
+            data: onDisk ?? d.data,
+            unwritten: false,
+          },
       );
       written = true;
+      // A large document is read from its file as needed, and the file has
+      // just changed under it.
+      if (onDisk && result.reread === "same") await engine.call("rebase", onDisk);
+      if (onDisk && result.reread === "replaced") {
+        applyInfo(await engine.call("rebase", onDisk, true), { select: [...selection], keepAnnotation: true });
+      }
     }, true);
     return ok && written;
   };
@@ -337,8 +362,9 @@ export function App() {
 
   const insertFile = (file: OpenedFile, at: number) =>
     run(async () => {
+      const bytes = new Uint8Array(await file.data.arrayBuffer());
       const info = await withPassword(dialogs, file.name, (password) =>
-        engine.call("insertPdf", file.bytes, at, password),
+        engine.call("insertPdf", bytes, at, password),
       );
       if (!info) return;
       const added = info.pages.length - pageCount;
@@ -622,14 +648,8 @@ export function App() {
   };
 
   /** The gap between thumbnails nearest to a pointer position. */
-  const slotAt = (clientY: number) => {
-    const items = thumbs?.querySelectorAll<HTMLElement>(".thumb") ?? [];
-    for (let i = 0; i < items.length; i++) {
-      const rect = items[i].getBoundingClientRect();
-      if (clientY < rect.top + rect.height / 2) return i;
-    }
-    return items.length;
-  };
+  const slotAt = (clientY: number) =>
+    thumbs ? gapAt(thumbLayout, clientY - thumbs.getBoundingClientRect().top + thumbs.scrollTop) : 0;
 
   const onThumbsDragOver = (e: React.DragEvent) => {
     const fromFile = e.dataTransfer.types.includes("Files");
@@ -648,14 +668,14 @@ export function App() {
     dragging.current = null;
     setDropSlot(null);
     if (pages) await move(pages, slot);
-    else if (e.dataTransfer.files[0]) await insertFile(await readFile(e.dataTransfer.files[0]), slot);
+    else if (e.dataTransfer.files[0]) await insertFile(readFile(e.dataTransfer.files[0]), slot);
   };
 
   /** A file dropped anywhere outside the thumbnail panel opens it. */
   const onAppDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     const file = e.dataTransfer.files[0];
-    if (file && (await confirmDiscard())) await load(await readFile(file));
+    if (file && (await confirmDiscard())) await load(readFile(file));
   };
 
   // ---- Zoom and scrolling ------------------------------------------------
@@ -696,9 +716,15 @@ export function App() {
 
   useEffect(() => setPageInput(String(current + 1)), [current]);
 
+  // Keep the current page's thumbnail in view.
   useEffect(() => {
-    thumbs?.querySelector(".thumb.current")?.scrollIntoView({ block: "nearest" });
-  }, [thumbs, current]);
+    const slot = thumbLayout[current];
+    if (!thumbs || !slot) return;
+    if (slot.top < thumbs.scrollTop) thumbs.scrollTop = slot.top - THUMB_MARGIN;
+    else if (slot.top + slot.height > thumbs.scrollTop + thumbs.clientHeight) {
+      thumbs.scrollTop = slot.top + slot.height + THUMB_MARGIN - thumbs.clientHeight;
+    }
+  }, [thumbs, current]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- Global input ------------------------------------------------------
 
@@ -801,13 +827,17 @@ export function App() {
 
   // Development aid: ?open=/dev/sample.pdf loads a file served by the dev server.
   useEffect(() => {
+    // And for the browser tests, which cannot work a file picker: open a file handle directly.
+    if (import.meta.env.DEV) {
+      (window as unknown as { __openHandle?: unknown }).__openHandle = async (handle: FileSystemFileHandle) =>
+        handlers.current.load(readFile(await handle.getFile(), handle));
+    }
     const url = import.meta.env.DEV && new URLSearchParams(location.search).get("open");
     if (!url) return;
     fetch(url)
       .then(async (res) => {
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
-        const bytes = new Uint8Array(await res.arrayBuffer());
-        return handlers.current.load({ name: url.split("/").pop() || "document.pdf", bytes });
+        return handlers.current.load({ name: url.split("/").pop() || "document.pdf", data: await res.blob() });
       })
       .catch((err) => setError(`Could not load ${url}: ${err.message}`));
   }, []);
@@ -824,6 +854,19 @@ export function App() {
 
   // Thumbnails fill the panel, less its padding.
   const thumbWidth = Math.max(thumbPanel.size - 48, 60);
+
+  /** Where each thumbnail sits in its panel. */
+  const thumbLayout = useMemo(() => {
+    let top = THUMB_MARGIN;
+    return (doc?.pages ?? []).map((page) => {
+      const height = Math.round((page.height * thumbWidth) / page.width) + THUMB_EXTRA;
+      const entry = { top, height };
+      top += height + THUMB_GAP;
+      return entry;
+    });
+  }, [doc?.pages, thumbWidth]);
+  const lastThumb = thumbLayout[thumbLayout.length - 1];
+  const [firstThumb, lastShownThumb] = useVisibleRange(thumbs, thumbLayout);
 
   const pagesLabel = targets.length === 1 ? "page" : `${targets.length} pages`;
 
@@ -890,6 +933,12 @@ export function App() {
                   endContent: key("Ctrl+Shift+S"),
                   isDisabled: !doc || busy,
                   onClick: () => void save(true),
+                },
+                {
+                  label: "Save optimized",
+                  description: "Rewrite the file as small as it can be",
+                  isDisabled: !doc || busy,
+                  onClick: () => void save(false, true),
                 },
                 { type: "divider" },
                 {
@@ -1016,9 +1065,13 @@ export function App() {
             }}
             onDrop={onThumbsDrop}
           >
-            {doc.pages.map((page, i) => (
+            <div className="thumb-list" style={{ height: lastThumb ? lastThumb.top + lastThumb.height + THUMB_MARGIN : 0 }}>
+            {range(firstThumb, lastShownThumb - firstThumb + 1).map((i) => {
+              const page = doc.pages[i];
+              return (
               <button
                 key={i}
+                style={{ top: thumbLayout[i].top }}
                 className={[
                   "thumb",
                   i === current && "current",
@@ -1051,7 +1104,9 @@ export function App() {
                 />
                 <span>{i + 1}</span>
               </button>
-            ))}
+              );
+            })}
+            </div>
           </aside>
               <ResizeHandle resizable={thumbPanel} direction="horizontal" hasDivider label="Resize the page panel" />
             </div>
@@ -1060,9 +1115,12 @@ export function App() {
       >
         <div className="viewer" ref={setViewer} onScroll={onScroll}>
           {doc ? (
-            doc.pages.map((page, i) => (
+            <div className="pages" style={{ height: viewerSize.height, minWidth: viewerSize.width }}>
+            {range(firstPage, lastPage - firstPage + 1).map((i) => {
+              const page = doc.pages[i];
+              return (
+              <div className="page-slot" key={i} style={{ top: layout[i].top }}>
               <PageCanvas
-                key={i}
                 engine={engine}
                 index={i}
                 page={page}
@@ -1095,7 +1153,10 @@ export function App() {
                   />
                 )}
               />
-            ))
+              </div>
+              );
+            })}
+            </div>
           ) : (
             <div className="empty">
               <EmptyState

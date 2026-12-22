@@ -1,3 +1,5 @@
+import type { RandomAccess } from "./revisions";
+
 /** Page size in PDF points (1/72 inch), after the page's rotation is applied. */
 export interface PageInfo {
   width: number;
@@ -11,6 +13,12 @@ export interface DocInfo {
   canRedo: boolean;
   /** True when the document differs from what was last opened or saved. */
   dirty: boolean;
+  /**
+   * The edits made so far, each with an id that is never reused, and how
+   * many of them are in effect (the rest have been undone). Lets other
+   * engines that only draw keep up with the one that edits.
+   */
+  history: { ids: number[]; position: number };
 }
 
 /** Geometry is in page space: PDF points, origin at the page's top-left, y down. */
@@ -126,14 +134,42 @@ export interface TextPart {
 export interface RenderResult {
   width: number;
   height: number;
-  /** Opaque RGBA, width * height * 4 bytes. */
-  pixels: ArrayBuffer;
+  /** Where in the whole page's picture this one's top-left corner is. */
+  left: number;
+  top: number;
+  /** Opaque RGBA, width * height * 4 bytes. Absent when `bitmap` is given. */
+  pixels?: ArrayBuffer;
+  /** The same picture ready to draw, which the engine's worker makes where the browser can. */
+  bitmap?: ImageBitmap;
 }
 
+/**
+ * What to write to disk for a save. Small documents come back whole. For a
+ * large one that was opened from disk, only what follows the original file's
+ * bytes comes back: `tail` goes at `offset`, and the file ends after it.
+ */
 export interface SaveResult {
-  bytes: Uint8Array;
+  bytes?: Uint8Array;
+  append?: { offset: number; tail: Uint8Array };
+  /**
+   * Whether the engine has to be given the file again once it is written
+   * (see rebase): "same" after adding to it, "replaced" after rewriting it.
+   */
+  reread: "none" | "same" | "replaced";
   info: DocInfo;
 }
+
+export interface SaveOptions {
+  /** Rewrite the whole file as compactly as possible, even where adding to it would do. */
+  optimize?: boolean;
+}
+
+/**
+ * Where a document's bytes come from: memory, a file picked in the browser
+ * (read piece by piece as needed when it is large), or anything else that
+ * can be read at a position.
+ */
+export type DocSource = Uint8Array | Blob | RandomAccess;
 
 /**
  * Everything the UI can ask of the PDF engine. The UI only ever talks to this
@@ -142,9 +178,23 @@ export interface SaveResult {
  * DocInfo, and every edit is one undo step.
  */
 export interface EngineApi {
-  open(bytes: Uint8Array, password?: string): DocInfo;
+  open(source: DocSource, password?: string): DocInfo;
   close(): void;
-  renderPage(index: number, scale: number): RenderResult;
+  /**
+   * Read the open document from a new copy of its file from now on. The copy
+   * must start with the same bytes the document was opened from, as the file
+   * does after a save that only added to it; or, with `replaced`, be the
+   * whole document as just saved, which starts the undo history afresh. A
+   * save says which is needed, if either: writing a file ends the browser's
+   * access to the version of it that was opened.
+   */
+  rebase(source: DocSource, replaced?: boolean): DocInfo;
+  /**
+   * Draw a page at `scale` pixels per point; with `area`, only that part of
+   * the picture (in its pixels), so that a page larger than the screen is
+   * not drawn whole, and several engines can share the work of one picture.
+   */
+  renderPage(index: number, scale: number, area?: Rect): RenderResult;
 
   rotatePages(indices: number[], degrees: number): DocInfo;
   deletePages(indices: number[]): DocInfo;
@@ -203,10 +253,19 @@ export interface EngineApi {
    */
   addFallbackFont(name: string, bytes: Uint8Array, index: number): void;
 
+  /** The bytes each edit added to the file, from edit `from` on, including undone ones. */
+  sections(from: number): Uint8Array[];
+  /**
+   * For an engine that only draws: take on another engine's history. Keep
+   * the first `keep` edits already held, add the rest, and show the
+   * document as it is after `position` of them.
+   */
+  follow(keep: number, added: Uint8Array[], position: number): void;
+
   undo(): DocInfo;
   redo(): DocInfo;
-  /** Serialize the document. Undo history is kept, except for an encrypted document. */
-  save(): SaveResult;
+  /** Serialize the document. The undo history is kept. */
+  save(options?: SaveOptions): SaveResult;
 }
 
 export type EngineMethod = keyof EngineApi;
