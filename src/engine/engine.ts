@@ -15,6 +15,7 @@ import {
   remeasure,
 } from "./markup";
 import { links, outline, properties } from "./navigation";
+import { exportFdf, exportXfdf, importFdf, importXfdf, type ImportResult } from "./xfdf";
 import { searchPages } from "./search";
 import type * as MuPDF from "mupdf";
 import {
@@ -683,6 +684,29 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         if (comments.length) found.push({ page: index, comments });
       }
       return found;
+    },
+
+    exportComments(format, fileName) {
+      const d = requireDoc();
+      return format === "fdf" ? exportFdf(d) : new TextEncoder().encode(exportXfdf(d, { fileName }));
+    },
+
+    importComments(bytes) {
+      // FDF is written like a PDF and says so in its first bytes; anything else is taken for XFDF.
+      const fdf = String.fromCharCode(...bytes.subarray(0, 1024)).includes("%FDF");
+      let result: ImportResult = { added: 0, fieldsSet: 0, skipped: [] };
+      const info = edit(
+        "Import comments",
+        (d) => {
+          result = fdf ? importFdf(d, bytes) : importXfdf(d, new TextDecoder().decode(bytes));
+          // Nothing taken in: no undo step for it.
+          if (!result.added && !result.fieldsSet) {
+            throw new Error(`Nothing in that file could be added${result.skipped.length ? `: ${result.skipped[0]}` : ": it holds no comments or form values"}`);
+          }
+        },
+        false,
+      );
+      return { info, ...result };
     },
 
     addReply(index, id, text) {

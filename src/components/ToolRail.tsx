@@ -6,6 +6,18 @@ import { ToggleButton } from "@astryxdesign/core/ToggleButton";
 import {
   Check,
   Circle,
+  Cloud,
+  Hexagon,
+  MessageSquareShare,
+  Paperclip,
+  Replace,
+  Ruler,
+  Scan,
+  Spline,
+  Stamp,
+  TextCursor,
+  Waves,
+  Waypoints,
   Highlighter,
   Layers2,
   Minus,
@@ -24,8 +36,30 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import type { Rgb } from "../engine/types";
+import type { Rgb, StampName } from "../engine/types";
 import { cssColor, type Tool } from "./AnnotationLayer";
+
+/** The ready-made stamps, by their names in a PDF and as shown. */
+const STAMPS: [StampName, string][] = [
+  ["Approved", "Approved"],
+  ["NotApproved", "Not approved"],
+  ["Draft", "Draft"],
+  ["Final", "Final"],
+  ["Confidential", "Confidential"],
+  ["ForComment", "For comment"],
+  ["Void", "Void"],
+  ["Expired", "Expired"],
+  ["Sold", "Sold"],
+  ["TopSecret", "Top secret"],
+  ["AsIs", "As is"],
+  ["Departmental", "Departmental"],
+  ["Experimental", "Experimental"],
+  ["ForPublicRelease", "For public release"],
+  ["NotForPublicRelease", "Not for public release"],
+];
+
+/** The choices for how solid an annotation is, in percent. */
+const OPACITIES = [100, 75, 50, 25];
 
 interface ToolDef {
   id: Tool;
@@ -45,6 +79,8 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
     tools: [
       { id: "note", label: "Note", hint: "Click to place a sticky note", icon: StickyNote },
       { id: "textbox", label: "Text box", hint: "Click or drag, then type", icon: Type },
+      { id: "callout", label: "Callout", hint: "Drag from what the note is about to where its box goes, then type", icon: MessageSquareShare },
+      { id: "attach", label: "Attach file", hint: "Click where the file's pin goes, then choose the file", icon: Paperclip },
     ],
   },
   {
@@ -53,6 +89,9 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
       { id: "highlight", label: "Highlight", hint: "Drag over text to highlight it", icon: Highlighter },
       { id: "underline", label: "Underline", hint: "Drag over text to underline it", icon: Underline },
       { id: "strikeout", label: "Strikeout", hint: "Drag over text to strike it out", icon: Strikethrough },
+      { id: "squiggly", label: "Squiggly underline", hint: "Drag over text to underline it with a wavy line", icon: Waves },
+      { id: "insert", label: "Insert text", hint: "Click where text should be added, then type it", icon: TextCursor },
+      { id: "replace", label: "Replace text", hint: "Drag over the text to replace, then type what should stand there", icon: Replace },
     ],
   },
   {
@@ -63,6 +102,26 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
       { id: "ellipse", label: "Ellipse", hint: "Drag out an ellipse", icon: Circle },
       { id: "line", label: "Line", hint: "Drag out a line", icon: Minus },
       { id: "arrow", label: "Arrow", hint: "Drag out an arrow", icon: MoveUpRight },
+      { id: "polygon", label: "Polygon", hint: "Click each corner; double-click or press Enter to finish", icon: Hexagon },
+      { id: "polyline", label: "Connected lines", hint: "Click each corner; double-click or press Enter to finish", icon: Spline },
+      { id: "cloud", label: "Cloud", hint: "Click each corner of the cloud; double-click or press Enter to finish", icon: Cloud },
+    ],
+  },
+  {
+    title: "Stamp",
+    tools: STAMPS.map(([name, label]) => ({
+      id: `stamp:${name}` as Tool,
+      label,
+      hint: `Click to place a “${label}” stamp`,
+      icon: Stamp,
+    })),
+  },
+  {
+    title: "Measure",
+    tools: [
+      { id: "distance", label: "Distance", hint: "Drag between two points to measure the distance", icon: Ruler },
+      { id: "perimeter", label: "Perimeter", hint: "Click along a path to measure its length; double-click or press Enter to finish", icon: Waypoints },
+      { id: "area", label: "Area", hint: "Click each corner of an area to measure it; double-click or press Enter to finish", icon: Scan },
     ],
   },
   {
@@ -114,6 +173,9 @@ interface Props {
   strokeWidths: number[];
   strokeWidth: number;
   onStrokeWidth: (width: number) => void;
+  /** How solid the selected annotation is, from 0 to 1; null when none is selected. */
+  opacity: number | null;
+  onOpacity: (opacity: number) => void;
   /** What Delete would remove ("annotation", "page 3", "2 pages"), or null for nothing. */
   deleteTarget: string | null;
   onDelete: () => void;
@@ -187,6 +249,16 @@ export function ToolRail(props: Props) {
               value={String(props.strokeWidth)}
               onChange={(value) => props.onStrokeWidth(Number(value))}
             />
+            {props.opacity !== null && (
+              <Selector
+                label="How solid the selected annotation is"
+                isLabelHidden
+                size="sm"
+                options={OPACITIES.map((o) => ({ value: String(o), label: `${o}% solid` }))}
+                value={String(OPACITIES.reduce((best, o) => (Math.abs(o - props.opacity! * 100) < Math.abs(best - props.opacity! * 100) ? o : best)))}
+                onChange={(value) => props.onOpacity(Number(value) / 100)}
+              />
+            )}
           </>
         )}
       </Flyout>

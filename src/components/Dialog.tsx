@@ -19,6 +19,8 @@ interface DialogRequest {
   buttons: DialogButton[];
   /** Show a password field; its value is returned with the primary button. */
   password?: boolean;
+  /** Show a text field, starting with `initial`; its value is returned with the primary button. */
+  text?: { label: string; initial: string };
   resolve: (result: { button: string; value: string } | null) => void;
 }
 
@@ -27,6 +29,8 @@ export interface Dialogs {
   choose(options: { title: string; message: string; buttons: DialogButton[] }): Promise<string | null>;
   /** Ask for a password. Resolves to null if the user cancels. */
   askPassword(options: { title: string; message: string }): Promise<string | null>;
+  /** Ask for a line of text. Resolves to null if the user cancels. */
+  askText(options: { title: string; message: string; label: string; initial?: string }): Promise<string | null>;
   /** Render this somewhere in the tree. */
   element: ReactNode;
 }
@@ -62,6 +66,17 @@ export function useDialogs(): Dialogs {
       });
       return result?.button === "ok" ? result.value : null;
     },
+    askText: async ({ label, initial = "", ...options }) => {
+      const result = await show({
+        ...options,
+        text: { label, initial },
+        buttons: [
+          { id: "ok", label: "OK", kind: "primary" },
+          { id: "cancel", label: "Cancel" },
+        ],
+      });
+      return result?.button === "ok" ? result.value : null;
+    },
     element: request && (
       <ModalDialog
         key={sequence.current}
@@ -82,7 +97,7 @@ function ModalDialog({
   request: DialogRequest;
   onResult: (result: { button: string; value: string } | null) => void;
 }) {
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(request.text?.initial ?? "");
   const primary = request.buttons.find((b) => b.kind);
   const primaryButton = useRef<HTMLButtonElement>(null);
 
@@ -92,7 +107,7 @@ function ModalDialog({
   // dialog has placed its own, so typing or Enter works straight away.
   useEffect(() => {
     const frame = requestAnimationFrame(() =>
-      (request.password ? passwordInput : primaryButton).current?.focus(),
+      (request.password || request.text ? passwordInput : primaryButton).current?.focus(),
     );
     return () => cancelAnimationFrame(frame);
   }, [request.password]);
@@ -119,6 +134,9 @@ function ModalDialog({
             value={value}
             onChange={setValue}
           />
+        )}
+        {request.text && (
+          <TextInput ref={passwordInput} label={request.text.label} isLabelHidden autoComplete="off" value={value} onChange={setValue} />
         )}
         <div className="modal-buttons">
           {request.buttons.map((button) => (

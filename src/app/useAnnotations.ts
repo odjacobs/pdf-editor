@@ -21,8 +21,8 @@ import {
 import { findSystemFont, isDesktop, readClipboard } from "../platform/desktop";
 
 /** Tools that stay active after use, because they are usually used repeatedly. */
-const STICKY_TOOLS: Tool[] = ["highlight", "underline", "strikeout", "ink", "check", "cross"];
-const MARKUP_TOOLS: Tool[] = ["highlight", "underline", "strikeout"];
+const STICKY_TOOLS: Tool[] = ["highlight", "underline", "strikeout", "squiggly", "ink", "check", "cross"];
+const MARKUP_TOOLS: Tool[] = ["highlight", "underline", "strikeout", "squiggly"];
 
 export const PALETTE: { name: string; rgb: Rgb }[] = [
   { name: "Yellow", rgb: [1, 0.9, 0] },
@@ -298,7 +298,18 @@ export function useAnnotations({
       setSelectedAnnot({ page, info: { ...info, color: rgb } });
     });
 
+  /** How solid the selected annotation is drawn, from 0 to 1. */
+  const setOpacity = (opacity: number) =>
+    run(async () => {
+      if (!selectedAnnot) return;
+      const { page, info } = selectedAnnot;
+      const result = await engine.call("updateAnnotation", page, info.id, { opacity });
+      applyInfo(result, { select: [...selection], keepAnnotation: true });
+      setSelectedAnnot({ page, info: { ...info, opacity } });
+    });
+
   return {
+    setOpacity,
     colors,
     colorGroup,
     activeColor,

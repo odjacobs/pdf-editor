@@ -1,0 +1,143 @@
+/* The comments panel. Colors are the ones styles.css takes from the theme. */
+.comments-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 8px 6px 0;
+  color: var(--text);
+  font-size: var(--font-size-sm, 13px);
+}
+.comments-options { display: flex; flex-wrap: wrap; gap: 4px; }
+/* The two filters share a row; the sort choice takes the next. */
+.comments-filter { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; }
+.comments-filter button { max-width: 100%; }
+.comments-sort { flex: 1 0 100%; min-width: 0; }
+.comments-status { min-height: 1.4em; line-height: 1.4; color: var(--muted); overflow-wrap: anywhere; }
+/* Read out, not seen. */
+.comments-announce {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.comments-note { margin: 0; padding: 6px; color: var(--muted); overflow-wrap: anywhere; }
+.comments-note p { margin: 0 0 8px; }
+.comments-error { color: var(--color-text-error); }
+
+.comments-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  /* The panel keeps its own place as rows are measured. */
+  overflow-anchor: none;
+}
+/* As tall as every row together (or the browser's limit); only the rows near the view exist. */
+.comments-rows { position: relative; overflow: hidden; }
+/* Measured, so its spacing is padding: a margin would not be counted. */
+.comments-row { position: absolute; left: 0; right: 0; padding-bottom: 6px; display: flow-root; }
+.comments-heading {
+  height: 22px;
+  line-height: 22px;
+  margin: 0;
+  padding: 0 2px;
+  font-size: var(--font-size-xs, 11px);
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.comments-card {
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.comments-card:hover { background: var(--color-overlay-hover); }
+.comments-card:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.comments-card.comments-selected { background: #4c8dff2e; border-color: var(--accent); }
+
+.comments-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; min-width: 0; }
+.comments-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  border: 1px solid var(--border);
+}
+.comments-author { min-width: 0; font-weight: 600; }
+.comments-mine { color: var(--accent); }
+.comments-date, .comments-page { color: var(--muted); font-size: var(--font-size-xs, 11px); }
+.comments-page { margin-top: 2px; }
+.comments-text { margin-top: 4px; white-space: pre-wrap; line-height: 1.4; }
+.comments-clamped { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+
+.comments-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--font-size-xs, 11px);
+  cursor: pointer;
+}
+.comments-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 2px; }
+.comments-action {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+.comments-action:hover { background: var(--color-overlay-hover); color: var(--text); }
+.comments-more:focus-visible, .comments-action:focus-visible, .comments-button:focus-visible, .comments-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.comments-replies { list-style: none; margin: 4px 0 0; padding: 0 0 0 8px; border-left: 2px solid var(--border); }
+.comments-replies > li { padding-top: 4px; }
+
+.comments-editor { margin-top: 4px; cursor: auto; }
+.comments-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  padding: 4px 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-element, 4px);
+}
+.comments-editor-buttons { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.comments-button {
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-element, 4px);
+  background: none;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.comments-button:hover:not(:disabled) { background: var(--color-overlay-hover); }
+.comments-button:disabled { opacity: 0.5; cursor: default; }
+.comments-primary { border-color: var(--accent); }
+.comments-danger { border-color: var(--color-text-error); color: var(--color-text-error); }
+.comments-confirm { margin-top: 4px; cursor: auto; }

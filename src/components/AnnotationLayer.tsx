@@ -1,16 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import type { EngineClient } from "../engine/client";
+import { measure } from "../engine/measure";
 import type {
   AnnotInfo,
   AnnotSpec,
   FieldInfo,
   MarkupType,
+  MeasureScale,
   PageInfo,
   Point,
   Quad,
   Rect,
   Rgb,
   TextLine,
+  StampName,
   TextParagraph,
   TextPart,
   TextSelection,
@@ -33,12 +36,39 @@ export type Tool =
   | "cross"
   | "sign"
   | "edittext"
-  | "editpara";
+  | "editpara"
+  | "squiggly"
+  | "polygon"
+  | "polyline"
+  | "cloud"
+  | "callout"
+  | "insert"
+  | "replace"
+  | "attach"
+  | "distance"
+  | "perimeter"
+  | "area"
+  | `stamp:${StampName}`;
+
+/** Tools whose shape is made a corner at a time: click for each, double-click or Enter to finish. */
+const PATH_TOOLS: Tool[] = ["polygon", "polyline", "cloud", "perimeter", "area"];
+/** Of those, the ones that close up into an outline. */
+const CLOSED_TOOLS: Tool[] = ["polygon", "cloud", "area"];
+const MEASURE_KIND: Partial<Record<Tool, "distance" | "perimeter" | "area">> = { distance: "distance", perimeter: "perimeter", area: "area" };
+/** Size of a ready-made stamp where it is placed, in points. */
+const STAMP_SIZE: Point = [150, 44];
+/** A corner clicked this close to the last one (or, to close an outline, the first), in CSS pixels, finishes the shape. */
+const CLOSE_ENOUGH = 6;
+const stampOf = (tool: Tool) => (tool.startsWith("stamp:") ? (tool.slice(6) as StampName) : null);
+
+/** What lengths on the page stand for, until the user says otherwise: inches. */
+export const DEFAULT_SCALE: MeasureScale = { pointsPerUnit: 72, unit: "in" };
 
 const MARKUP: Partial<Record<Tool, MarkupType>> = {
   highlight: "Highlight",
   underline: "Underline",
   strikeout: "StrikeOut",
+  squiggly: "Squiggly",
 };
 /** Tools that drop a ready-made mark where the page is clicked. */
 const PLACE_TOOLS: Tool[] = ["check", "cross", "sign"];
@@ -79,7 +109,7 @@ interface Press {
 }
 
 type Drag =
-  | { mode: "ink" | "box" | "line" | "text" | "note" | "place"; start: Point }
+  | { mode: "ink" | "box" | "line" | "text" | "note" | "place" | "path" | "caret"; start: Point }
   | ({ mode: "move"; id: number } & Press)
   | ({ mode: "resize"; annot: AnnotInfo } & Press)
   | { mode: "field"; field: FieldInfo }
@@ -92,6 +122,11 @@ interface Editor {
   target:
     | { create: "FreeText" }
     | { create: "Text"; at: Point }
+    /** A text box with a line to the place it is about. */
+    | { create: "Callout"; tip: Point }
+    /** Text to insert at a place, or to put in place of the text under `quads`. */
+    | { create: "Caret"; at: Point }
+    | { create: "Replace"; quads: Quad[] }
     | { edit: number; freeText: boolean }
     | { field: FieldInfo }
     /** A line of page text, or a whole paragraph of it. */
@@ -118,6 +153,10 @@ interface Props {
   visible: boolean;
   /** Quarter turns clockwise the page is shown at. */
   turn?: 0 | 1 | 2 | 3;
+  /** What lengths stand for, for the measuring tools. */
+  measureScale?: MeasureScale;
+  /** The attach-file tool was clicked here. */
+  onAttach?: (at: Point) => void;
   tool: Tool;
   color: Rgb;
   strokeWidth: number;
@@ -155,6 +194,26 @@ export function AnnotationLayer(props: Props) {
   const drag = useRef<Drag | null>(null);
   /** Text-selection previews are requested one at a time, latest point wins. */
   const preview = useRef<{ busy: boolean; next: Point | null }>({ busy: false, next: null });
+  /** The corners clicked so far of a shape made a corner at a time, and where the pointer is. */
+  const [path, setPath] = useState<{ points: Point[]; hover: Point } | null>(null);
+  const scale = props.measureScale ?? DEFAULT_SCALE;
+  // Another tool, or another page's turn: an unfinished shape is dropped.
+  useEffect(() => setPath(null), [tool]);
+  // Enter finishes such a shape, Esc drops it.
+  const pathNow = useRef({ path, finishPath: (_: Point[]) => {} });
+  useEffect(() => {
+    if (!path) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Enter" && e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const now = pathNow.current;
+      if (e.key === "Enter" && now.path) now.finishPath(now.path.points);
+      else setPath(null);
+    };
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, [!!path]); // eslint-disable-line react-hooks/exhaustive-deps
   /** Set once the open editor has been committed or canceled. */
   const editorDone = useRef(false);
 
@@ -281,14 +340,18 @@ export function AnnotationLayer(props: Props) {
       if (at !== null && lines[at]) drag.current = { mode: "textline", line: lines[at] };
     } else if (tool === "note") {
       drag.current = { mode: "note", start: p };
-    } else if (PLACE_TOOLS.includes(tool)) {
+    } else if (tool === "insert") {
+      drag.current = { mode: "caret", start: p };
+    } else if (PATH_TOOLS.includes(tool)) {
+      drag.current = { mode: "path", start: p };
+    } else if (PLACE_TOOLS.includes(tool) || tool === "attach" || stampOf(tool)) {
       drag.current = { mode: "place", start: p };
-    } else if (MARKUP[tool]) {
+    } else if (MARKUP[tool] || tool === "replace") {
       drag.current = { mode: "text", start: p };
     } else if (tool === "ink") {
       drag.current = { mode: "ink", start: p };
       setDraft({ kind: "ink", points: [p] });
-    } else if (tool === "line" || tool === "arrow") {
+    } else if (tool === "line" || tool === "arrow" || tool === "callout" || tool === "distance") {
       drag.current = { mode: "line", start: p };
       setDraft({ kind: "line", from: p, to: p });
     } else {
@@ -297,8 +360,25 @@ export function AnnotationLayer(props: Props) {
     }
   };
 
+  /** Make the shape whose corners have been clicked, if there are enough of them. */
+  const finishPath = (points: Point[]) => {
+    setPath(null);
+    const closed = CLOSED_TOOLS.includes(tool);
+    if (points.length < (closed ? 3 : 2)) return;
+    const kind = MEASURE_KIND[tool];
+    if (kind) props.onCreate({ type: "Measure", kind, points, color, width: strokeWidth, scale });
+    else props.onCreate({ type: closed ? "Polygon" : "PolyLine", points, color, width: strokeWidth, cloudy: tool === "cloud" });
+  };
+
+  pathNow.current = { path, finishPath };
+
   const onPointerMove = (e: React.PointerEvent) => {
     const d = drag.current;
+    // Between clicks of a shape made a corner at a time, the next side follows the pointer.
+    if (!d && path) {
+      const hover = toPoint(e);
+      setPath((current) => current && { ...current, hover });
+    }
     if (!d) return;
     if (d.mode === "move") {
       const [dx, dy] = traveled(d, e);
@@ -354,8 +434,29 @@ export function AnnotationLayer(props: Props) {
       case "textline":
         openEditor({ rect: d.line.bounds, text: d.line.text, target: { line: d.line } });
         break;
-      case "place":
-        props.onPlace(p);
+      case "place": {
+        const stamp = stampOf(tool);
+        if (stamp) {
+          const [w, h] = STAMP_SIZE;
+          props.onCreate({ type: "NamedStamp", rect: [p[0] - w / 2, p[1] - h / 2, p[0] + w / 2, p[1] + h / 2], name: stamp });
+        } else if (tool === "attach") props.onAttach?.(p);
+        else props.onPlace(p);
+        break;
+      }
+      case "path": {
+        const points = path?.points ?? [];
+        const near = (q: Point | undefined) => !!q && Math.hypot(q[0] - p[0], q[1] - p[1]) * cssScale < CLOSE_ENOUGH;
+        // A second click on the last corner, or on the first to close an outline, finishes.
+        if (near(points[points.length - 1]) || (CLOSED_TOOLS.includes(tool) && points.length > 2 && near(points[0]))) finishPath(points);
+        else setPath({ points: [...points, p], hover: p });
+        break;
+      }
+      case "caret":
+        openEditor({
+          rect: [p[0], p[1], p[0] + NOTE_EDITOR[0] / cssScale, p[1] + NOTE_EDITOR[1] / cssScale],
+          text: "",
+          target: { create: "Caret", at: p },
+        });
         break;
       case "note":
         openEditor({
@@ -368,7 +469,15 @@ export function AnnotationLayer(props: Props) {
         const selection = await engine.call("selectText", index, d.start, p).catch(() => null);
         if (!selection?.quads.length) break;
         const markup = MARKUP[tool];
-        if (markup) props.onCreate({ type: markup, quads: selection.quads, color });
+        if (tool === "replace") {
+          // The replacement is typed just under the end of the text it replaces.
+          const last = selection.quads[selection.quads.length - 1];
+          openEditor({
+            rect: [last[6], last[7], last[6] + NOTE_EDITOR[0] / cssScale, last[7] + NOTE_EDITOR[1] / cssScale],
+            text: "",
+            target: { create: "Replace", quads: selection.quads },
+          });
+        } else if (markup) props.onCreate({ type: markup, quads: selection.quads, color });
         else props.onTextSelection(selection);
         break;
       }
@@ -378,7 +487,18 @@ export function AnnotationLayer(props: Props) {
         }
         break;
       case "line":
-        if (Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) > 2) {
+        if (Math.hypot(p[0] - d.start[0], p[1] - d.start[1]) <= 2) break;
+        if (tool === "callout") {
+          // Dragged from what the note is about to where its box goes; the box opens for typing.
+          const left = p[0] >= d.start[0] ? p[0] : p[0] - DEFAULT_TEXT_BOX[0];
+          openEditor({
+            rect: [left, p[1] - DEFAULT_TEXT_BOX[1] / 2, left + DEFAULT_TEXT_BOX[0], p[1] + DEFAULT_TEXT_BOX[1] / 2],
+            text: "",
+            target: { create: "Callout", tip: d.start },
+          });
+        } else if (tool === "distance") {
+          props.onCreate({ type: "Measure", kind: "distance", points: [d.start, p], color, width: strokeWidth, scale });
+        } else {
           props.onCreate({
             type: "Line",
             from: d.start,
@@ -436,7 +556,14 @@ export function AnnotationLayer(props: Props) {
     } else if ("edit" in target) {
       if (text !== current.text) props.onEditText(target.edit, text);
     } else if ("create" in target && text.trim()) {
-      if (target.create === "Text") {
+      if (target.create === "Caret") {
+        props.onCreate({ type: "Caret", at: target.at, text, color });
+      } else if (target.create === "Replace") {
+        props.onCreate({ type: "Replace", quads: target.quads, text, color });
+      } else if (target.create === "Callout") {
+        const bottom = Math.max(rect[3], rect[1] + contentHeight / cssScale);
+        props.onCreate({ type: "Callout", rect: [rect[0], rect[1], rect[2], bottom], tip: target.tip, text, color, fontSize: FREE_TEXT_SIZE });
+      } else if (target.create === "Text") {
         props.onCreate({ type: "Text", at: target.at, text, color });
       } else {
         // Grow the box downwards if the text needs more room than was dragged.
@@ -502,7 +629,7 @@ export function AnnotationLayer(props: Props) {
   const editingFreeText =
     editor &&
     ("create" in editor.target
-      ? editor.target.create === "FreeText"
+      ? editor.target.create === "FreeText" || editor.target.create === "Callout"
       : "edit" in editor.target && editor.target.freeText);
 
   type TextControl = HTMLInputElement | HTMLTextAreaElement;
@@ -598,6 +725,33 @@ export function AnnotationLayer(props: Props) {
             stroke={stroke}
             strokeWidth={strokeWidth}
           />
+        )}
+        {path &&
+          (() => {
+            const all = [...path.points, path.hover];
+            const kind = MEASURE_KIND[tool];
+            return (
+              <>
+                {CLOSED_TOOLS.includes(tool) ? (
+                  <polygon className="draft" points={all.map((p) => p.join(",")).join(" ")} stroke={stroke} strokeWidth={strokeWidth} />
+                ) : (
+                  <polyline className="draft" points={all.map((p) => p.join(",")).join(" ")} stroke={stroke} strokeWidth={strokeWidth} />
+                )}
+                {path.points.map((p, i) => (
+                  <circle key={i} className="draft-corner" cx={p[0]} cy={p[1]} r={3 / cssScale} />
+                ))}
+                {kind && all.length > 1 && (
+                  <text className="draft-label" x={path.hover[0] + 8 / cssScale} y={path.hover[1] - 8 / cssScale} fontSize={12 / cssScale}>
+                    {measure(kind, all, scale).label}
+                  </text>
+                )}
+              </>
+            );
+          })()}
+        {draft?.kind === "line" && tool === "distance" && (
+          <text className="draft-label" x={draft.to[0] + 8 / cssScale} y={draft.to[1] - 8 / cssScale} fontSize={12 / cssScale}>
+            {measure("distance", [draft.from, draft.to], scale).label}
+          </text>
         )}
         {draft?.kind === "line" && (
           <line

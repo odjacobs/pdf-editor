@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import { SCALES, type useReview } from "../app/useReview";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import type { OpenDoc } from "../app/useDocument";
 import type { RecentFile } from "../platform/recent";
@@ -41,6 +42,9 @@ interface Props {
   recent: RecentFile[];
   openRecent: (key: RecentFile["key"]) => unknown;
   clearRecent: () => unknown;
+  /** Reviewing: the user's name, exchanging comments, the measuring scale. */
+  review: ReturnType<typeof useReview>;
+  showComments: () => unknown;
 }
 
 /** A menu row's label, ticked when it is the choice in effect. */
@@ -73,6 +77,8 @@ export function TopBar({
   recent,
   openRecent,
   clearRecent,
+  review,
+  showComments,
 }: Props) {
   const { fit, pageLayout } = view;
   const { zoom, current, goToPage, zoomIn, zoomOut, fitWidth } = view;
@@ -162,6 +168,34 @@ export function TopBar({
                   variant: "destructive",
                   isDisabled: !deleteTarget,
                   onClick: () => void confirmDelete(),
+                },
+              ]}
+            />
+            <DropdownMenu
+              button={{ label: "Comment", variant: "ghost" }}
+              hasChevron={false}
+              menuWidth={300}
+              items={[
+                { label: "   Show comments", isDisabled: !doc, onClick: () => void showComments() },
+                {
+                  label: "   Your name…",
+                  description: review.author ? `Comments you add are signed “${review.author}”` : "Comments you add are not signed yet",
+                  onClick: () => void review.askAuthor(),
+                },
+                { type: "divider" },
+                { label: "   Import comments…", description: "From an XFDF or FDF file", isDisabled: !doc || busy, onClick: () => void review.importComments() },
+                { label: "   Export comments as XFDF…", isDisabled: !doc || busy, onClick: () => void review.exportComments("xfdf") },
+                { label: "   Export comments as FDF…", isDisabled: !doc || busy, onClick: () => void review.exportComments("fdf") },
+                { label: "   Save a summary of comments…", isDisabled: !doc || busy, onClick: () => void review.saveSummary() },
+                { type: "divider" },
+                ...SCALES.map(({ label, scale }) => ({
+                  label: ticked(review.scale.unit === scale.unit && Math.abs(review.scale.pointsPerUnit - scale.pointsPerUnit) < 1e-9, `Measure in: ${label.toLowerCase()}`),
+                  onClick: () => review.setScale(scale),
+                })),
+                {
+                  label: ticked(!SCALES.some(({ scale }) => review.scale.unit === scale.unit && Math.abs(review.scale.pointsPerUnit - scale.pointsPerUnit) < 1e-9), "Measure to a scale…"),
+                  description: "For drawings: what an inch on the page stands for",
+                  onClick: () => void review.askScale(),
                 },
               ]}
             />

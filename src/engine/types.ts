@@ -340,6 +340,14 @@ export interface EngineApi {
   /** Delete one reply. Answers to it are kept, as answers to what it answered. */
   deleteReply(page: number, replyId: number): DocInfo;
 
+  /** Every comment and form value, in a file other PDF programs can read: XFDF (XML) or FDF. */
+  exportComments(format: "xfdf" | "fdf", fileName?: string): Uint8Array;
+  /**
+   * Add the comments and form values of an XFDF or FDF file, as one undo step. A comment
+   * with the name of one already here replaces it. `skipped` says what was left out and why.
+   */
+  importComments(bytes: Uint8Array): { info: DocInfo; added: number; fieldsSet: number; skipped: string[] };
+
   getFields(page: number): FieldInfo[];
   /** Set the value of a text field, or the selected option of a combo or list box. */
   setFieldValue(page: number, id: number, value: string): DocInfo;

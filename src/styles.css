@@ -182,6 +182,9 @@ body { overflow: hidden; }
 .annot-layer.tool-select { cursor: default; touch-action: auto; }
 .annot-layer .draft { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .annot-layer .draft.text-box { stroke-dasharray: 4 3; }
+.annot-layer .draft-corner { fill: #fff; stroke: #1a73e8; stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+/* The measured value beside the pointer: dark text with a light edge, readable on any page. */
+.annot-layer .draft-label { fill: #111; stroke: #fff; stroke-width: 3; paint-order: stroke; vector-effect: non-scaling-stroke; font-weight: 600; pointer-events: none; user-select: none; }
 .annot-layer .text-selection { fill: #4c8dff55; pointer-events: none; }
 .annot-hit { fill: transparent; stroke: none; pointer-events: none; }
 .tool-select .annot-hit { pointer-events: all; cursor: pointer; }

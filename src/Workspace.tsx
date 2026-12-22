@@ -34,6 +34,9 @@ import { clearRecent, listRecent, noteOpened, openRecent, type RecentFile } from
 import { SearchHighlights } from "./components/search/SearchHighlights";
 import { SearchPanel } from "./components/search/SearchPanel";
 import { useSearch } from "./components/search/useSearch";
+import { CommentsPanel } from "./components/comments/CommentsPanel";
+import { useComments } from "./components/comments/useComments";
+import { useReview } from "./app/useReview";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { chooseSaveTarget, onFileDropped, openPath, pickPdf, readFile, saveNextTo, writePdf, type OpenedFile } from "./platform/files";
 
@@ -73,7 +76,7 @@ interface Props {
 const RAIL_WIDTH = 48;
 
 /** What the panel beside the pages can show. */
-const PANELS = { pages: "Pages", bookmarks: "Bookmarks", search: "Search", attachments: "Attachments", layers: "Layers" };
+const PANELS = { pages: "Pages", bookmarks: "Bookmarks", search: "Search", comments: "Comments", attachments: "Attachments", layers: "Layers" };
 type Panel = keyof typeof PANELS;
 
 const sorted = (pages: Iterable<number>) => [...pages].sort((a, b) => a - b);
@@ -178,6 +181,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     paste,
     pasteImage,
     pasteText,
+    setOpacity,
   } = useAnnotations({
     engine,
     dialogs,
@@ -194,6 +198,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     textSelection,
     signature,
   });
+  /** Whose comments these are, the list of them, and exchanging them. */
+  const review = useReview({ engine, dialogs, doc, run, setError, applyInfo, selection, selectedAnnot, setSelectedAnnot, annotate });
 
   // ---- Opening files ------------------------------------------------------
 
@@ -261,6 +267,13 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   const [showProperties, setShowProperties] = useState(false);
   const [printing, setPrinting] = useState(false);
   const search = useSearch(engine, pageCount, doc?.revision ?? 0);
+  /** Comments are read only while their panel is showing. */
+  const comments = useComments(review.source, panel === "comments" ? pageCount : 0, doc?.revision ?? 0);
+  const showComments = () => {
+    if (!doc) return;
+    if (thumbPanel.isCollapsed) thumbPanel.expand?.();
+    setPanel("comments");
+  };
   /** Bumped by Find, to put the cursor in the search box again. */
   const [searchFocus, setSearchFocus] = useState(0);
   const find = () => {
@@ -589,6 +602,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
             recent={recent}
             openRecent={openRecentFile}
             clearRecent={clearRecentFiles}
+            review={review}
+            showComments={showComments}
           />
         }
         sideNav={
@@ -609,6 +624,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                 strokeWidths={STROKE_WIDTHS}
                 strokeWidth={strokeWidth}
                 onStrokeWidth={setStrokeWidth}
+                opacity={tool === "select" && selectedAnnot ? selectedAnnot.info.opacity : null}
+                onOpacity={setOpacity}
                 deleteTarget={deleteTarget}
                 onDelete={confirmDelete}
                 onFlatten={flatten}
@@ -639,6 +656,19 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                   <OutlinePanel engine={engine} revision={doc.revision} current={current} onGoTo={view.goTo} onOpenUri={openLink} />
                 )}
                 {panel === "search" && <SearchPanel key={searchFocus} search={search} onGoTo={(page, hit) => view.goTo(page, [hit.quads[0][0], hit.quads[0][1]])} autoFocus />}
+                {panel === "comments" && (
+                  <CommentsPanel
+                    comments={comments}
+                    source={review.source}
+                    author={review.author}
+                    selected={selectedAnnot && { page: selectedAnnot.page, id: selectedAnnot.info.id }}
+                    onSelect={(page, comment) => {
+                      setTool("select");
+                      setSelectedAnnot({ page, info: comment });
+                      view.goTo(page, [comment.bounds[0], comment.bounds[1]]);
+                    }}
+                  />
+                )}
                 {panel === "attachments" && <AttachmentsPanel engine={engine} revision={doc.revision} onSave={saveAttachment} />}
                 {panel === "layers" && <LayersPanel engine={engine} revision={doc.revision} onChanged={() => setLayerRevision((n) => n + 1)} />}
               </div>
@@ -690,6 +720,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                     onMove={(id, dx, dy) => moveAnnotation(i, id, dx, dy)}
                     onEditText={(id, text) => editAnnotationText(i, id, text)}
                     onPlace={(at) => place(i, at)}
+                    onAttach={(at) => void review.attachAt(i, at)}
+                    measureScale={review.scale}
                     onResize={(id, sx, sy) => resizeAnnotation(i, id, sx, sy)}
                     onSetField={(id, value) => setField(i, id, value)}
                     onToggleField={(id) => toggleField(i, id)}

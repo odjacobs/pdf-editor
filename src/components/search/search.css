@@ -9,7 +9,14 @@
   box-sizing: border-box;
   color: var(--text);
 }
+.search-panel { container-type: inline-size; }
 .search-options { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+/* In a narrow panel the choices take one row and the arrows the next, at its end. */
+@container (max-width: 300px) {
+  .search-gap { flex-basis: 100%; height: 0; }
+  .search-options { justify-content: flex-end; }
+  .search-options > :nth-child(-n + 2) { flex: 1; }
+}
 .search-gap { flex: 1; }
 .search-status { min-height: 1.4em; line-height: 1.4; color: var(--muted); font-size: var(--font-size-sm, 13px); }
 /* Read out, not seen. */

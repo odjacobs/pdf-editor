@@ -139,6 +139,21 @@ export async function pickPdf(): Promise<OpenedFile | null> {
 let chosenAhead: NativeFile | undefined;
 
 /** Make the next save go to the file at `path` without asking. Only a development build of the desktop app allows it, for tests. */
+/**
+ * Ask for any one file, to read: something to attach, or comments to bring in.
+ * The page's own file chooser does this the same way in a browser and in the desktop window.
+ */
+export function pickAnyFile(accept = ""): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.onchange = () => resolve(input.files?.[0] ?? null);
+    input.oncancel = () => resolve(null);
+    input.click();
+  });
+}
+
 export async function saveNextTo(path: string): Promise<void> {
   chosenAhead = await invoke<NativeFile>("open_path", { path });
 }
