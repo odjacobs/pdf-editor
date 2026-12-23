@@ -5,6 +5,8 @@
 /// character it is used, so an edited line looks like its neighbours; other
 /// characters fall back to a standard font of similar style.
 import type * as MuPDF from "mupdf";
+import type { TextBox, TextFormat } from "./edit-types";
+import { searchPages, type SearchOptions } from "./search";
 import { MISSING_GLYPHS, type Point, type Quad, type TextLine, type TextParagraph, type TextPart, type TextRun, type TextStyle } from "./types";
 
 type Lib = typeof MuPDF;
@@ -32,6 +34,9 @@ export interface PageLine extends TextLine {
   centers: Point[];
   /** Which of the page's text blocks the line belongs to. */
   block: number;
+  /** Width of the line's first word, and of a space in it (0 when it has none). */
+  firstWord: number;
+  space: number;
 }
 
 /** Consecutive lines that read as one paragraph. */
@@ -46,6 +51,74 @@ interface PageParagraph extends TextParagraph {
   /** Distance between baselines. */
   pitch: number;
   justified: boolean;
+  /** How the lines sit between `left` and `right`. */
+  align: Align;
+}
+
+type Align = "left" | "center" | "right";
+
+/** What replaceInPage did on one page. */
+export interface PageReplaceResult {
+  replaced: number;
+  skipped: { match: string; reason: string }[];
+}
+
+/**
+ * The parts that turn a line's or paragraph's runs into `edited`, for
+ * replaceLine and replaceParagraph: text that is still there keeps its run,
+ * and what was typed takes the run of the character before it (of the one
+ * after it at the very start). Only one stretch is taken as changed, as one
+ * edit in a text field gives.
+ */
+export function partsFromEdit(runs: readonly { text: string }[], edited: string): TextPart[] {
+  const original = runs.map((r) => r.text).join("");
+  const runAt: number[] = [];
+  runs.forEach((r, i) => {
+    for (let k = 0; k < r.text.length; k++) runAt.push(i);
+  });
+  let head = 0;
+  const most = Math.min(original.length, edited.length);
+  while (head < most && original[head] === edited[head]) head++;
+  let tail = 0;
+  while (tail < most - head && original[original.length - 1 - tail] === edited[edited.length - 1 - tail]) tail++;
+  const parts: TextPart[] = [];
+  const add = (text: string, run: number) => {
+    const last = parts[parts.length - 1];
+    if (!text) return;
+    if (last && last.run === run) last.text += text;
+    else parts.push({ text, run });
+  };
+  for (let i = 0; i < head; i++) add(original[i], runAt[i]);
+  add(edited.slice(head, edited.length - tail), runAt[head ? head - 1 : 0] ?? 0);
+  for (let i = original.length - tail; i < original.length; i++) add(original[i], runAt[i]);
+  return parts;
+}
+
+/**
+ * Parts with a change of look given to characters `start` up to `end` of
+ * their joined text, on top of any change those characters already have.
+ */
+export function formatRange(parts: readonly TextPart[], start: number, end: number, format: TextFormat): TextPart[] {
+  const out: TextPart[] = [];
+  let at = 0;
+  for (const part of parts) {
+    const from = Math.min(Math.max(start - at, 0), part.text.length);
+    const to = Math.min(Math.max(end - at, 0), part.text.length);
+    const pieces: [string, boolean][] = [
+      [part.text.slice(0, from), false],
+      [part.text.slice(from, to), true],
+      [part.text.slice(to), false],
+    ];
+    for (const [text, changed] of pieces) {
+      if (!text) continue;
+      const piece: TextPart = { text, run: part.run };
+      if (changed) piece.format = { ...part.format, ...format };
+      else if (part.format) piece.format = part.format;
+      out.push(piece);
+    }
+    at += part.text.length;
+  }
+  return out;
 }
 
 /** One glyph of a font: the code that draws it and how far it advances. */
@@ -196,6 +269,11 @@ export function createTextEditor(mupdf: Lib) {
     }
     const origin = chars[0].origin;
     const baseline = dot(origin, normal);
+    const along = (quad: MuPDF.Quad) => [0, 2, 4, 6].map((i) => dot([quad[i], quad[i + 1]], dir));
+    const gapAt = chars.findIndex((ch) => !ch.c.trim());
+    const firstWord = Math.max(...chars.slice(0, gapAt < 0 ? chars.length : gapAt).flatMap((ch) => along(ch.quad))) - a0;
+    const gap = gapAt < 0 ? null : along(chars[gapAt].quad);
+    const space = gap ? Math.max(...gap) - Math.min(...gap) : 0;
     const at = (a: number, p: number): Point => [a * dir[0] + p * normal[0], a * dir[1] + p * normal[1]];
     const corners = [at(a0, p0), at(a1, p0), at(a0, p1), at(a1, p1)];
     const xs = corners.map((c) => c[0]);
@@ -232,6 +310,8 @@ export function createTextEditor(mupdf: Lib) {
       justified: false,
       centers,
       block,
+      firstWord,
+      space,
     };
   }
 
@@ -311,7 +391,14 @@ export function createTextEditor(mupdf: Lib) {
     const blockRight = new Map<number, number>();
     for (const l of lines) blockRight.set(l.block, Math.max(blockRight.get(l.block) ?? -Infinity, l.box.a1));
 
+    const mid = (l: PageLine) => (l.box.a0 + l.box.a1) / 2;
+    const wide = (l: PageLine) => l.box.a1 - l.box.a0;
+    const ragged = (all: PageLine[]) => all.some((l) => Math.abs(l.box.a0 - all[0].box.a0) > 1.5);
+    const centred = (all: PageLine[]) => ragged(all) && all.every((l) => Math.abs(mid(l) - mid(all[0])) < 0.75);
+    const flushRight = (all: PageLine[]) => ragged(all) && all.every((l) => Math.abs(l.box.a1 - all[0].box.a1) < 0.75);
+
     const groups: PageLine[][] = [];
+    const aligns: Align[] = [];
     for (const line of lines) {
       const group = groups[groups.length - 1];
       const prev = group?.[group.length - 1];
@@ -325,28 +412,59 @@ export function createTextEditor(mupdf: Lib) {
         const height = prev.box.p1 - prev.box.p0;
         const pitch = group.length > 1 ? dot(prev.origin, normal) - dot(group[group.length - 2].origin, normal) : gap;
         const right = blockRight.get(prev.block) ?? prev.box.a1;
-        joins =
+        const spaced =
           gap > height * 0.5 && gap < height * 1.8 &&
           Math.abs(gap - pitch) < pitch * 0.2 &&
-          Math.abs(line.runs[0].style.size - size) < size * 0.05 &&
-          // A line that stops well short of the margin ends its paragraph…
-          prev.box.a1 > right - Math.max(size * 2, (right - prev.box.a0) * 0.05) &&
+          Math.abs(line.runs[0].style.size - size) < size * 0.05;
+        // Whether the line's first word would have gone on the line before
+        // it, within a width: if not, the line break is one of wrapping.
+        const wordSpace = prev.space || line.space || size * 0.25;
+        const wrapped = (width: number) => wide(prev) + wordSpace + line.firstWord > width - 0.1;
+        const all = [...group, line];
+        // Lines set about a common middle, or flush to the right, are one
+        // paragraph while each break is one of wrapping.
+        const widest = Math.max(...all.map(wide));
+        const shaped: Align | null = !spaced || !wrapped(widest)
+          ? null
+          : centred(all) ? "center" : flushRight(all) ? "right" : null;
+        if (shaped === "center" || (shaped === "right" && aligns[aligns.length - 1] === "right")) {
+          aligns[aligns.length - 1] = shaped;
+          group.push(line);
+          continue;
+        }
+        joins =
+          spaced &&
+          aligns[aligns.length - 1] === "left" &&
+          // A line that stops well short of the margin ends its paragraph,
+          // unless the next line's first word would not have fitted on it…
+          (prev.box.a1 > right - Math.max(size * 2, (right - prev.box.a0) * 0.05) || wrapped(widest)) &&
           // …and an indented line starts a new one.
           line.box.a0 < group[0].box.a0 + size * 0.5 + (group.length === 1 ? size * 4 : 0) &&
           // The lines must share a column.
           line.box.a0 > group[0].box.a0 - size * 4 && line.box.a0 < prev.box.a1 &&
           line.box.a0 < Math.min(...group.slice(1).map((l) => l.box.a0), Infinity) + size * 0.5;
+        if (!joins && shaped === "right") {
+          aligns[aligns.length - 1] = shaped;
+          joins = true;
+        }
       }
       if (joins) group.push(line);
-      else groups.push([line]);
+      else {
+        groups.push([line]);
+        aligns.push("left");
+      }
     }
 
-    return groups.map((group): PageParagraph => {
+    return groups.map((group, groupIndex): PageParagraph => {
+      let align = aligns[groupIndex];
+      // Lines that all end together but start apart are flush right, where
+      // an indented first line alone would leave the others starting together.
+      if (align === "left" && flushRight(group) && (group.length === 2 || ragged(group.slice(1)))) align = "right";
       const first = group[0];
       const { dir } = first;
       const normal = normalOf(dir);
       const rest = group.slice(1);
-      const left = rest.length ? Math.min(...rest.map((l) => l.box.a0)) : first.box.a0;
+      const left = align !== "left" ? Math.min(...group.map((l) => l.box.a0)) : rest.length ? Math.min(...rest.map((l) => l.box.a0)) : first.box.a0;
       // A lone line may be widened up to its block's edge.
       const right = rest.length
         ? Math.max(...group.map((l) => l.box.a1))
@@ -392,9 +510,10 @@ export function createTextEditor(mupdf: Lib) {
         dir,
         left,
         right,
-        indent: rest.length ? first.box.a0 - left : 0,
+        indent: rest.length && align === "left" ? first.box.a0 - left : 0,
         pitch,
-        justified: body.length > 0 && body.filter((l) => l.justified).length * 2 >= body.length,
+        justified: align === "left" && body.length > 0 && body.filter((l) => l.justified).length * 2 >= body.length,
+        align,
       };
     });
   }
@@ -618,6 +737,60 @@ export function createTextEditor(mupdf: Lib) {
 
   // ---- Writing ----------------------------------------------------------
 
+  /** A run's style with a part's changes made to it. */
+  function styleOf(run: PageRun, format: TextFormat | undefined): TextStyle {
+    if (!format) return run.style;
+    return {
+      family: format.family ?? run.style.family,
+      bold: format.bold ?? run.style.bold,
+      italic: format.italic ?? run.style.italic,
+      size: format.size !== undefined && format.size > 0 ? format.size : run.style.size,
+      color: format.color ?? run.style.color,
+    };
+  }
+
+  const sameFace = (a: TextStyle, b: TextStyle) => a.family === b.family && a.bold === b.bold && a.italic === b.italic;
+
+  /**
+   * Choose a font and code for every character of a text in one style: the
+   * given font of the document where it has the character, then the standard
+   * font of the style, then the fonts supplied from outside.
+   */
+  function place(
+    d: MuPDF.PDFDocument,
+    items: Item[],
+    missing: Set<string>,
+    text: string,
+    style: TextStyle,
+    rise: number,
+    original: Face | null,
+  ) {
+    let fallback: Face | null = null;
+    for (const ch of text) {
+      let face = original;
+      let glyph = original?.glyph(ch) ?? null;
+      if (!glyph) {
+        fallback ??= standardFace(d, standardFontName(style));
+        face = fallback;
+        glyph = fallback.glyph(ch);
+      }
+      if (!glyph) {
+        for (const supplied of fallbacks) {
+          if (!supplied.font.encodeCharacter(ch)) continue;
+          face = embeddedFace(d, supplied.name, supplied.font);
+          glyph = face.glyph(ch);
+          usedFallback = true;
+          break;
+        }
+      }
+      if (!glyph || !face) {
+        missing.add(ch);
+        continue;
+      }
+      items.push({ ...glyph, face, size: style.size, color: style.color, rise, space: isSpace(ch) });
+    }
+  }
+
   /** Choose a font and code for every character of the new text. */
   function resolve(d: MuPDF.PDFDocument, runs: PageRun[], parts: TextPart[], originals: (Face | null)[]): Item[] {
     const items: Item[] = [];
@@ -625,31 +798,15 @@ export function createTextEditor(mupdf: Lib) {
     for (const part of parts) {
       const index = Math.min(Math.max(0, Math.trunc(part.run) || 0), runs.length - 1);
       const run = runs[index];
-      const original = originals[index];
-      let fallback: Face | null = null;
-      for (const ch of part.text) {
-        let face = original;
-        let glyph = original?.glyph(ch) ?? null;
-        if (!glyph) {
-          fallback ??= standardFace(d, standardFontName(run.style));
-          face = fallback;
-          glyph = fallback.glyph(ch);
-        }
-        if (!glyph) {
-          for (const supplied of fallbacks) {
-            if (!supplied.font.encodeCharacter(ch)) continue;
-            face = embeddedFace(d, supplied.name, supplied.font);
-            glyph = face.glyph(ch);
-            usedFallback = true;
-            break;
-          }
-        }
-        if (!glyph || !face) {
-          missing.add(ch);
-          continue;
-        }
-        items.push({ ...glyph, face, size: run.style.size, color: run.style.color, rise: run.rise, space: isSpace(ch) });
+      const style = styleOf(run, part.format);
+      let original = originals[index];
+      if (!sameFace(style, run.style)) {
+        // Another face was asked for: one of the text's other runs may have it.
+        const other = runs.findIndex((r) => sameFace(r.style, style));
+        original = other < 0 ? null : originals[other];
       }
+      const rise = style.size === run.style.size ? run.rise : (run.rise * style.size) / run.style.size;
+      place(d, items, missing, part.text, style, rise, original);
     }
     // Reported in a form the app can act on, by supplying a font and retrying.
     if (missing.size) throw new Error(MISSING_GLYPHS + [...missing].join(""));
@@ -743,6 +900,77 @@ export function createTextEditor(mupdf: Lib) {
       while (end > 0 && l[end - 1].space) end--;
       return l.slice(0, end);
     });
+  }
+
+  /**
+   * As wrap, for text in a box: a word wider than the box is broken inside
+   * the word, and spaces are kept as they are within a line.
+   */
+  function wrapBreaking(items: Item[], widthFor: (line: number) => number): Item[][] {
+    const lines: Item[][] = [];
+    let line: Item[] = [];
+    let used = 0;
+    const end = () => {
+      lines.push(line);
+      line = [];
+      used = 0;
+    };
+    let i = 0;
+    while (i < items.length) {
+      let j = i;
+      while (j < items.length && items[j].space) j++;
+      let k = j;
+      while (k < items.length && !items[k].space) k++;
+      const gap = items.slice(i, j);
+      const word = items.slice(j, k);
+      i = k;
+      if (!word.length) break;
+      const width = widthOf(word);
+      const before = line.length ? widthOf(gap) : 0;
+      if (line.length && used + before + width <= widthFor(lines.length) + 0.01) {
+        line.push(...gap, ...word);
+        used += before + width;
+        continue;
+      }
+      if (line.length) end();
+      if (width <= widthFor(lines.length) + 0.01) {
+        line = word;
+        used = width;
+        continue;
+      }
+      for (const item of word) {
+        const advance = item.advance * item.size;
+        if (line.length && used + advance > widthFor(lines.length) + 0.01) end();
+        line.push(item);
+        used += advance;
+      }
+    }
+    if (line.length) lines.push(line);
+    return lines;
+  }
+
+  /** Operators for wrapped lines set between two edges at a line pitch. */
+  function layout(
+    page: MuPDF.PDFPage,
+    lines: Item[][],
+    at: { dir: Point; left: number; width: number; indent: number; baseline: number; pitch: number; align: Align; justified: boolean },
+  ): string {
+    const { dir } = at;
+    const normal = normalOf(dir);
+    const ops: string[] = [];
+    lines.forEach((lineItems, i) => {
+      if (!lineItems.length) return;
+      const available = i === 0 ? at.width - at.indent : at.width;
+      const slack = at.width - widthOf(lineItems);
+      const a =
+        at.align === "left" ? at.left + (i === 0 ? at.indent : 0) : at.left + (at.align === "center" ? slack / 2 : slack);
+      const p = at.baseline + i * at.pitch;
+      const origin: Point = [a * dir[0] + p * normal[0], a * dir[1] + p * normal[1]];
+      // Every line but the last is set flush when the paragraph was.
+      const target = at.justified && i < lines.length - 1 ? available : null;
+      ops.push(operators(page, dir, origin, lineItems, target));
+    });
+    return ops.join("\n");
   }
 
   /** Names of the XObjects (forms and images) a page draws, in drawing order. */
@@ -840,10 +1068,10 @@ export function createTextEditor(mupdf: Lib) {
   const squash = (text: string) => text.replace(/\s+/g, "");
 
   /** Whether the page now reads `expected` along the line's baseline. */
-  function readsBack(page: MuPDF.PDFPage, line: PageLine, expected: string): boolean {
+  function readsBack(page: MuPDF.PDFPage, line: PageLine, expected: string, now = readLines(page)): boolean {
     const normal: Point = [-line.dir[1], line.dir[0]];
     const baseline = dot(line.origin, normal);
-    const along = readLines(page)
+    const along = now
       .filter((l) => dot(l.dir, line.dir) > 0.999 && Math.abs(dot(l.origin, normal) - baseline) < 2)
       .sort((x, y) => x.box.a0 - y.box.a0);
     return squash(along.map((l) => l.text).join("")).includes(squash(expected));
@@ -856,7 +1084,7 @@ export function createTextEditor(mupdf: Lib) {
       let text = part.text.replace(/\s+/g, " ");
       const previous = cleaned[cleaned.length - 1];
       if (!previous || previous.text.endsWith(" ")) text = text.trimStart();
-      if (text) cleaned.push({ text, run: part.run });
+      if (text) cleaned.push(part.format ? { text, run: part.run, format: part.format } : { text, run: part.run });
     }
     const tail = cleaned[cleaned.length - 1];
     if (tail) tail.text = tail.text.trimEnd();
@@ -934,14 +1162,20 @@ export function createTextEditor(mupdf: Lib) {
     const normal = normalOf(dir);
     const first = current.lines[0];
     const last = current.lines[current.lines.length - 1];
-    const baseline = dot(first.origin, normal);
+    // With every part at one new size the paragraph is set at that size: its
+    // top stays where it is and its lines keep their spacing in proportion.
+    const sizes = cleaned.map((p) => p.format?.size);
+    const size = sizes[0];
+    const scale = size !== undefined && size > 0 && sizes.every((s) => s === size) ? size / first.runs[0].style.size : 1;
+    const pitch = current.pitch * scale;
+    const baseline = scale === 1 ? dot(first.origin, normal) : first.box.p0 + (dot(first.origin, normal) - first.box.p0) * scale;
     const after = removeLines(page, before, current.lines);
 
     // Extra lines need empty space below the paragraph, on the page.
     const extra = lines.length - current.lines.length;
-    if (extra > 0) {
+    const bottom = baseline + (lines.length - 1) * pitch + (last.box.p1 - dot(last.origin, normal)) * scale;
+    if (extra > 0 || (scale !== 1 && bottom > last.box.p1 + 0.5)) {
       const top = last.box.p1;
-      const bottom = baseline + (lines.length - 1) * current.pitch + (last.box.p1 - dot(last.origin, normal));
       const taken = after.some((l) =>
         l.centers.some((c) => {
           const a = dot(c, dir);
@@ -954,6 +1188,9 @@ export function createTextEditor(mupdf: Lib) {
       const offPage = [at(current.left, bottom), at(current.right, bottom)].some(
         ([x, y]) => x < x0 || x > x1 || y < y0 || y > y1,
       );
+      if ((taken || offPage) && extra <= 0) {
+        throw new Error("At this size the text needs more room than there is below the paragraph");
+      }
       if (taken || offPage) {
         throw new Error(
           `The new text needs ${extra} more line${extra > 1 ? "s" : ""} than the paragraph has, and there is no room below it`,
@@ -963,20 +1200,310 @@ export function createTextEditor(mupdf: Lib) {
     if (!lines.length) return;
 
     registerFonts(d, page, items);
-    const ops = lines.map((lineItems, i) => {
-      const a = current.left + (i === 0 ? current.indent : 0);
-      const p = baseline + i * current.pitch;
-      const origin: Point = [a * dir[0] + p * normal[0], a * dir[1] + p * normal[1]];
-      const available = i === 0 ? width - current.indent : width;
-      // Every line but the last is set flush when the paragraph was.
-      const target = current.justified && i < lines.length - 1 ? available : null;
-      return operators(page, dir, origin, lineItems, target);
+    const { left, indent, align, justified } = current;
+    appendContent(d, page, layout(page, lines, { dir, left, width, indent, baseline, pitch, align, justified }));
+  }
+
+  /** How far a standard font's line box reaches above the baseline, per point of size. */
+  const ascents = new Map<string, number>();
+  function ascentOf(d: MuPDF.PDFDocument, name: string): number {
+    let ascent = ascents.get(name);
+    if (ascent !== undefined) return ascent;
+    ascent = 0.8;
+    const face = standardFace(d, name);
+    const glyph = face.glyph("H");
+    const built = source?.refs.get(name);
+    if (glyph && source && built) {
+      // Measured the way lines are read, so that a text box read back from
+      // the page has its top where it was asked for.
+      const scratch = source.doc;
+      const fonts = scratch.newDictionary();
+      fonts.put("F", built);
+      const res = scratch.newDictionary();
+      res.put("Font", fonts);
+      const code = glyph.code.toString(16).padStart(4, "0");
+      scratch.insertPage(-1, scratch.addPage([0, 0, 400, 400], 0, res, `BT /F 100 Tf 1 0 0 1 100 200 Tm <${code}> Tj ET`));
+      const at = scratch.countPages() - 1;
+      const probe = scratch.loadPage(at);
+      try {
+        const [line] = readLines(probe);
+        if (line) ascent = (line.origin[1] - line.box.p0) / 100;
+      } finally {
+        probe.destroy();
+        scratch.deletePage(at);
+      }
+    }
+    ascents.set(name, ascent);
+    return ascent;
+  }
+
+  /**
+   * Draw new text on top of the page's content, in standard fonts. `box.at`
+   * is the top-left of the first line as the page is shown. Must run inside
+   * an undo step.
+   */
+  function addText(d: MuPDF.PDFDocument, page: MuPDF.PDFPage, box: TextBox, text: string, style: TextStyle) {
+    if (!(style.size > 0)) throw new Error("Text needs a size above zero");
+    const align = box.align ?? "left";
+    const boxWidth = box.width;
+    if (boxWidth !== null && !(boxWidth > 0)) throw new Error("A text box needs a width above zero");
+    if (boxWidth === null && align !== "left") throw new Error("Text can only be centred or set to the right in a box with a width");
+
+    const all: Item[] = [];
+    const missing = new Set<string>();
+    const lines: Item[][] = [];
+    for (const paragraph of text.replace(/\r\n?/g, "\n").replace(/\t/g, " ").split("\n")) {
+      const items: Item[] = [];
+      place(d, items, missing, paragraph, style, 0, null);
+      all.push(...items);
+      const wrapped = boxWidth === null ? [items] : wrapBreaking(items, () => boxWidth);
+      lines.push(...(wrapped.length ? wrapped : [[]]));
+    }
+    if (missing.size) throw new Error(MISSING_GLYPHS + [...missing].join(""));
+    if (!all.length) return;
+
+    const widest = Math.max(...lines.map(widthOf));
+    registerFonts(d, page, all);
+    const ops = layout(page, lines, {
+      dir: [1, 0],
+      left: box.at[0],
+      width: boxWidth ?? widest,
+      indent: 0,
+      baseline: box.at[1] + ascentOf(d, standardFontName(style)) * style.size,
+      pitch: style.size * (box.leading !== undefined && box.leading > 0 ? box.leading : 1.2),
+      align,
+      justified: false,
     });
-    appendContent(d, page, ops.join("\n"));
+    appendContent(d, page, ops);
+  }
+
+  /**
+   * Move a paragraph so that its top-left corner is at `box.at`, and/or wrap
+   * it again to `box.width`, in the styles of its runs. The old lines go and
+   * the new are drawn in this one call. Must run inside an undo step.
+   */
+  function setParagraphBox(
+    d: MuPDF.PDFDocument,
+    page: MuPDF.PDFPage,
+    paragraph: TextParagraph,
+    box: { at?: Point; width?: number },
+  ) {
+    const before = readLines(page);
+    const current = buildParagraphs(before).find((p) => matches(p, paragraph));
+    if (!current) throw new Error("That text has changed; try again");
+    if (box.width !== undefined && !(box.width > 0)) throw new Error("A text box needs a width above zero");
+
+    const entries = pageFontEntries(page);
+    const originals = current.runs.map((run) => originalFace(d, entries, run));
+
+    const { dir, indent, align, pitch } = current;
+    const normal = normalOf(dir);
+    const first = current.lines[0];
+    // The corner that is moved is the first corner of the paragraph's quad.
+    const corner = Math.min(current.left, first.box.a0);
+    const shift = box.at ? [dot(box.at, dir) - corner, dot(box.at, normal) - first.box.p0] : [0, 0];
+    if (box.width === undefined) {
+      // Only moved: every line stays as it is broken and spaced.
+      const moved = current.lines.map((line) => {
+        const faces = line.runs.map((run) => originalFace(d, entries, run));
+        return { line, items: resolve(d, line.runs, line.runs.map((run, i) => ({ text: run.text, run: i })), faces) };
+      });
+      removeLines(page, before, current.lines);
+      const by: Point = [shift[0] * dir[0] + shift[1] * normal[0], shift[0] * dir[1] + shift[1] * normal[1]];
+      registerFonts(d, page, moved.flatMap((m) => m.items));
+      const ops = moved.map(({ line, items: lineItems }) =>
+        operators(page, line.dir, [line.origin[0] + by[0], line.origin[1] + by[1]], lineItems, line.justified ? line.extent : null),
+      );
+      appendContent(d, page, ops.join("\n"));
+      return;
+    }
+    const left = current.left + shift[0];
+    const width = box.width - (current.left - corner);
+    if (!(width > 0)) throw new Error("A text box needs a width above zero");
+    const items = resolve(d, current.runs, clean(current.runs.map((run, i) => ({ text: run.text, run: i }))), originals);
+    const lines = wrapBreaking(items, (i) => (i === 0 ? width - indent : width));
+    // Lines that were justified stay so when the paragraph is only moved.
+    const justified = current.justified;
+
+    removeLines(page, before, current.lines);
+    if (!lines.length) return;
+    registerFonts(d, page, items);
+    const baseline = dot(first.origin, normal) + shift[1];
+    appendContent(d, page, layout(page, lines, { dir, left, width, indent, baseline, pitch, align, justified }));
+  }
+
+  /** The page's number in the document. */
+  function indexOfPage(d: MuPDF.PDFDocument, page: MuPDF.PDFPage): number {
+    const wanted = page.getObject().asIndirect();
+    const count = d.countPages();
+    for (let i = 0; i < count; i++) if (d.findPage(i).asIndirect() === wanted) return i;
+    throw new Error("The page is not in the document");
+  }
+
+  const unbroken = (text: string) => squash(text.replace(/\u{ad}/gu, ""));
+
+  /** The characters of a line that a search hit's quad covers. */
+  function locate(lines: PageLine[], quad: Quad, match: string) {
+    const wanted = unbroken(match);
+    for (const line of lines) {
+      const normal = normalOf(line.dir);
+      const corners: Point[] = [0, 2, 4, 6].map((i) => [quad[i], quad[i + 1]]);
+      const as = corners.map((c) => dot(c, line.dir));
+      const ps = corners.map((c) => dot(c, normal));
+      const [a0, a1, p0, p1] = [Math.min(...as), Math.max(...as), Math.min(...ps), Math.max(...ps)];
+      let first = -1;
+      let last = -1;
+      line.centers.forEach((c, i) => {
+        const a = dot(c, line.dir);
+        const p = dot(c, normal);
+        if (a < a0 || a > a1 || p < p0 || p > p1) return;
+        if (first < 0) first = i;
+        last = i;
+      });
+      if (first < 0) continue;
+      const chars = [...line.text];
+      if (chars.length !== line.centers.length) continue;
+      if (unbroken(chars.slice(first, last + 1).join("")) !== wanted) continue;
+      return { line, first, last, chars };
+    }
+    return null;
+  }
+
+  /**
+   * Replace the places a page's text has `query`, each within its line and
+   * in the style of the run it starts in. The places are the hits searchPages
+   * gives for the page, in its order: `pick.only` takes the one with that
+   * index (from 0) and `pick.limit` the first so many. A place that cannot be
+   * replaced is listed with the reason and left as it is. Each line is
+   * rewritten once, as replaceLine would. Must run inside an undo step: an
+   * error once the page's text has been removed leaves it half-changed.
+   * `index` is the page's number, for a caller that knows it.
+   */
+  function replaceInPage(
+    d: MuPDF.PDFDocument,
+    page: MuPDF.PDFPage,
+    query: string,
+    replacement: string,
+    options: SearchOptions,
+    pick: { only?: number; limit?: number } = {},
+    index = indexOfPage(d, page),
+  ): PageReplaceResult {
+    const result: PageReplaceResult = { replaced: 0, skipped: [] };
+    const found = searchPages(d, query, options, index, 1)[0]?.hits ?? [];
+    const hits = pick.only === undefined ? found : found.slice(pick.only, pick.only + 1);
+    const limit = pick.limit ?? Infinity;
+    if (!hits.length || !(limit > 0)) return result;
+
+    const before = readLines(page);
+    const entries = pageFontEntries(page);
+    const perLine = new Map<PageLine, { first: number; last: number; match: string }[]>();
+    const facesOf = new Map<PageLine, (Face | null)[]>();
+    const cannot = (error: unknown): string => {
+      const message = error instanceof Error ? error.message : String(error);
+      if (!message.startsWith(MISSING_GLYPHS)) throw error;
+      return `No font available has the characters: ${message.slice(MISSING_GLYPHS.length)}`;
+    };
+    let taken = 0;
+    for (const hit of hits) {
+      if (taken >= limit) break;
+      if (hit.quads.length !== 1) {
+        result.skipped.push({ match: hit.match, reason: "runs over the end of a line" });
+        continue;
+      }
+      const place_ = locate(before, hit.quads[0], hit.match);
+      if (!place_) {
+        result.skipped.push({ match: hit.match, reason: "is in text that cannot be edited" });
+        continue;
+      }
+      const { line, first, last, chars } = place_;
+      let originals = facesOf.get(line);
+      if (!originals) facesOf.set(line, (originals = line.runs.map((run) => originalFace(d, entries, run))));
+      const run = runAt(line, chars, first);
+      try {
+        resolve(d, line.runs, [{ text: replacement, run }], originals);
+      } catch (error) {
+        result.skipped.push({ match: hit.match, reason: cannot(error) });
+        continue;
+      }
+      const list = perLine.get(line) ?? [];
+      list.push({ first, last, match: hit.match });
+      perLine.set(line, list);
+      taken++;
+    }
+
+    // Everything is worked out before anything is removed.
+    const jobs: { line: PageLine; cleaned: TextPart[]; items: Item[]; originals: (Face | null)[] }[] = [];
+    for (const [line, places] of perLine) {
+      const chars = [...line.text];
+      const parts: TextPart[] = [];
+      const add = (text: string, run: number) => {
+        const tail = parts[parts.length - 1];
+        if (tail && tail.run === run) tail.text += text;
+        else if (text) parts.push({ text, run });
+      };
+      let at = 0;
+      for (const { first, last } of places) {
+        for (; at < first; at++) add(chars[at], runAt(line, chars, at));
+        add(replacement, runAt(line, chars, first));
+        at = Math.max(at, last + 1);
+      }
+      for (; at < chars.length; at++) add(chars[at], runAt(line, chars, at));
+      const cleaned = clean(parts);
+      const originals = facesOf.get(line)!;
+      try {
+        jobs.push({ line, cleaned, items: resolve(d, line.runs, cleaned, originals), originals });
+      } catch (error) {
+        // The rest of the line cannot be drawn again.
+        const reason = cannot(error);
+        for (const { match } of places) result.skipped.push({ match, reason });
+      }
+    }
+    if (!jobs.length) return result;
+
+    removeLines(page, before, jobs.map((job) => job.line));
+    const draw = () =>
+      jobs
+        .filter((job) => job.items.length)
+        .map(({ line, items }) => operators(page, line.dir, line.origin, items, line.justified ? line.extent : null))
+        .join("\n");
+    for (const job of jobs) {
+      registerFonts(d, page, job.items);
+      result.replaced += perLine.get(job.line)!.length;
+    }
+    const ops = draw();
+    if (!ops) return result;
+    const stream = appendContent(d, page, ops);
+    const now = readLines(page);
+    let again = false;
+    for (const job of jobs) {
+      const text = job.cleaned.map((p) => p.text).join("");
+      if (!job.items.length || !job.originals.some(Boolean) || readsBack(page, job.line, text, now)) continue;
+      // The document's font did not behave as probed; use standard fonts.
+      job.items = resolve(d, job.line.runs, job.cleaned, job.originals.map(() => null));
+      registerFonts(d, page, job.items);
+      again = true;
+    }
+    if (again) stream.writeStream(`\nQ\n${draw()}\n`);
+    return result;
+  }
+
+  /** Which of a line's runs a character (counted in code points) is in. */
+  function runAt(line: PageLine, chars: string[], at: number): number {
+    let units = 0;
+    for (let i = 0; i < at; i++) units += chars[i].length;
+    let end = 0;
+    for (let r = 0; r < line.runs.length; r++) {
+      end += line.runs[r].text.length;
+      if (units < end) return r;
+    }
+    return line.runs.length - 1;
   }
 
   return {
     readLines,
+    addText,
+    setParagraphBox,
+    replaceInPage,
     readParagraphs,
     toPublic,
     paragraphToPublic,
