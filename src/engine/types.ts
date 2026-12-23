@@ -9,6 +9,8 @@ export type { AttachmentInfo, DocumentProperties, LayerInfo, OutlineNode, PageHi
 export type { SearchHit } from "./search";
 export type * from "./organize-types";
 export type * from "./edit-types";
+export type * from "./form-types";
+export { INVALID_VALUE } from "./form-types";
 
 /** Page size in PDF points (1/72 inch), after the page's rotation is applied. */
 export interface PageInfo {
