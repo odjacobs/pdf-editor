@@ -241,6 +241,9 @@ select.annot-editor.field { padding: 0 2px; }
 .line-hit { fill: transparent; stroke: #4c8dff66; stroke-width: 0.5; stroke-dasharray: 2 2; pointer-events: all; cursor: text; }
 .line-hit:hover { fill: #4c8dff26; stroke: #4c8dff; }
 .annot-layer.tool-edittext { cursor: default; }
+.line-width { fill: #4c8dff40; pointer-events: all; cursor: ew-resize; }
+.line-width:hover { fill: #4c8dff; }
+.line-moving { fill: #4c8dff1f; stroke: #4c8dff; stroke-width: 0.75; stroke-dasharray: 3 2; pointer-events: none; }
 .annot-editor.line {
   padding: 0 2px;
   background: #fff;
@@ -256,6 +259,19 @@ select.annot-editor.field { padding: 0 2px; }
 .annot-editor.line.paragraph { display: block; white-space: pre-wrap; overflow-wrap: break-word; text-align: justify; }
 .annot-editor.line.paragraph span { line-height: inherit; }
 .annot-layer.tool-editpara { cursor: default; }
+.annot-layer.tool-addtext { cursor: text; }
+.annot-layer.tool-editobjects, .annot-layer.tool-editlinks { pointer-events: none; }
+.annot-format {
+  position: absolute;
+  z-index: 3;
+  width: max-content;
+  max-width: min(100%, 560px);
+  padding: 4px 8px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
 .group { display: flex; align-items: center; gap: 6px; flex: none; }
 
 /* Astryx toolbar adjustments. A vertical divider sizes itself to a stretched

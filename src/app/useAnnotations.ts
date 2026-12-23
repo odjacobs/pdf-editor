@@ -10,6 +10,8 @@ import {
   type AnnotInfo,
   type AnnotSpec,
   type DocInfo,
+  type TextBox,
+  type TextStyle,
   type Point,
   type Quad,
   type Rect,
@@ -220,33 +222,42 @@ export function useAnnotations({
     editInPlace(() => engine.call("setFieldValue", page, id, value));
   const toggleField = (page: number, id: number) =>
     editInPlace(() => engine.call("toggleField", page, id));
-  const replaceText = (page: number, line: TextLine | TextParagraph, parts: TextPart[]) =>
-    editInPlace(async () => {
-      // When no font in hand has some character, look for an installed font
-      // that does, hand it to the engine and try again.
-      const tried: string[] = [];
-      for (;;) {
-        try {
-          return isParagraph(line)
-            ? await engine.call("replaceParagraph", page, line, parts)
-            : await engine.call("replaceTextLine", page, line, parts);
-        } catch (err) {
-          const message = (err as Error).message;
-          if (!message.startsWith(MISSING_GLYPHS)) throw err;
-          const chars = message.slice(MISSING_GLYPHS.length);
-          const font = await findSystemFont(chars, tried);
-          if (!font) {
-            throw new Error(
-              isDesktop
-                ? `No installed font could be found for: ${chars}`
-                : `These characters need a system font, which only the desktop app can use: ${chars}`,
-            );
-          }
-          tried.push(font.file);
-          await engine.call("addFallbackFont", font.file, font.bytes, font.index);
+  /**
+   * Set text, and when no font in hand has some character, look for an
+   * installed font that does, hand it to the engine and try again.
+   */
+  const withFonts = async (setText: () => Promise<DocInfo>) => {
+    const tried: string[] = [];
+    for (;;) {
+      try {
+        return await setText();
+      } catch (err) {
+        const message = (err as Error).message;
+        if (!message.startsWith(MISSING_GLYPHS)) throw err;
+        const chars = message.slice(MISSING_GLYPHS.length);
+        const font = await findSystemFont(chars, tried);
+        if (!font) {
+          throw new Error(
+            isDesktop
+              ? `No installed font could be found for: ${chars}`
+              : `These characters need a system font, which only the desktop app can use: ${chars}`,
+          );
         }
+        tried.push(font.file);
+        await engine.call("addFallbackFont", font.file, font.bytes, font.index);
       }
-    });
+    }
+  };
+  const replaceText = (page: number, line: TextLine | TextParagraph, parts: TextPart[]) =>
+    editInPlace(() =>
+      withFonts(() =>
+        isParagraph(line) ? engine.call("replaceParagraph", page, line, parts) : engine.call("replaceTextLine", page, line, parts),
+      ),
+    );
+  const moveText = (page: number, paragraph: TextParagraph, box: { at?: Point; width?: number }) =>
+    editInPlace(() => engine.call("setParagraphBox", page, paragraph, box));
+  const addText = (page: number, box: TextBox, text: string, style: TextStyle) =>
+    editInPlace(() => withFonts(() => engine.call("addText", page, box, text, style)));
 
   /** Place a check mark, cross or the chosen signature, centered on a point. */
   const place = (page: number, [x, y]: Point) => {
@@ -338,6 +349,8 @@ export function useAnnotations({
     setField,
     toggleField,
     replaceText,
+    addText,
+    moveText,
     place,
     flatten,
     copy,

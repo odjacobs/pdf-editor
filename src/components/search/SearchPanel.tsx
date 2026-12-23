@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { TextInput } from "@astryxdesign/core/TextInput";
 import { ToggleButton } from "@astryxdesign/core/ToggleButton";
@@ -24,10 +24,12 @@ interface Props {
   /** Show this hit in the viewer. */
   onGoTo: (page: number, hit: SearchHit) => void;
   autoFocus?: boolean;
+  /** Shown under the options: the fields for replacing what is found. */
+  replace?: ReactNode;
 }
 
 /** The search box, its options, and the list of everything found, page by page. */
-export function SearchPanel({ search, onGoTo, autoFocus }: Props) {
+export function SearchPanel({ search, onGoTo, autoFocus, replace }: Props) {
   const { query, options, pages, total, running, active, generation, hitsOn } = search;
   const id = useId();
   const [list, setList] = useState<HTMLDivElement | null>(null);
@@ -250,6 +252,7 @@ export function SearchPanel({ search, onGoTo, autoFocus }: Props) {
           onClick={() => goTo(search.next())}
         />
       </div>
+      {replace}
       <div className="search-status" aria-hidden="true">
         {status}
       </div>

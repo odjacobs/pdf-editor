@@ -40,6 +40,37 @@
 .panel-tree:focus-visible .panel-row.panel-active { outline: 2px solid var(--accent); outline-offset: -2px; }
 .panel-twisty { flex: none; width: 18px; height: 100%; display: grid; place-items: center; color: var(--muted); cursor: pointer; }
 
+/* Editing bookmarks: a toolbar over the tree, which keeps the rest of the height. */
+.panel-outline { flex: 1; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; color: var(--text); }
+.panel-outline-empty { padding: 0 12px; }
+.panel-tools { flex: none; display: flex; flex-wrap: wrap; gap: 2px; padding: 4px; border-bottom: 1px solid var(--border); }
+.panel-confirm { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; padding: 8px; border-bottom: 1px solid var(--border); }
+.panel-confirm p { flex-basis: 100%; margin: 0; overflow-wrap: anywhere; }
+.panel-editable { user-select: none; }
+.panel-rename {
+  flex: 1;
+  min-width: 0;
+  height: 22px;
+  box-sizing: border-box;
+  padding: 0 4px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  user-select: text;
+}
+/* Where a dragged bookmark would go: a line between rows, or a frame around the one it goes into. */
+.panel-dragging .panel-row { cursor: grabbing; }
+.panel-row.panel-dragged { opacity: 0.4; }
+.panel-row.panel-drop-into { outline: 2px solid var(--accent); outline-offset: -2px; background: #4c8dff2e; }
+.panel-row.panel-drop-before::after,
+.panel-row.panel-drop-after::after,
+.panel-row.panel-drop-first::after { content: ""; position: absolute; right: 4px; height: 2px; background: var(--accent); pointer-events: none; }
+.panel-row.panel-drop-before::after { left: 4px; top: -1px; }
+.panel-row.panel-drop-after::after { left: 4px; bottom: -1px; }
+.panel-row.panel-drop-first::after { left: 36px; bottom: -1px; }
+
 /* Attachments */
 .panel-list { list-style: none; margin: 0; padding: 0; }
 .panel-file {

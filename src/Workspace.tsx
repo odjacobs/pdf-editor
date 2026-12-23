@@ -25,6 +25,9 @@ import type { EngineClient } from "./engine/client";
 import type { AnnotInfo, DocInfo, PageLink, Quad } from "./engine/types";
 import { canOpen, isDesktop, onFullScreenLeft, openExternal, showFullScreen } from "./platform/desktop";
 import { LinkLayer } from "./components/LinkLayer";
+import { PageLinks, PageObjects } from "./components/edit/PageEdit";
+import { ReplaceFields } from "./components/edit/ReplaceFields";
+import { useContentEdit } from "./app/useContentEdit";
 import { AttachmentsPanel } from "./components/panels/AttachmentsPanel";
 import { LayersPanel } from "./components/panels/LayersPanel";
 import { OutlinePanel } from "./components/panels/OutlinePanel";
@@ -175,6 +178,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     setField,
     toggleField,
     replaceText,
+    addText,
+    moveText,
     place,
     flatten,
     copy,
@@ -271,6 +276,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   const [showProperties, setShowProperties] = useState(false);
   const [printing, setPrinting] = useState(false);
   const search = useSearch(engine, pageCount, doc?.revision ?? 0);
+  const content = useContentEdit({ engine, doc, run, applyInfo, current, selection, search });
   /** Comments are read only while their panel is showing. */
   const comments = useComments(review.source, panel === "comments" ? pageCount : 0, doc?.revision ?? 0);
   const showComments = () => {
@@ -531,6 +537,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     <div className={fullScreen ? "app full-screen" : "app"} data-behind={active ? undefined : ""} onDragOver={(e) => e.preventDefault()} onDrop={onAppDrop}>
       {dialogs.element}
       {organize.element}
+      {content.element}
       {pageDialog === "insert" && doc && (
         <InsertDialog
           pageCount={pageCount}
@@ -623,7 +630,12 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                   if (id !== "select") setSelectedAnnot(null);
                   // Signing starts with choosing the signature to place.
                   if (id === "sign") setSigning(true);
-                  else setTool(id);
+                  else if (id === "addpicture") {
+                    // The picture lands on the page ready to be moved into place.
+                    setTool("editobjects");
+                    void content.addPicture();
+                  } else setTool(id);
+                  content.clear();
                 }}
                 palette={PALETTE}
                 color={activeColor}
@@ -661,9 +673,9 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                   />
                 )}
                 {panel === "bookmarks" && (
-                  <OutlinePanel engine={engine} revision={doc.revision} current={current} onGoTo={view.goTo} onOpenUri={openLink} />
+                  <OutlinePanel engine={engine} revision={doc.revision} current={current} onGoTo={view.goTo} onOpenUri={openLink} edit={content.bookmarks} />
                 )}
-                {panel === "search" && <SearchPanel key={searchFocus} search={search} onGoTo={(page, hit) => view.goTo(page, [hit.quads[0][0], hit.quads[0][1]])} autoFocus />}
+                {panel === "search" && <SearchPanel key={searchFocus} search={search} onGoTo={(page, hit) => view.goTo(page, [hit.quads[0][0], hit.quads[0][1]])} autoFocus replace={<ReplaceFields {...content.replaceFields} onShowSkipped={(page) => view.goTo(page, null)} />} />}
                 {panel === "comments" && (
                   <CommentsPanel
                     comments={comments}
@@ -734,9 +746,17 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                     onSetField={(id, value) => setField(i, id, value)}
                     onToggleField={(id) => toggleField(i, id)}
                     onReplaceText={(line, parts) => replaceText(i, line, parts)}
+                    onAddText={(box, text, style) => addText(i, box, text, style)}
+                    onMoveText={(paragraph, box) => moveText(i, paragraph, box)}
                   />
                   {tool === "select" && (
                     <LinkLayer engine={engine} index={i} page={page} revision={doc.revision} visible={visible} onFollow={followLink} />
+                  )}
+                  {tool === "editobjects" && (
+                    <PageObjects engine={engine} index={i} page={page} revision={doc.revision} visible={visible} scale={cssScale} turn={view.turn} {...content.objectsOn(i)} />
+                  )}
+                  {tool === "editlinks" && (
+                    <PageLinks engine={engine} index={i} page={page} revision={doc.revision} visible={visible} scale={cssScale} turn={view.turn} {...content.linksOn(i)} />
                   )}
                   </>
                 )}

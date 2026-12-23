@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { EngineClient } from "../engine/client";
+import { FormatBar } from "./edit/FormatBar";
 import { measure } from "../engine/measure";
 import type {
   AnnotInfo,
@@ -14,6 +15,8 @@ import type {
   Rgb,
   TextLine,
   StampName,
+  TextBox,
+  TextFormat,
   TextParagraph,
   TextPart,
   TextSelection,
@@ -37,6 +40,12 @@ export type Tool =
   | "sign"
   | "edittext"
   | "editpara"
+  /** Tools worked by layers of their own (see components/edit); this layer stands aside for them. */
+  | "editobjects"
+  | "editlinks"
+  /** Not a tool to stay in: choosing it asks for a picture file. */
+  | "addpicture"
+  | "addtext"
   | "squiggly"
   | "polygon"
   | "polyline"
@@ -100,6 +109,8 @@ type Draft =
   | { kind: "line"; from: Point; to: Point }
   | { kind: "text"; quads: Quad[] }
   | { kind: "move"; id: number; dx: number; dy: number }
+  /** A paragraph being dragged to another place, or its right edge to another width. */
+  | { kind: "para"; bounds: Rect; dx: number; dy: number; dw: number }
   | { kind: "resize"; id: number; sx: number; sy: number };
 
 /** Where the pointer was pressed, on screen. */
@@ -113,7 +124,7 @@ type Drag =
   | ({ mode: "move"; id: number } & Press)
   | ({ mode: "resize"; annot: AnnotInfo } & Press)
   | { mode: "field"; field: FieldInfo }
-  | { mode: "textline"; line: TextLine | TextParagraph };
+  | { mode: "textline"; line: TextLine | TextParagraph; start: Point; edge: boolean };
 
 /** An open in-place editor: annotation text, or a form field's value. */
 interface Editor {
@@ -121,6 +132,8 @@ interface Editor {
   text: string;
   target:
     | { create: "FreeText" }
+    /** New text for the page's own content. */
+    | { create: "PageText" }
     | { create: "Text"; at: Point }
     /** A text box with a line to the place it is about. */
     | { create: "Callout"; tip: Point }
@@ -132,6 +145,13 @@ interface Editor {
     /** A line of page text, or a whole paragraph of it. */
     | { line: TextLine | TextParagraph };
 }
+
+/** The look new page text was last given, kept from one page and one piece of text to the next. */
+let lastTextStyle: TextStyle = { family: "sans", bold: false, italic: false, size: 12, color: [0, 0, 0] };
+/** Line spacing of new page text, as a multiple of its size. */
+const TEXT_LEADING = 1.2;
+/** How far inside its box an editor's text starts: its border and padding, in CSS pixels. */
+const EDITOR_INSET: Point = [4.5, 3.5];
 
 export const isParagraph = (text: TextLine | TextParagraph): text is TextParagraph => "lineCount" in text;
 
@@ -175,6 +195,9 @@ interface Props {
   onSetField: (id: number, value: string) => void;
   onToggleField: (id: number) => void;
   onReplaceText: (line: TextLine | TextParagraph, parts: TextPart[]) => void;
+  onAddText: (box: TextBox, text: string, style: TextStyle) => void;
+  /** Move a paragraph, or wrap it to another width. */
+  onMoveText: (paragraph: TextParagraph, box: { at?: Point; width?: number }) => void;
 }
 
 /**
@@ -247,7 +270,81 @@ export function AnnotationLayer(props: Props) {
 
   const openEditor = (next: Editor) => {
     editorDone.current = false;
+    setLineFormat({});
+    savedRange.current = null;
     setEditor(next);
+  };
+
+  /** The editor on show, for the format bar to act on and hand the keyboard back to. */
+  const editorEl = useRef<HTMLElement | null>(null);
+  const [textStyle, setTextStyle] = useState(lastTextStyle);
+  /** Changes made with the format bar to the line being edited, for the bar to show. */
+  const [lineFormat, setLineFormat] = useState<TextFormat>({});
+  /** The selection in the line editor when the keyboard left it for the format bar. */
+  const savedRange = useRef<Range | null>(null);
+  const inFormatBar = (target: EventTarget | null) => target instanceof Element && !!target.closest(".annot-format");
+
+  const formatCss = (format: TextFormat): React.CSSProperties => ({
+    ...(format.size !== undefined && { fontSize: format.size * cssScale }),
+    ...(format.family !== undefined && { fontFamily: FONT_FAMILY[format.family] }),
+    ...(format.bold !== undefined && { fontWeight: format.bold ? 700 : 400 }),
+    ...(format.italic !== undefined && { fontStyle: format.italic ? "italic" : "normal" }),
+    ...(format.color !== undefined && { color: cssColor(format.color) }),
+  });
+
+  /** Give the selected text of the line editor a new look, or all of it when nothing is selected. */
+  const formatLine = (el: HTMLElement, format: TextFormat) => {
+    const selection = getSelection();
+    const live = selection && selection.rangeCount && el.contains(selection.anchorNode) ? selection.getRangeAt(0) : savedRange.current;
+    let range = live && !live.collapsed && el.contains(live.startContainer) ? live : null;
+    if (!range) {
+      range = document.createRange();
+      range.selectNodeContents(el);
+    }
+    const texts: { node: Text; start: number; end: number }[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+      if (!range.intersectsNode(node)) continue;
+      const start = node === range.startContainer ? range.startOffset : 0;
+      const end = node === range.endContainer ? range.endOffset : node.length;
+      if (start < end) texts.push({ node, start, end });
+    }
+    const wrapped: HTMLElement[] = [];
+    for (const { node, start, end } of texts) {
+      if (end < node.length) node.splitText(end);
+      const part = start > 0 ? node.splitText(start) : node;
+      const from = part.parentElement?.closest<HTMLElement>("[data-run]");
+      const merged: TextFormat = { ...(from?.dataset.format ? JSON.parse(from.dataset.format) : {}), ...format };
+      const wrap = document.createElement("span");
+      wrap.dataset.run = from?.dataset.run ?? "0";
+      wrap.dataset.format = JSON.stringify(merged);
+      Object.assign(wrap.style, formatCss(merged), merged.size !== undefined ? { fontSize: `${merged.size * cssScale}px` } : {});
+      part.replaceWith(wrap);
+      wrap.append(part);
+      wrapped.push(wrap);
+    }
+    if (!wrapped.length) return;
+    // Leave selected what was changed, so that another change goes to the same text.
+    const again = document.createRange();
+    again.setStartBefore(wrapped[0]);
+    again.setEndAfter(wrapped[wrapped.length - 1]);
+    savedRange.current = again;
+    el.focus();
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(again);
+  };
+
+  /** A change made with the format bar, to whichever text is being typed. */
+  const applyFormat = (format: TextFormat) => {
+    const el = editorEl.current;
+    if (editor && "line" in editor.target) {
+      if (el) formatLine(el, format);
+      setLineFormat((f) => ({ ...f, ...format }));
+    } else {
+      lastTextStyle = { ...textStyle, ...format };
+      setTextStyle(lastTextStyle);
+      el?.focus();
+    }
   };
 
   /** A place on screen, as shares of the layer's box there, to a place on the page, whichever way up it is shown. */
@@ -309,7 +406,7 @@ export function AnnotationLayer(props: Props) {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || editor) return;
+    if (e.button !== 0 || editor || tool === "editobjects" || tool === "editlinks") return;
     const p = toPoint(e);
     const press = { clientX: e.clientX, clientY: e.clientY };
     svg.current!.setPointerCapture(e.pointerId);
@@ -336,8 +433,10 @@ export function AnnotationLayer(props: Props) {
 
     props.onSelect(null);
     if (tool === "edittext" || tool === "editpara") {
-      const at = idAttr(e, "data-line");
-      if (at !== null && lines[at]) drag.current = { mode: "textline", line: lines[at] };
+      // A paragraph is picked up by its body, or by its right edge to set its width.
+      const edge = idAttr(e, "data-width");
+      const at = edge ?? idAttr(e, "data-line");
+      if (at !== null && lines[at]) drag.current = { mode: "textline", line: lines[at], start: p, edge: edge !== null };
     } else if (tool === "note") {
       drag.current = { mode: "note", start: p };
     } else if (tool === "insert") {
@@ -386,6 +485,13 @@ export function AnnotationLayer(props: Props) {
     } else if (d.mode === "resize") {
       const [sx, sy] = scaleFor(d.annot, traveled(d, e));
       setDraft({ kind: "resize", id: d.annot.id, sx, sy });
+    } else if (d.mode === "textline") {
+      // Upright paragraphs can be dragged; a press that does not travel opens the text for typing.
+      if (!isParagraph(d.line) || d.line.angle !== 0) return;
+      const now = toPoint(e);
+      const [dx, dy] = [now[0] - d.start[0], now[1] - d.start[1]];
+      if (!draft && Math.hypot(dx, dy) * cssScale < 4) return;
+      setDraft(d.edge ? { kind: "para", bounds: d.line.bounds, dx: 0, dy: 0, dw: dx } : { kind: "para", bounds: d.line.bounds, dx, dy, dw: 0 });
     } else if (d.mode === "text") {
       previewSelection(d.start, toPoint(e));
     } else if (d.mode === "ink") {
@@ -432,7 +538,10 @@ export function AnnotationLayer(props: Props) {
         activateField(d.field);
         break;
       case "textline":
-        openEditor({ rect: d.line.bounds, text: d.line.text, target: { line: d.line } });
+        if (finished?.kind === "para" && isParagraph(d.line)) {
+          const [left, , right] = d.line.bounds;
+          props.onMoveText(d.line, d.edge ? { width: Math.max(36, right - left + finished.dw) } : { at: [d.line.quad[0] + finished.dx, d.line.quad[1] + finished.dy] });
+        } else if (!d.edge) openEditor({ rect: d.line.bounds, text: d.line.text, target: { line: d.line } });
         break;
       case "place": {
         const stamp = stampOf(tool);
@@ -512,7 +621,12 @@ export function AnnotationLayer(props: Props) {
       case "box": {
         let rect = normalize(d.start, p);
         const tiny = rect[2] - rect[0] < 3 || rect[3] - rect[1] < 3;
-        if (tool === "textbox") {
+        if (tool === "addtext") {
+          // A click starts text that runs to near the page's edge; a drag sets the width it wraps to.
+          const line = textStyle.size * TEXT_LEADING;
+          if (tiny) rect = [p[0], p[1] - line / 2, Math.max(p[0] + 72, page.width - 36), p[1] + line / 2];
+          openEditor({ rect: [rect[0], rect[1], rect[2], Math.max(rect[3], rect[1] + line)], text: "", target: { create: "PageText" } });
+        } else if (tool === "textbox") {
           if (tiny) rect = [p[0], p[1], p[0] + DEFAULT_TEXT_BOX[0], p[1] + DEFAULT_TEXT_BOX[1]];
           openEditor({ rect, text: "", target: { create: "FreeText" } });
         } else if (!tiny) {
@@ -556,7 +670,9 @@ export function AnnotationLayer(props: Props) {
     } else if ("edit" in target) {
       if (text !== current.text) props.onEditText(target.edit, text);
     } else if ("create" in target && text.trim()) {
-      if (target.create === "Caret") {
+      if (target.create === "PageText") {
+        props.onAddText({ at: [rect[0], rect[1]], width: rect[2] - rect[0], leading: TEXT_LEADING }, text.replace(/\s+$/, ""), textStyle);
+      } else if (target.create === "Caret") {
         props.onCreate({ type: "Caret", at: target.at, text, color });
       } else if (target.create === "Replace") {
         props.onCreate({ type: "Replace", quads: target.quads, text, color });
@@ -596,12 +712,13 @@ export function AnnotationLayer(props: Props) {
       const span = node.parentElement?.closest<HTMLElement>("[data-run]");
       // Text the browser put outside every span continues the run before it.
       const run = span ? Number(span.dataset.run) : (parts[parts.length - 1]?.run ?? 0);
+      const format = span?.dataset.format;
       const last = parts[parts.length - 1];
-      if (last?.run === run) last.text += text;
-      else if (text) parts.push({ text, run });
+      if (last?.run === run && JSON.stringify(last.format) === format) last.text += text;
+      else if (text) parts.push(format ? { text, run, format: JSON.parse(format) } : { text, run });
     }
     const unchanged =
-      parts.length === line.runs.length && parts.every((p, i) => p.run === i && p.text === line.runs[i].text);
+      parts.length === line.runs.length && parts.every((p, i) => p.run === i && !p.format && p.text === line.runs[i].text);
     if (!unchanged) props.onReplaceText(line, parts);
   };
 
@@ -626,6 +743,14 @@ export function AnnotationLayer(props: Props) {
   };
   const editorField = editor && "field" in editor.target ? editor.target.field : null;
   const editorLine = editor && "line" in editor.target ? editor.target.line : null;
+  const editingPageText = !!editor && "create" in editor.target && editor.target.create === "PageText";
+  /** Finish whichever editor is open, keeping what was typed. */
+  const commitEditor = () => {
+    const el = editorEl.current;
+    if (!el || !editor) return;
+    if ("line" in editor.target) closeLineEditor(el);
+    else closeEditor((el as HTMLTextAreaElement).value, el.scrollHeight);
+  };
   const editingFreeText =
     editor &&
     ("create" in editor.target
@@ -685,6 +810,24 @@ export function AnnotationLayer(props: Props) {
         {lines.map((l, i) => (
           <polygon key={i} data-line={i} className="line-hit" points={quadPoints(l.quad)} />
         ))}
+        {tool === "editpara" &&
+          lines.map(
+            (l, i) =>
+              l.angle === 0 && (
+                <rect key={i} data-width={i} className="line-width" x={l.bounds[2] + 1} y={l.bounds[1]} width={6 / cssScale} height={l.bounds[3] - l.bounds[1]}>
+                  <title>Drag to change the width the paragraph wraps to</title>
+                </rect>
+              ),
+          )}
+        {draft?.kind === "para" && (
+          <rect
+            className="line-moving"
+            x={draft.bounds[0] + draft.dx}
+            y={draft.bounds[1] + draft.dy}
+            width={Math.max(36, draft.bounds[2] - draft.bounds[0] + draft.dw)}
+            height={draft.bounds[3] - draft.bounds[1]}
+          />
+        )}
 
         {annots.map((a) => {
           const active = draft && "id" in draft && draft.id === a.id ? draft : null;
@@ -827,7 +970,8 @@ export function AnnotationLayer(props: Props) {
           suppressContentEditableWarning
           spellCheck={false}
           ref={(el) => {
-            if (!el || el === document.activeElement) return;
+            editorEl.current = el;
+            if (!el || el === document.activeElement || inFormatBar(document.activeElement)) return;
             el.focus();
             // Start with the caret at the end of the line.
             const range = document.createRange();
@@ -865,9 +1009,18 @@ export function AnnotationLayer(props: Props) {
             else if (e.key === "Enter") {
               e.preventDefault();
               closeLineEditor(e.currentTarget);
+            } else if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "b" || e.key === "i")) {
+              e.preventDefault();
+              const now = { ...editorLine.runs[0].style, ...lineFormat };
+              applyFormat(e.key === "b" ? { bold: !now.bold } : { italic: !now.italic });
             }
           }}
-          onBlur={(e) => closeLineEditor(e.currentTarget)}
+          onBlur={(e) => {
+            if (!inFormatBar(e.relatedTarget)) return closeLineEditor(e.currentTarget);
+            // The format bar has the keyboard: remember what was selected for it to change.
+            const selection = getSelection();
+            if (selection?.rangeCount && e.currentTarget.contains(selection.anchorNode)) savedRange.current = selection.getRangeAt(0).cloneRange();
+          }}
         >
           {editorLine.runs.map((run, i) => (
             <span
@@ -908,16 +1061,64 @@ export function AnnotationLayer(props: Props) {
           autoFocus
           maxLength={editorField?.maxLength || undefined}
           defaultValue={editor.text}
+          ref={(el) => {
+            editorEl.current = el;
+          }}
           style={{
             ...editorStyle,
             // Text boxes are edited at the size they will appear on the page.
             fontSize: editingFreeText ? FREE_TEXT_SIZE * cssScale : undefined,
+            // New page text is typed where it will lie, looking as it will.
+            ...(editingPageText && {
+              left: editorStyle.left - EDITOR_INSET[0],
+              top: editorStyle.top - EDITOR_INSET[1],
+              width: editorStyle.width + 2 * EDITOR_INSET[0],
+              lineHeight: TEXT_LEADING,
+              background: "rgba(255, 255, 255, 0.85)",
+              ...formatCss(textStyle),
+            }),
           }}
+          onInput={
+            editingPageText
+              ? (e) => {
+                  // The box grows downwards with what is typed.
+                  const el = e.currentTarget;
+                  if (el.scrollHeight > el.clientHeight) el.style.height = `${el.scrollHeight + 3}px`;
+                }
+              : undefined
+          }
           onPointerDown={(e) => e.stopPropagation()}
-          onKeyDown={(e) => onEditorKeyDown(e, false)}
-          onBlur={(e) => closeEditor(e.currentTarget.value, e.currentTarget.scrollHeight)}
+          onKeyDown={(e) => {
+            if (editingPageText && (e.ctrlKey || e.metaKey) && !e.altKey && (e.key === "b" || e.key === "i")) {
+              e.preventDefault();
+              e.stopPropagation();
+              return applyFormat(e.key === "b" ? { bold: !textStyle.bold } : { italic: !textStyle.italic });
+            }
+            onEditorKeyDown(e, false);
+          }}
+          onBlur={(e) => {
+            if (!inFormatBar(e.relatedTarget)) closeEditor(e.currentTarget.value, e.currentTarget.scrollHeight);
+          }}
         />
       ) : null}
+      {editor && (editorLine || editingPageText) && (
+        // The look of the text being typed. It sits above the text, or below it at the top of the page.
+        <div
+          className="annot-format"
+          style={(() => {
+            const [x, y] = editorLine ? [editorLine.bounds[0], editorLine.bounds[1]] : [editor.rect[0], editor.rect[1]];
+            const bottom = editorLine ? editorLine.bounds[3] : editor.rect[3];
+            return { left: Math.max(0, x * cssScale), top: y * cssScale > 52 ? y * cssScale - 48 : bottom * cssScale + 12 };
+          })()}
+          onPointerDown={(e) => e.stopPropagation()}
+          onBlur={(e) => {
+            // Leaving the bar for anywhere but the text finishes the edit, as leaving the text does.
+            if (!e.currentTarget.contains(e.relatedTarget) && e.relatedTarget !== editorEl.current) commitEditor();
+          }}
+        >
+          <FormatBar value={editorLine ? { ...editorLine.runs[0].style, ...lineFormat } : textStyle} onChange={applyFormat} />
+        </div>
+      )}
     </>
   );
 }

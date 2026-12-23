@@ -25,6 +25,9 @@ import {
   MoveUpRight,
   Pencil,
   Pilcrow,
+  Image as ImageIcon,
+  ImagePlus,
+  Link2,
   Signature,
   Square,
   StickyNote,
@@ -139,6 +142,15 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
         hint: "Click a paragraph to rewrite it; the text is re-wrapped to fit",
         icon: Pilcrow,
       },
+      { id: "addtext", label: "Add text", hint: "Click or drag where new text should go, then type", icon: Type },
+    ],
+  },
+  {
+    title: "Edit page content",
+    tools: [
+      { id: "editobjects", label: "Pictures and drawings", hint: "Click a picture or drawing to move, resize, turn, crop or delete it", icon: ImageIcon },
+      { id: "addpicture", label: "Add picture", hint: "Choose a picture file to put on this page", icon: ImagePlus },
+      { id: "editlinks", label: "Links", hint: "Drag out a new link, or click one to move or change it", icon: Link2 },
     ],
   },
   {

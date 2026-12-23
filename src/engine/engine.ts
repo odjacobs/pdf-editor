@@ -17,6 +17,8 @@ import {
 import { links, outline, properties } from "./navigation";
 import * as organize from "./organize";
 import * as stamping from "./stamping";
+import * as navEdit from "./nav-edit";
+import * as objects from "./objects";
 import { exportFdf, exportXfdf, importFdf, importXfdf, type ImportResult } from "./xfdf";
 import { searchPages } from "./search";
 import type * as MuPDF from "mupdf";
@@ -39,6 +41,7 @@ import {
 } from "./types";
 import { bytesAccess, compose, readSection, writeSection, type RandomAccess, type Section } from "./revisions";
 import { createTextEditor } from "./text-edit";
+import type { ReplaceResult } from "./edit-types";
 
 
 /** One edit in the document's history: the section of changed objects it added to the file. */
@@ -64,6 +67,7 @@ const SAVE_OPTIONS = "garbage=4,compress=yes,objstms=yes";
 /** A fresh engine with no document open. */
 export function createEngine(mupdf: typeof MuPDF): EngineApi {
   stamping.useMupdf(mupdf);
+  objects.useMupdf(mupdf);
   let textEditor: ReturnType<typeof createTextEditor> | null = null;
   const texts = () => (textEditor ??= createTextEditor(mupdf));
   let doc: MuPDF.PDFDocument | null = null;
@@ -1084,8 +1088,57 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       );
     },
 
+    addText(index, box, text, style) {
+      return edit("Add text", (d) => withPage(index, (page) => texts().addText(d, page, box, text, style)), false);
+    },
+
+    setParagraphBox(index, paragraph, box) {
+      return edit("Move text", (d) => withPage(index, (page) => texts().setParagraphBox(d, page, paragraph, box)), false);
+    },
+
+    replaceText(query, replacement, options, pages, only) {
+      const result: ReplaceResult = { replaced: 0, skipped: [] };
+      const info = edit(
+        "Replace text",
+        (d) => {
+          for (const index of pages) {
+            withPage(index, (page) => {
+              const done = texts().replaceInPage(d, page, query, replacement, options, only === undefined ? undefined : { only }, index);
+              result.replaced += done.replaced;
+              for (const skipped of done.skipped) result.skipped.push({ page: index, ...skipped });
+            });
+          }
+          // Nothing changed: no undo step for it.
+          if (!result.replaced) {
+            const first = result.skipped[0];
+            throw new Error(first ? `Nothing was replaced: “${first.match}” on page ${first.page + 1} ${first.reason}` : "Nothing was found to replace");
+          }
+        },
+        false,
+      );
+      return { info, ...result };
+    },
+
+    pageObjects: (index) => objects.pageObjects(requireDoc(), index),
+    transformObject: (index, object, matrix) => edit("Move object", (d) => objects.transformObject(d, index, object, matrix), false),
+    deleteObject: (index, object) => edit("Delete object", (d) => objects.deleteObject(d, index, object), false, true),
+    replaceImage: (index, object, bytes) => edit("Replace picture", (d) => objects.replaceImage(d, index, object, bytes), false, true),
+    cropImage: (index, object, crop) => edit("Crop picture", (d) => objects.cropImage(d, index, object, crop), false),
+    addImage: (index, bytes, bounds) => edit("Add picture", (d) => objects.addImage(d, index, bytes, bounds), false),
+    objectPicture: (index, object) => objects.objectPicture(requireDoc(), index, object),
+    orderObject: (index, object, to) =>
+      edit("Reorder object", (d) => (to === "front" ? objects.bringToFront : objects.sendToBack)(d, index, object), false),
+
     outline: () => outline(requireDoc()),
     links: (index) => links(requireDoc(), index),
+    editableLinks: (index) => navEdit.editableLinks(requireDoc(), index),
+    addLink: (index, bounds, target) => edit("Add link", (d) => navEdit.addLink(d, index, bounds, target), false),
+    updateLink: (index, link, patch) => edit("Change link", (d) => navEdit.updateLink(d, index, link, patch), false),
+    deleteLink: (index, link) => edit("Delete link", (d) => navEdit.deleteLink(d, index, link), false, true),
+    addBookmark: (parent, at, item) => edit("Add bookmark", (d) => navEdit.addBookmark(d, parent, at, item), false),
+    updateBookmark: (path, patch) => edit("Change bookmark", (d) => navEdit.updateBookmark(d, path, patch), false),
+    moveBookmark: (path, toParent, at) => edit("Move bookmark", (d) => navEdit.moveBookmark(d, path, toParent, at), false),
+    deleteBookmark: (path) => edit("Delete bookmark", (d) => navEdit.deleteBookmark(d, path), false, true),
     properties: () => properties(requireDoc()),
     searchPages: (query, options, from, count) => searchPages(requireDoc(), query, options, from, count),
     attachments: () => attachments(requireDoc()),

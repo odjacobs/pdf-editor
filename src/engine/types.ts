@@ -1,5 +1,6 @@
 import type { AttachmentInfo, LayerInfo } from "./extras";
 import type { DocumentProperties, OutlineNode, PageLink } from "./navigation";
+import type { BookmarkPatch, BookmarkPath, EditableLink, ImageCrop, LinkTarget, Matrix, PageObject, ReplaceResult, TextBox } from "./edit-types";
 import type { Background, HeaderFooter, LabelRange, Margins, PageBoxes, PageSize, SplitBy, SplitPart, Stamped, Watermark } from "./organize-types";
 import type { RandomAccess } from "./revisions";
 import type { PageHits, SearchOptions } from "./search";
@@ -413,10 +414,47 @@ export interface EngineApi {
    */
   replaceParagraph(page: number, paragraph: TextParagraph, parts: TextPart[]): DocInfo;
 
+  /** Draw new text over the page's content, in a standard font. It can then be edited as any paragraph. */
+  addText(page: number, box: TextBox, text: string, style: TextStyle): DocInfo;
+  /** Move a paragraph so its top-left is at `at`, and/or wrap it again to `width`. */
+  setParagraphBox(page: number, paragraph: TextParagraph, box: { at?: Point; width?: number }): DocInfo;
+  /**
+   * Replace what a search for `query` finds on `pages`, as one step. With
+   * `only`, just that hit of the single page given, counted as search counts
+   * the page's hits. Throws when nothing could be replaced.
+   */
+  replaceText(query: string, replacement: string, options: SearchOptions, pages: number[], only?: number): ReplaceResult & { info: DocInfo };
+
+  /** The pictures, drawings and groups a page's content draws, in drawing order. */
+  pageObjects(page: number): PageObject[];
+  /** Move, scale or turn one object by a matrix in page space. */
+  transformObject(page: number, object: PageObject, matrix: Matrix): DocInfo;
+  deleteObject(page: number, object: PageObject): DocInfo;
+  /** Put another picture (PNG or JPEG) where this one is. */
+  replaceImage(page: number, object: PageObject, bytes: Uint8Array): DocInfo;
+  /** Show only part of a picture. The hidden part stays in the file. */
+  cropImage(page: number, object: PageObject, crop: ImageCrop): DocInfo;
+  /** Draw a new picture (PNG or JPEG) over the page's content. */
+  addImage(page: number, bytes: Uint8Array, bounds: Rect): DocInfo;
+  /** A picture's pixels, as a PNG. */
+  objectPicture(page: number, object: PageObject): Uint8Array;
+  orderObject(page: number, object: PageObject, to: "front" | "back"): DocInfo;
+
   /** The document's bookmarks, as a tree. */
   outline(): OutlineNode[];
   /** The links on a page: where each is, and the page or address it leads to. */
   links(page: number): PageLink[];
+  /** The links on a page as they can be changed: each with its place in the list. */
+  editableLinks(page: number): EditableLink[];
+  addLink(page: number, bounds: Rect, target: LinkTarget): DocInfo;
+  updateLink(page: number, link: EditableLink, patch: { bounds?: Rect; target?: LinkTarget }): DocInfo;
+  deleteLink(page: number, link: EditableLink): DocInfo;
+  /** A new bookmark as child number `index` of the one at `parent` ([] is the top level). */
+  addBookmark(parent: BookmarkPath, index: number, item: { title: string; target: LinkTarget }): DocInfo;
+  updateBookmark(path: BookmarkPath, patch: BookmarkPatch): DocInfo;
+  /** Move a bookmark and those under it. `toParent` is a path before the move; `index` its place after it. */
+  moveBookmark(path: BookmarkPath, toParent: BookmarkPath, index: number): DocInfo;
+  deleteBookmark(path: BookmarkPath): DocInfo;
   properties(): DocumentProperties;
   /**
    * Find text on `count` pages from page `from`. Pages with nothing found

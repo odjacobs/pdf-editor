@@ -1,0 +1,101 @@
+/* The text format bar and the replace fields. Colors are the ones styles.css takes from the theme. */
+.format-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; color: var(--text); }
+.format-group { display: flex; align-items: center; gap: 2px; }
+.format-colors { flex-wrap: wrap; gap: 6px; }
+.format-button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 8px;
+  display: grid;
+  place-items: center;
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.format-button:hover:not(:disabled) { background: var(--color-overlay-hover); }
+.format-button[aria-pressed="true"] { background: #4c8dff2e; border-color: var(--accent); }
+.format-button[aria-pressed="mixed"] { border: 1px dashed var(--muted); }
+.format-button:disabled, .format-size-open:disabled, .format-size input:disabled, .format-custom:disabled { opacity: 0.35; cursor: default; }
+.format-button:focus-visible, .format-custom:focus-visible, .format-size input:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.format-serif { font-family: "Times New Roman", serif; }
+.format-mono { font-family: "Courier New", monospace; }
+
+.format-size { position: relative; display: flex; align-items: center; }
+.format-size input {
+  width: 4em;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 22px 0 6px;
+  font: inherit;
+  color: inherit;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.format-size input[aria-invalid="true"] { border-color: var(--color-text-error); }
+.format-size-open {
+  position: absolute;
+  right: 1px;
+  width: 20px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.format-sizes {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  width: 100%;
+  max-height: 240px;
+  overflow-y: auto;
+  margin: 2px 0 0;
+  padding: 2px 0;
+  list-style: none;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px #0004;
+}
+.format-sizes li { padding: 2px 8px; cursor: pointer; }
+.format-sizes li:hover, .format-sizes li.format-at { background: var(--color-overlay-hover); }
+.format-sizes li[aria-selected="true"] { background: #4c8dff59; }
+
+.format-custom { width: 26px; height: 26px; padding: 0; background: none; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+/* Several colors selected: hatched instead of showing one of them. */
+.format-custom.format-mixed::-webkit-color-swatch { background: repeating-linear-gradient(45deg, #777 0 3px, #ccc 3px 6px) !important; }
+
+/* Replace, under the search box. */
+.replace-fields { flex: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.replace-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+@container (max-width: 300px) {
+  .replace-buttons > * { flex: 1 1 auto; }
+}
+.replace-result { min-width: 0; color: var(--muted); font-size: var(--font-size-sm, 13px); overflow-wrap: anywhere; }
+/* Read out, not seen. */
+.replace-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.replace-skipped summary { cursor: pointer; }
+.replace-skipped ul { max-height: 160px; overflow-y: auto; margin: 4px 0 0; padding: 0; list-style: none; }
+.replace-skipped button {
+  display: block;
+  width: 100%;
+  padding: 3px 6px;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.replace-skipped button:hover:not(:disabled) { background: var(--color-overlay-hover); }
+.replace-skipped button:disabled { cursor: default; }
+.replace-skipped button:focus-visible, .replace-skipped summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
