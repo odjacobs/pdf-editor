@@ -7,6 +7,7 @@ import type { PageHits, SearchOptions } from "./search";
 export type { AttachmentInfo, DocumentProperties, LayerInfo, OutlineNode, PageHits, PageLink, SearchOptions };
 export type { SearchHit } from "./search";
 export type * from "./organize-types";
+export type * from "./edit-types";
 
 /** Page size in PDF points (1/72 inch), after the page's rotation is applied. */
 export interface PageInfo {
@@ -230,6 +231,8 @@ export interface TextPart {
   text: string;
   /** Index into the line's runs. */
   run: number;
+  /** Changes to that run's look for this part. */
+  format?: import("./edit-types").TextFormat;
 }
 
 export interface RenderResult {
