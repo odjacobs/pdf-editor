@@ -4,6 +4,7 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import type { OrganizeKind } from "../app/useOrganize";
 import type { FormKind } from "../app/useForms";
+import type { ProtectKind } from "../app/useProtect";
 import { SCALES, type useReview } from "../app/useReview";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import type { OpenDoc } from "../app/useDocument";
@@ -51,6 +52,10 @@ interface Props {
   organize: (kind: OrganizeKind) => unknown;
   /** Do one of the things in the Form menu. */
   form: (kind: FormKind) => unknown;
+  /** Do one of the things in the Protect menu. */
+  protect: (kind: ProtectKind) => unknown;
+  /** Sign with a certificate (at a place dragged out, or with nothing shown), or show the signatures there are. */
+  sign: (kind: "sign" | "invisible" | "panel") => unknown;
 }
 
 /** A menu row's label, ticked when it is the choice in effect. */
@@ -87,6 +92,8 @@ export function TopBar({
   showComments,
   organize,
   form,
+  protect,
+  sign,
 }: Props) {
   const { fit, pageLayout } = view;
   const { zoom, current, goToPage, zoomIn, zoomOut, fitWidth } = view;
@@ -208,6 +215,24 @@ export function TopBar({
                 { label: "Export form data…", description: "The values alone, as a file", isDisabled: !doc || busy, onClick: () => void form("export") },
                 { label: "Import form data…", description: "Fill the form in from a file", isDisabled: !doc || busy, onClick: () => void form("import") },
                 { label: "Reset form", description: "Every field back to its default", isDisabled: !doc || busy, onClick: () => void form("reset") },
+              ]}
+            />
+            <DropdownMenu
+              button={{ label: "Protect", variant: "ghost" }}
+              hasChevron={false}
+              menuWidth={320}
+              items={[
+                { label: "Protect with a password…", description: "And choose what readers may do", isDisabled: !doc || busy, onClick: () => void protect("security") },
+                { type: "divider" },
+                { label: "Find text to redact…", description: "Words, patterns such as email addresses", isDisabled: !doc || busy, onClick: () => void protect("find") },
+                { label: "Mark pages for redaction", description: "The pages selected, or this one", isDisabled: !doc || busy, onClick: () => void protect("pages") },
+                { label: "Apply redactions…", description: "Remove what is marked, for good", isDisabled: !doc || busy, onClick: () => void protect("apply") },
+                { type: "divider" },
+                { label: "Remove hidden information…", description: "Metadata, comments, attachments and more", isDisabled: !doc || busy, onClick: () => void protect("hidden") },
+                { type: "divider" },
+                { label: "Sign with a certificate…", description: "Drag out where the signature should show", isDisabled: !doc || busy, onClick: () => void sign("sign") },
+                { label: "Sign without a visible signature…", description: "Nothing is added to any page", isDisabled: !doc || busy, onClick: () => void sign("invisible") },
+                { label: "Show signatures", description: "Who signed, and whether it still holds", isDisabled: !doc, onClick: () => void sign("panel") },
               ]}
             />
             <DropdownMenu

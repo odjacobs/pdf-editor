@@ -2,16 +2,18 @@ import { useState } from "react";
 import { reason } from "./reason";
 import type { Dialogs } from "../components/Dialog";
 import type { EngineClient } from "../engine/client";
-import { PASSWORD_REQUIRED, type DocInfo, type PageInfo } from "../engine/types";
+import { PASSWORD_REQUIRED, type DocInfo, type PageInfo, type SignRequest } from "../engine/types";
 import {
   chooseSaveTarget,
   ensureWritable,
+  opened,
   writeSave,
   type FileData,
   type FileHandle,
   type OpenedFile,
   type SaveTarget,
 } from "../platform/files";
+import { isSignable, signFile, type Signed } from "../platform/sign";
 
 export interface OpenDoc {
   name: string;
@@ -134,55 +136,118 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     return choice === "discard";
   };
 
+  /**
+   * Write the document out. Resolves to where it now is (a download leaves
+   * that as it was), or to null when the user backed out.
+   */
+  const store = async (saveAs: boolean, optimize: boolean): Promise<{ handle?: FileHandle; data: FileData; name: string } | null> => {
+    if (!doc) return null;
+    // Settle where the file goes first: the pickers and permission prompt
+    // must come straight from the click, and a canceled dialog should cost
+    // nothing.
+    let target: SaveTarget | null;
+    if (doc.handle && !saveAs) {
+      if (!(await ensureWritable(doc.handle))) return null;
+      target = doc.handle;
+    } else {
+      target = await chooseSaveTarget(doc.name);
+    }
+    if (!target) return null;
+    const name = target === "download" ? doc.name : target.name;
+    const result = await engine.call("save", { optimize });
+    on.saved(result.info);
+    // No page is drawn from the file while it is written and taken up again.
+    // A document held in memory is not drawn from its file, and need not wait.
+    const still = result.reread === "none" ? <T,>(work: () => Promise<T>) => work() : engine.whileStill.bind(engine);
+    return still(async () => {
+      let onDisk: FileData | null;
+      try {
+        onDisk = await writeSave(result, name, target, doc.data, doc.handle);
+      } catch (err) {
+        setDoc((d) => d && { ...d, unwritten: true });
+        throw new Error(`Could not write ${name}: ${reason(err)}`);
+      }
+      const handle = target === "download" ? doc.handle : target;
+      const data = onDisk ?? doc.data;
+      setDoc((d) => d && { ...d, name, handle, data, unwritten: false });
+      // A large document is read from its file as needed, and the file has
+      // just changed under it.
+      if (onDisk && result.reread === "same") await engine.call("rebase", onDisk);
+      if (onDisk && result.reread === "replaced") on.saved(await engine.call("rebase", onDisk, true));
+      return { handle, data, name };
+    });
+  };
+
+  /**
+   * Before something that has the whole file written afresh: a signature
+   * covers the file byte for byte, so none in it would hold afterwards.
+   * Resolves to false when the user would sooner keep them.
+   */
+  const confirmRewrite = async (what: string): Promise<boolean> => {
+    const count = (await engine.call("signatures")).length;
+    if (!count) return true;
+    const choice = await dialogs.choose({
+      title: "This document is signed",
+      message: `${what} rewrites the whole file when it is saved. ${count === 1 ? "Its signature" : `Its ${count} signatures`} will then no longer be valid.`,
+      buttons: [
+        { id: "go", label: "Go on anyway", kind: "primary" },
+        { id: "cancel", label: "Cancel" },
+      ],
+    });
+    return choice === "go";
+  };
+
   /** Resolves to true once the document has been written to disk. */
   const save = async (saveAs = false, optimize = false): Promise<boolean> => {
     let written = false;
     const ok = await run(async () => {
-      if (!doc) return;
-      // Settle where the file goes first: the pickers and permission prompt
-      // must come straight from the click, and a canceled dialog should cost
-      // nothing.
-      let target: SaveTarget | null;
-      if (doc.handle && !saveAs) {
-        if (!(await ensureWritable(doc.handle))) return;
-        target = doc.handle;
-      } else {
-        target = await chooseSaveTarget(doc.name);
-      }
-      if (!target) return;
-      const name = target === "download" ? doc.name : target.name;
-      const result = await engine.call("save", { optimize });
-      on.saved(result.info);
-      // No page is drawn from the file while it is written and taken up again.
-      // A document held in memory is not drawn from its file, and need not wait.
-      const still = result.reread === "none" ? <T,>(work: () => Promise<T>) => work() : engine.whileStill.bind(engine);
-      await still(async () => {
-        let onDisk: FileData | null;
-        try {
-          onDisk = await writeSave(result, name, target, doc.data, doc.handle);
-        } catch (err) {
-          setDoc((d) => d && { ...d, unwritten: true });
-          throw new Error(`Could not write ${name}: ${reason(err)}`);
-        }
-        setDoc(
-          (d) =>
-            d && {
-              ...d,
-              name,
-              handle: target === "download" ? d.handle : target,
-              data: onDisk ?? d.data,
-              unwritten: false,
-            },
-        );
-        written = true;
-        // A large document is read from its file as needed, and the file has
-        // just changed under it.
-        if (onDisk && result.reread === "same") await engine.call("rebase", onDisk);
-        if (onDisk && result.reread === "replaced") on.saved(await engine.call("rebase", onDisk, true));
-      });
+      if (optimize && !(await confirmRewrite("Saving it optimized"))) return;
+      written = !!(await store(saveAs, optimize));
     }, true);
     return ok && written;
   };
 
-  return { doc, unsaved, error, setError, busy, run, applyDoc, load, save, confirmDiscard };
+  /**
+   * Sign the document with a certificate. It is saved first if it has to
+   * be; then room for the signature is added to the file, and native code
+   * signs it where it lies. Resolves to null when the user backed out of
+   * saving. Throws when the signature could not be made: the file is then
+   * as it was before.
+   */
+  const sign = async (request: SignRequest, identity: string, tsaUrl: string | null): Promise<Signed | null> => {
+    if (!doc) return null;
+    let at: { handle?: FileHandle; data: FileData; name: string } = doc;
+    if (unsaved || !isSignable(doc.handle)) {
+      const stored = await store(false, false);
+      if (!stored) return null;
+      at = stored;
+    }
+    const file = at.handle;
+    if (!isSignable(file)) throw new Error("Signing needs the desktop app, and a file on this computer to sign");
+    const prepared = await engine.call("prepareSignature", request);
+    on.saved(prepared.info);
+    return engine.whileStill(async () => {
+      let signed: Signed;
+      try {
+        const { tail, offset } = prepared;
+        await writeSave(offset ? { append: { offset, tail } } : { bytes: tail }, at.name, file, at.data, file);
+        signed = await signFile(file, prepared.byteRange, prepared.contents, identity, tsaUrl);
+      } catch (err) {
+        // No signature was made: the room left for it comes out of the file again.
+        const before = await engine.call("abandonSignature");
+        on.saved(before.info);
+        const restored = await writeSave(before, at.name, file, at.data, file).catch(() => null);
+        if (restored && before.reread === "same") await engine.call("rebase", restored);
+        setDoc((d) => d && { ...d, data: restored ?? d.data, unwritten: !restored });
+        throw err;
+      }
+      // A signature cannot be undone, so the history starts again from the signed file.
+      const onDisk = (await opened(file)).data;
+      setDoc((d) => d && { ...d, data: onDisk, unwritten: false });
+      on.saved(await engine.call("rebase", onDisk, true));
+      return signed;
+    });
+  };
+
+  return { doc, unsaved, error, setError, busy, run, applyDoc, load, save, sign, confirmDiscard, confirmRewrite };
 }

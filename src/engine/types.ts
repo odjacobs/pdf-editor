@@ -1,6 +1,7 @@
 import type { AttachmentInfo, LayerInfo } from "./extras";
 import type { DocumentProperties, OutlineNode, PageLink } from "./navigation";
 import type { FieldFormat, FieldProposal, FieldProps, FieldSummary, FormDataFormat, FormField, FormImportResult, NewField, TabOrder } from "./form-types";
+import type { HiddenItem, HiddenKind, NewRedactMark, PreparedSignature, RedactHit, RedactLook, RedactMark, RedactPattern, RedactResult, SecurityInfo, SecuritySettings, SignRequest, SignatureInfo } from "./protect-types";
 import type { BookmarkPatch, BookmarkPath, EditableLink, ImageCrop, LinkTarget, Matrix, PageObject, ReplaceResult, TextBox } from "./edit-types";
 import type { Background, HeaderFooter, LabelRange, Margins, PageBoxes, PageSize, SplitBy, SplitPart, Stamped, Watermark } from "./organize-types";
 import type { RandomAccess } from "./revisions";
@@ -269,7 +270,7 @@ export interface SaveResult {
 }
 
 export interface SaveOptions {
-  /** Rewrite the whole file as compactly as possible, even where adding to it would do. */
+  /** Rewrite the whole file as compactly as possible, even where adding to it would do. This makes any signatures in it invalid. */
   optimize?: boolean;
 }
 
@@ -532,6 +533,53 @@ export interface EngineApi {
   redo(): DocInfo;
   /** Serialize the document. The undo history is kept. */
   save(options?: SaveOptions): SaveResult;
+
+  /** How the document is protected, and what its reader may do. `pending`: other protection has been set and takes effect at the next save. */
+  security(): SecurityInfo & { pending?: boolean };
+  /** Give the permissions password of a document that opened without it, to get full rights. */
+  unlock(password: string): DocInfo;
+  /** What is wrong with some protection settings, in words; none when they are fine. */
+  checkSecurity(settings: SecuritySettings): string[];
+  /** Protection to give the document when it is next saved (null: none at all). Needs full rights to the document. */
+  setSecurity(settings: SecuritySettings | null): DocInfo;
+
+  /** Areas marked for redaction, on the pages given or on all. */
+  redactMarks(pages?: number[]): RedactMark[];
+  addRedactMarks(marks: NewRedactMark[]): { info: DocInfo; ids: number[] };
+  updateRedactMark(page: number, id: number, patch: { quads?: Quad[]; look?: Partial<RedactLook> }): DocInfo;
+  removeRedactMarks(page: number, ids: number[]): DocInfo;
+  /** Mark whole pages. */
+  redactPages(pages: number[], look?: Partial<RedactLook>): DocInfo;
+  /** Look for things to mark. Changes nothing. */
+  findToRedact(pages: number[], patterns: RedactPattern[]): RedactHit[];
+  /**
+   * Remove for good what is under the marks (on the pages given, or all).
+   * `leftBehind` is any text still found in the redacted areas afterwards:
+   * empty unless something went wrong. The next save rewrites the whole
+   * file, so that no earlier version of it is kept inside.
+   */
+  applyRedactions(pages?: number[]): RedactResult & { leftBehind: { page: number; text: string }[]; info: DocInfo };
+
+  /** What the document holds that does not show. Changes nothing. */
+  inspectHidden(): HiddenItem[];
+  removeHidden(kinds: HiddenKind[]): { removed: Partial<Record<HiddenKind, number>>; info: DocInfo };
+
+  /** The signatures the document has, oldest first, each with whether what came after it is allowed. */
+  signatures(): (SignatureInfo & { allowed: { ok: boolean; why: string } })[];
+  /**
+   * Put a signature in the document with room left for the signature
+   * itself, which native code then computes and writes into the file. The
+   * document must have no unsaved changes. Once the file is written and
+   * signed, give it to the engine again with rebase(file, true); if signing
+   * fails, undo and save.
+   */
+  /**
+   * Take back a signature that was prepared and then could not be made: the
+   * field made for it is gone again. Gives the file as it was before, to be
+   * written back like a save.
+   */
+  abandonSignature(): SaveResult;
+  prepareSignature(request: SignRequest): PreparedSignature & { info: DocInfo };
 }
 
 export type EngineMethod = keyof EngineApi;

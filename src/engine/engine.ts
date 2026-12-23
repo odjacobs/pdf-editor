@@ -20,6 +20,11 @@ import * as stamping from "./stamping";
 import * as navEdit from "./nav-edit";
 import * as objects from "./objects";
 import * as formData from "./form-data";
+import * as security from "./security";
+import * as sanitize from "./sanitize";
+import * as redact from "./redact";
+import * as signPrepare from "./sign-prepare";
+import type { SecuritySettings } from "./protect-types";
 import * as formEdit from "./form-edit";
 import * as formRun from "./form-run";
 import * as detect from "./detect-fields";
@@ -74,6 +79,8 @@ const SAVE_OPTIONS = "garbage=4,compress=yes,objstms=yes";
 export function createEngine(mupdf: typeof MuPDF): EngineApi {
   stamping.useMupdf(mupdf);
   objects.useMupdf(mupdf);
+  sanitize.useMupdf(mupdf);
+  signPrepare.useMupdf(mupdf);
   formEdit.useMupdf(mupdf);
   formEdit.useScripts({ read: readScripts, write: writeScripts, show: formatValue });
   detect.useMupdf(mupdf);
@@ -82,6 +89,14 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
   let doc: MuPDF.PDFDocument | null = null;
   /** Needed again each time the document is reloaded at another point in its history. */
   let docPassword: string | undefined;
+  /** What the last document opened said about passwords: whether one was needed, and what the one given unlocked. */
+  let lastOpened: { needed: boolean; result: number | undefined } = { needed: false, result: undefined };
+  /** The same, for the document being worked on. */
+  let access = lastOpened;
+  /** Protection to give the document at the next save: null for none, undefined for no change. */
+  let pendingSecurity: SecuritySettings | null | undefined;
+  /** Set between a save that changed the protection and the engine being given the written file: the password that opens it. */
+  let passwordOnceWritten: { password: string | undefined } | null = null;
   /**
    * The file as it was opened; its first `baseSize` bytes are never changed.
    * Small files are held in memory and large ones are read from disk as needed.
@@ -189,10 +204,17 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       opened.destroy();
       throw new Error("Only PDF files are supported");
     }
-    if (pdf.needsPassword() && !pdf.authenticatePassword(password ?? "")) {
-      pdf.destroy();
-      throw new Error(PASSWORD_REQUIRED);
+    // Asked once, and before any password is tried: asking again afterwards spoils MuPDF's key.
+    const needed = pdf.needsPassword();
+    let result: number | undefined;
+    if (needed || password) {
+      result = pdf.authenticatePassword(password ?? "");
+      if (!result) {
+        pdf.destroy();
+        throw new Error(PASSWORD_REQUIRED);
+      }
     }
+    lastOpened = { needed, result };
     return pdf;
   }
 
@@ -205,7 +227,68 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       read: (memory, offset, length, at) => (withholdFile && at === 0 ? 0 : file.read(memory, offset, length, at)),
       close() {},
     });
-    return openPdf(stream, docPassword);
+    const opened = openPdf(stream, docPassword);
+    access = lastOpened;
+    return opened;
+  }
+
+  /** How the open document is protected, and with what rights it was opened. */
+  const securityNow = () => security.securityInfo(requireDoc(), access.result, access.needed);
+
+  /** What kind of change an edit is, by its name: for a protected document, which allows some kinds and not others. */
+  function kindOf(name: string): security.EditKind {
+    if (/^(Fill in field|Check field|Import form data|Reset form)$/.test(name)) return "form-fill";
+    // Comments are added under the name of their kind ("Add Highlight").
+    if (/annotation|reply|comments/i.test(name) || /^Add [A-Z]/.test(name)) return "comments";
+    if (/form field|tab order|calculation order|^Flatten$/.test(name)) return "form-design";
+    if (/^(Rotate|Delete|Move|Insert|Insert blank|Replace|Crop|Resize|Number) pages$/.test(name)) return "pages";
+    if (name === "Sign") return "sign";
+    return "content";
+  }
+
+  const WORDS: Record<security.EditKind, string> = {
+    content: "changing its content",
+    comments: "commenting",
+    "form-fill": "filling in its form",
+    "form-design": "changing its form",
+    pages: "changing its pages",
+    sign: "signing",
+    copy: "copying from it",
+    print: "printing",
+  };
+
+  /** Refuse a change that the document's protection does not allow its reader. */
+  function checkAllowed(kind: security.EditKind) {
+    if (!access.needed && access.result === undefined && !requireDoc().getTrailer().get("Encrypt").isDictionary()) return;
+    if (!security.may(securityNow(), security.needs(kind))) {
+      throw new Error(`This document is protected, and ${WORDS[kind]} is not allowed. With its permissions password (Protect, Protect with a password) that can be lifted.`);
+    }
+  }
+
+  /** Whether the document carries a signature: such a file is only ever added to, since rewriting it would break the signature. */
+  function isSigned(d: MuPDF.PDFDocument): boolean {
+    const fields = d.getTrailer().get("Root", "AcroForm", "Fields");
+    const walk = (list: MuPDF.PDFObject, depth: number): boolean => {
+      if (!list.isArray() || depth > 32) return false;
+      for (let i = 0; i < list.length; i++) {
+        const node = list.get(i);
+        if (!node.isDictionary()) continue;
+        const type = node.getInheritable("FT");
+        if (type.isName() && type.asName() === "Sig" && node.get("V").isDictionary()) return true;
+        if (walk(node.get("Kids"), depth + 1)) return true;
+      }
+      return false;
+    };
+    return walk(fields, 0);
+  }
+
+  /** Go on from a file just written in memory, as though it had been opened: its history starts again. */
+  function restart(bytes: Uint8Array, password: string | undefined) {
+    [base, baseSize, baseInMemory] = [bytesAccess(bytes), bytes.length, true];
+    [steps, position, savedAt, docPassword] = [[], 0, 0, password];
+    [pendingSecurity, passwordOnceWritten] = [undefined, null];
+    layerChoices.clear();
+    reload();
   }
 
   /** Make the open document the one at `position` in the history. */
@@ -279,7 +362,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       title: d.getMetaData("info:Title") || undefined,
       canUndo: position > 0,
       canRedo: position < steps.length,
-      dirty: position !== savedAt,
+      dirty: position !== savedAt || pendingSecurity !== undefined,
       history: { ids: steps.map((s) => s.id), position },
     };
   }
@@ -291,6 +374,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
    */
   function edit(name: string, run: (d: MuPDF.PDFDocument) => void, changesPages = true, leavesTraces = false): DocInfo {
     const d = requireDoc();
+    checkAllowed(kindOf(name));
     const pages = changesPages ? null : pageCache;
     dropCaches(changesPages);
     try {
@@ -566,7 +650,164 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       layerChoices.clear();
       savedAt = 0;
       subsetOnSave = false;
+      [pendingSecurity, passwordOnceWritten] = [undefined, null];
       return docInfo(measure);
+    },
+
+    inspectHidden: () => sanitize.inspect(requireDoc()),
+
+    removeHidden(kinds) {
+      let removed: ReturnType<typeof sanitize.remove> = {};
+      // It only unlinks things: they are gone from the file once it is written afresh, at the next save.
+      const info = edit(
+        "Remove hidden information",
+        (d) => {
+          removed = sanitize.remove(d, kinds);
+          if (!Object.values(removed).some((n) => n)) throw new Error("Nothing of that kind was found to remove");
+        },
+        true,
+        sanitize.REMOVAL_LEAVES_TRACES,
+      );
+      return { removed, info };
+    },
+
+    redactMarks: (pages) => redact.marks(requireDoc(), pages),
+    findToRedact: (pages, patterns) => redact.find(requireDoc(), pages, patterns),
+
+    addRedactMarks(marks) {
+      let ids: number[] = [];
+      const info = edit(
+        "Mark for redaction",
+        (d) => {
+          ids = redact.addMarks(d, marks);
+        },
+        false,
+      );
+      return { info, ids };
+    },
+
+    updateRedactMark: (page, id, patch) => edit("Change redaction mark", (d) => redact.updateMark(d, page, id, patch), false),
+    removeRedactMarks: (page, ids) => edit("Remove redaction mark", (d) => redact.removeMarks(d, page, ids), false),
+    redactPages: (pages, look) => edit("Mark for redaction", (d) => void redact.markPages(d, pages, look), false),
+
+    applyRedactions(pages) {
+      let applied: redact.AppliedRedaction | undefined;
+      let leftBehind: { page: number; text: string }[] = [];
+      // It leaves traces: the file is written afresh at the next save, so that
+      // what was redacted is in no earlier version kept inside it.
+      const info = edit(
+        "Redact",
+        (d) => {
+          // Any drawing a mark touches goes whole: MuPDF cannot cut one, and a
+          // drawing left in the file under the fill could be uncovered again.
+          applied = redact.apply(d, pages, { lineArt: "touched" });
+          if (!applied.applied) throw new Error("Nothing is marked for redaction");
+          leftBehind = redact.verify(d, applied);
+        },
+        false,
+        true,
+      );
+      const { applied: count, pages: changed, alsoRemoved } = applied!;
+      return { applied: count, pages: changed, alsoRemoved, leftBehind, info };
+    },
+
+    signatures() {
+      const d = requireDoc();
+      const file = compose(base, baseSize, steps.slice(0, position).map((s) => s.bytes));
+      const read = (from: number, to: number) => {
+        const bytes = new Uint8Array(Math.max(0, to - from));
+        const got = file.read(bytes, 0, bytes.length, from);
+        return got === bytes.length ? bytes : bytes.subarray(0, got);
+      };
+      return signPrepare.signatures(d, { size: file.size, read }).map((info) => ({ ...info, allowed: signPrepare.allowed(info) }));
+    },
+
+    prepareSignature(request) {
+      requireDoc();
+      if (position !== savedAt || pendingSecurity !== undefined) throw new Error("Save the document before signing it");
+      // A signature covers the file byte for byte, so the engine has to hold
+      // exactly what is on disk. A small document is held as it was opened,
+      // with its changes beside it, while its file was written afresh: take
+      // up the file as it would be written now. The history ends here, as
+      // it would in any case: a signature cannot be undone.
+      if (baseInMemory && position > 0) restart(api.save().bytes!, docPassword);
+      let made = { fieldName: "", marker: "" };
+      edit(
+        "Sign",
+        (d) => {
+          made = signPrepare.addSignature(d, request);
+        },
+        false,
+      );
+      try {
+        const sections = steps.slice(0, position).map((s) => s.section!);
+        const tail = writeSection(sections, baseSize, sections[0].prev).bytes;
+        const { byteRange, contents, patched } = signPrepare.locate(tail, made.marker, baseSize);
+        savedAt = position;
+        if (!baseInMemory) return { tail: patched, offset: baseSize, byteRange, contents, fieldName: made.fieldName, info: docInfo() };
+        const whole = new Uint8Array(baseSize + patched.length);
+        base.read(whole, 0, baseSize, 0);
+        whole.set(patched, baseSize);
+        return { tail: whole, offset: 0, byteRange, contents, fieldName: made.fieldName, info: docInfo() };
+      } catch (err) {
+        // No room was found for the signature: the document goes back to how it was.
+        api.undo();
+        steps.length = position;
+        savedAt = position;
+        throw err;
+      }
+    },
+
+    abandonSignature() {
+      requireDoc();
+      if (!position || steps[position - 1].name !== "Sign") throw new Error("There is no unfinished signature to take back");
+      api.undo();
+      steps.length = position;
+      const sections = steps.slice(0, position).map((s) => s.section!);
+      const tail = sections.length ? writeSection(sections, baseSize, sections[0].prev).bytes : new Uint8Array();
+      savedAt = position;
+      if (!baseInMemory) return { append: { offset: baseSize, tail }, reread: "same", info: docInfo() };
+      const bytes = new Uint8Array(baseSize + tail.length);
+      base.read(bytes, 0, baseSize, 0);
+      bytes.set(tail, baseSize);
+      return { bytes, reread: "none", info: docInfo() };
+    },
+
+    security: () => (pendingSecurity === undefined ? securityNow() : { ...securityNow(), pending: true }),
+    checkSecurity: (settings) => security.checkSettings(settings),
+
+    unlock(password) {
+      requireDoc();
+      const before = docPassword;
+      docPassword = password;
+      try {
+        reload();
+      } catch (err) {
+        docPassword = before;
+        reload();
+        // A password that opens nothing at all is turned away like one that only opens the document.
+        if (err instanceof Error && err.message.includes(PASSWORD_REQUIRED)) throw new Error("That is not the document's permissions password");
+        throw err;
+      }
+      if (!securityNow().fullAccess) {
+        docPassword = before;
+        reload();
+        throw new Error("That is not the document's permissions password");
+      }
+      return docInfo();
+    },
+
+    setSecurity(settings) {
+      requireDoc();
+      if (!securityNow().fullAccess) throw new Error("The document's protection can only be changed with its permissions password");
+      if (settings) {
+        const problems = security.checkSettings(settings);
+        if (problems.length) throw new Error(problems[0]);
+      } else if (!securityNow().encrypted && pendingSecurity === undefined) {
+        throw new Error("The document is not protected");
+      }
+      pendingSecurity = settings;
+      return docInfo();
     },
 
     close() {
@@ -582,6 +823,10 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       requireDoc();
       const next = toAccess(source);
       if (replaced) {
+        if (passwordOnceWritten) {
+          docPassword = passwordOnceWritten.password;
+          [pendingSecurity, passwordOnceWritten] = [undefined, null];
+        }
         [base, baseSize, baseInMemory] = [next.access, next.access.size, next.inMemory];
         [steps, position, savedAt] = [[], 0, 0];
         // A rewritten file numbers its objects afresh, and layers are known by those numbers.
@@ -1316,19 +1561,39 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       requireDoc();
       subsetOnSave ||= texts().takeSubsetFlag();
       const current = steps.slice(0, position);
-      const whole = baseInMemory || options.optimize || current.some((s) => s.leavesTraces);
+      const secure = pendingSecurity !== undefined;
+      const rewrite = !!options.optimize || secure || current.some((s) => s.leavesTraces);
       // The open document is never the one written: a second copy of it is
       // loaded for that, so writing cannot disturb the one being edited.
       const copy = openAt(position);
       let result: Omit<SaveResult, "info">;
+      let after: (() => void) | undefined;
       try {
         // A system font embedded for new text is many megabytes until it is
         // cut down to the glyphs actually used.
         if (subsetOnSave) copy.subsetFonts();
+        // A signed file is added to and never rewritten, unless something has to be gone from it for good.
+        const whole = rewrite || (baseInMemory && !isSigned(copy));
         if (whole) {
           // Garbage collection matters: without it, deleted pages would
           // still be recoverable from the saved file.
-          result = { bytes: toBytes(copy.saveToBuffer(SAVE_OPTIONS)), reread: baseInMemory ? "none" : "replaced" };
+          const options = secure ? `${SAVE_OPTIONS},${security.saveOptions(pendingSecurity!)}` : SAVE_OPTIONS;
+          const bytes = toBytes(copy.saveToBuffer(options));
+          result = { bytes, reread: baseInMemory ? "none" : "replaced" };
+          if (secure) {
+            const password = pendingSecurity ? pendingSecurity.permissionsPassword || pendingSecurity.openPassword || undefined : undefined;
+            if (baseInMemory) after = () => restart(bytes, password);
+            else passwordOnceWritten = { password };
+          }
+        } else if (baseInMemory) {
+          const sections = current.map((s) => s.section!);
+          const subset = subsetOnSave ? changesOf(copy) : null;
+          if (subset?.length) sections.push(readSection(subset));
+          const tail = sections.length ? writeSection(sections, baseSize, sections[0].prev).bytes : new Uint8Array();
+          const bytes = new Uint8Array(baseSize + tail.length);
+          base.read(bytes, 0, baseSize, 0);
+          bytes.set(tail, baseSize);
+          result = { bytes, reread: "none" };
         } else {
           // Everything done since the file was opened, as one section to go
           // straight after the original bytes.
@@ -1343,6 +1608,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         copy.destroy();
       }
       savedAt = position;
+      after?.();
       return { ...result, info: docInfo() };
     },
   };

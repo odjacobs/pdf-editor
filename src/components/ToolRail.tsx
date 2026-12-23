@@ -25,6 +25,8 @@ import {
   MoveUpRight,
   Pencil,
   Pilcrow,
+  EyeOff,
+  SquareDashed,
   SquareMousePointer,
   SquareCheck,
   CircleDot,
@@ -36,6 +38,7 @@ import {
   ImagePlus,
   Link2,
   Signature,
+  FileSignature,
   Square,
   StickyNote,
   Strikethrough,
@@ -174,6 +177,13 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
     ],
   },
   {
+    title: "Redact",
+    tools: [
+      { id: "redacttext", label: "Mark text to redact", hint: "Drag over text to mark it; nothing is removed until the redactions are applied (Protect menu)", icon: EyeOff },
+      { id: "redact", label: "Mark area to redact", hint: "Drag a box over what to remove; select marks to move, restyle or delete them", icon: SquareDashed },
+    ],
+  },
+  {
     title: "Fill and sign",
     tools: [
       {
@@ -182,6 +192,7 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
         hint: "Draw or choose a signature, then click to place it",
         icon: Signature,
       },
+      { id: "certsign", label: "Sign with a certificate", hint: "Drag out where the signature should show, then choose the digital ID to sign with", icon: FileSignature },
       { id: "check", label: "Check mark", hint: "Click to place a check mark, for forms without real fields", icon: Check },
       { id: "cross", label: "Cross", hint: "Click to place a cross", icon: X },
     ],

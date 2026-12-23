@@ -29,6 +29,10 @@ import { PageLinks, PageObjects } from "./components/edit/PageEdit";
 import { ReplaceFields } from "./components/edit/ReplaceFields";
 import { useContentEdit } from "./app/useContentEdit";
 import { isFormTool, useForms } from "./app/useForms";
+import { isRedactTool, useProtect } from "./app/useProtect";
+import { useSign } from "./app/useSign";
+import { PlaceSignature, SignaturesPanel } from "./components/sign";
+import { RedactLayer } from "./components/protect/RedactLayer";
 import { FieldsPanel } from "./components/forms/FieldsPanel";
 import { PageFields } from "./components/forms/PageFields";
 import { AttachmentsPanel } from "./components/panels/AttachmentsPanel";
@@ -84,7 +88,7 @@ interface Props {
 const RAIL_WIDTH = 48;
 
 /** What the panel beside the pages can show. */
-const PANELS = { pages: "Pages", bookmarks: "Bookmarks", search: "Search", comments: "Comments", fields: "Form fields", attachments: "Attachments", layers: "Layers" };
+const PANELS = { pages: "Pages", bookmarks: "Bookmarks", search: "Search", comments: "Comments", fields: "Form fields", signatures: "Signatures", attachments: "Attachments", layers: "Layers" };
 type Panel = keyof typeof PANELS;
 
 const sorted = (pages: Iterable<number>) => [...pages].sort((a, b) => a - b);
@@ -93,7 +97,7 @@ const sorted = (pages: Iterable<number>) => [...pages].sort((a, b) => a - b);
 export function Workspace({ engine, active, shell, initial, startUrl, ref }: Props) {
   const dialogs = useDialogs();
   /** The open document, and opening and saving it. */
-  const { doc, unsaved, error, setError, busy, run, applyDoc, load, save, confirmDiscard } = useDocument(engine, dialogs, {
+  const { doc, unsaved, error, setError, busy, run, applyDoc, load, save, sign, confirmDiscard, confirmRewrite } = useDocument(engine, dialogs, {
     opened: () => {
       setSelection(new Set());
       setSelectedAnnot(null);
@@ -281,6 +285,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   const [printing, setPrinting] = useState(false);
   const search = useSearch(engine, pageCount, doc?.revision ?? 0);
   const content = useContentEdit({ engine, doc, run, applyInfo, current, selection, search });
+  const protect = useProtect({ engine, doc, run, applyInfo, askPassword: dialogs.askPassword, confirmRewrite, current, selection, tool, setTool });
+  const certs = useSign({ engine, doc, sign, setError, setTool, goTo: view.goTo, listing: panel === "signatures" });
   const forms = useForms({ engine, doc, run, applyInfo, current, selection, tool, setTool, goTo: view.goTo, listing: panel === "fields" });
   /** Comments are read only while their panel is showing. */
   const comments = useComments(review.source, panel === "comments" ? pageCount : 0, doc?.revision ?? 0);
@@ -506,6 +512,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
       // And Save As to a path, in place of its dialog.
       // And the folder a split goes into, in place of its dialog.
       (window as unknown as { __folderNext?: unknown }).__folderNext = (path: string) => folderNextTo(path);
+      // And the file the next save dialog would have given, without saving.
+      (window as unknown as { __saveNext?: unknown }).__saveNext = (path: string) => saveNextTo(path);
       (window as unknown as { __saveAs?: unknown }).__saveAs = async (path: string) => {
         await saveNextTo(path);
         return handlers.current.save(true);
@@ -544,6 +552,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
       {organize.element}
       {content.element}
       {forms.element}
+      {protect.element}
+      {certs.element}
       {pageDialog === "insert" && doc && (
         <InsertDialog
           pageCount={pageCount}
@@ -625,6 +635,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
             review={review}
             organize={organize.open}
             form={forms.open}
+            protect={protect.open}
+            sign={(kind) => (kind === "panel" ? setPanel("signatures") : certs.open(kind))}
             showComments={showComments}
           />
         }
@@ -644,6 +656,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                   } else setTool(id);
                   content.clear();
                   if (!isFormTool(id)) forms.clear();
+                  if (!isRedactTool(id)) protect.clear();
                 }}
                 palette={PALETTE}
                 color={activeColor}
@@ -699,6 +712,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                 )}
                 {panel === "attachments" && <AttachmentsPanel engine={engine} revision={doc.revision} onSave={saveAttachment} />}
                 {panel === "fields" && <FieldsPanel {...forms.panel} />}
+                {panel === "signatures" && <SignaturesPanel {...certs.panel} />}
                 {panel === "layers" && <LayersPanel engine={engine} revision={doc.revision} onChanged={() => setLayerRevision((n) => n + 1)} />}
               </div>
               <ResizeHandle resizable={thumbPanel} direction="horizontal" hasDivider label="Resize the page panel" />
@@ -756,6 +770,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                     onToggleField={(id) => toggleField(i, id)}
                     onReplaceText={(line, parts) => replaceText(i, line, parts)}
                     onAddText={(box, text, style) => addText(i, box, text, style)}
+                    onRedactText={(quads) => void protect.addTextMark(i, quads)}
                     onMoveText={(paragraph, box) => moveText(i, paragraph, box)}
                   />
                   {tool === "select" && (
@@ -764,6 +779,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                   {tool === "editobjects" && (
                     <PageObjects engine={engine} index={i} page={page} revision={doc.revision} visible={visible} scale={cssScale} turn={view.turn} {...content.objectsOn(i)} />
                   )}
+                  {isRedactTool(tool) && visible && <RedactLayer page={page} scale={cssScale} turn={view.turn} {...protect.marksOn(i)} />}
+                  {tool === "certsign" && visible && <PlaceSignature page={page} turn={view.turn} onPlace={(bounds) => certs.placeAt(i, bounds)} />}
                   {isFormTool(tool) && (
                     <PageFields engine={engine} index={i} page={page} revision={doc.revision} visible={visible} scale={cssScale} turn={view.turn} {...forms.fieldsOn(i)} />
                   )}

@@ -48,6 +48,11 @@ export type Tool =
   | "addpicture"
   | "addtext"
   /** Preparing a form: arranging its fields, or making one of a kind. */
+  /** Marking what to redact: an area, or text dragged over. */
+  | "redact"
+  | "redacttext"
+  /** Dragging out the place for a certificate signature. */
+  | "certsign"
   | "formedit"
   | `form:${FieldType}`
   | "squiggly"
@@ -200,6 +205,8 @@ interface Props {
   onToggleField: (id: number) => void;
   onReplaceText: (line: TextLine | TextParagraph, parts: TextPart[]) => void;
   onAddText: (box: TextBox, text: string, style: TextStyle) => void;
+  /** Text dragged over with the tool for marking text to redact. */
+  onRedactText?: (quads: Quad[]) => void;
   /** Move a paragraph, or wrap it to another width. */
   onMoveText: (paragraph: TextParagraph, box: { at?: Point; width?: number }) => void;
 }
@@ -410,7 +417,7 @@ export function AnnotationLayer(props: Props) {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || editor || tool === "editobjects" || tool === "editlinks" || tool.startsWith("form")) return;
+    if (e.button !== 0 || editor || tool === "editobjects" || tool === "editlinks" || tool === "redact" || tool === "certsign" || tool.startsWith("form")) return;
     const p = toPoint(e);
     const press = { clientX: e.clientX, clientY: e.clientY };
     svg.current!.setPointerCapture(e.pointerId);
@@ -449,7 +456,7 @@ export function AnnotationLayer(props: Props) {
       drag.current = { mode: "path", start: p };
     } else if (PLACE_TOOLS.includes(tool) || tool === "attach" || stampOf(tool)) {
       drag.current = { mode: "place", start: p };
-    } else if (MARKUP[tool] || tool === "replace") {
+    } else if (MARKUP[tool] || tool === "replace" || tool === "redacttext") {
       drag.current = { mode: "text", start: p };
     } else if (tool === "ink") {
       drag.current = { mode: "ink", start: p };
@@ -590,7 +597,8 @@ export function AnnotationLayer(props: Props) {
             text: "",
             target: { create: "Replace", quads: selection.quads },
           });
-        } else if (markup) props.onCreate({ type: markup, quads: selection.quads, color });
+        } else if (tool === "redacttext") props.onRedactText?.(selection.quads);
+        else if (markup) props.onCreate({ type: markup, quads: selection.quads, color });
         else props.onTextSelection(selection);
         break;
       }

@@ -1,0 +1,123 @@
+import { useState } from "react";
+import { Button } from "@astryxdesign/core/Button";
+import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
+import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
+import type { HiddenItem, RedactMark, RedactResult } from "../../engine/protect-types";
+import { countPages, HIDDEN_LABELS, plural } from "./protect";
+import "../organize/organize.css";
+import "./protect.css";
+
+export interface RedactApplyDialogProps {
+  open: boolean;
+  marks: RedactMark[];
+  pageCount: number;
+  /** What else the document holds, when known. */
+  hidden?: HiddenItem[] | null;
+  onApply: (options: { alsoRemoveHidden: boolean }) => void;
+  /** Given once applied. */
+  result?: RedactResult & { leftBehind: { page: number; text: string }[] };
+  onClose: () => void;
+}
+
+/** Confirm applying the redaction marks, then say what was done. */
+export function RedactApplyDialog(props: RedactApplyDialogProps) {
+  return props.open ? <Apply {...props} /> : null;
+}
+
+function Apply({ marks, pageCount, hidden, onApply, result, onClose }: RedactApplyDialogProps) {
+  // Off unless asked for: it takes away comments and attachments, which the user may want to keep.
+  const [alsoRemoveHidden, setAlso] = useState(false);
+  const [started, setStarted] = useState(false);
+  const cautions = (hidden ?? []).flatMap((item) => HIDDEN_LABELS[item.kind].caution ?? []);
+
+  // Not a form: Enter must not start something that cannot be undone.
+  return (
+    <Dialog isOpen purpose="form" width={620} maxHeight="90vh" onOpenChange={(open) => !open && onClose()}>
+      <div className="modal-body organize-body">
+        <DialogHeader title={result ? "Redaction results" : "Apply redactions"} />
+        {result ? (
+          <Result result={result} />
+        ) : (
+          <>
+            <p>
+              {plural(marks.length, "mark")} on {plural(countPages(marks), "page")} of {pageCount.toLocaleString("en-US")} will
+              be applied. What is under them is removed.
+            </p>
+            <p className="protect-warning">
+              This cannot be undone once the document is saved and closed. When saved, the file is rewritten in full, so
+              earlier versions kept inside it are dropped.
+            </p>
+            <CheckboxInput
+              label="Also remove hidden information (metadata, comments, attachments…)"
+              value={alsoRemoveHidden}
+              onChange={setAlso}
+            />
+            {hidden && !hidden.length && <p>No hidden information was found.</p>}
+            {!!hidden?.length && (
+              <ul className="protect-found" aria-label="Hidden information found">
+                {hidden.map((item) => (
+                  <li key={item.kind}>
+                    {HIDDEN_LABELS[item.kind].name}: {item.count.toLocaleString("en-US")}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {alsoRemoveHidden && cautions.map((caution) => <p key={caution} className="protect-caution">{caution}</p>)}
+            <p>
+              The same words may also appear elsewhere: in bookmarks, in comments on other pages, and in file names. Check
+              those too.
+            </p>
+          </>
+        )}
+        <div className="modal-buttons">
+          {result ? (
+            <Button variant="primary" label="Close" onClick={onClose} />
+          ) : (
+            <>
+              <Button label="Cancel" onClick={onClose} />
+              <Button
+                variant="destructive"
+                label={started ? "Applying…" : "Apply redactions"}
+                isDisabled={started || !marks.length}
+                onClick={() => {
+                  setStarted(true);
+                  onApply({ alsoRemoveHidden });
+                }}
+              />
+            </>
+          )}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function Result({ result }: { result: NonNullable<RedactApplyDialogProps["result"]> }) {
+  const { comments, links, fields } = result.alsoRemoved;
+  const incomplete = result.leftBehind.length > 0;
+  return (
+    <>
+      {incomplete && (
+        <div className="protect-failed" role="alert">
+          <strong>The redaction is NOT complete.</strong> This text is still in the document. Do not share the file until it
+          is removed.
+          <ul tabIndex={0} aria-label="Text left behind">
+            {result.leftBehind.map((left, i) => (
+              <li key={i}>
+                Page {left.page + 1}: {left.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <p role="status">
+        {plural(result.applied, "mark")} applied on {plural(result.pages.length, "page")}.
+      </p>
+      <p>
+        Also removed where they touched a redacted area: {plural(comments, "comment")}, {plural(links, "link")} and{" "}
+        {plural(fields, "form field")}.
+      </p>
+      <p>Save the document to write the change to the file.</p>
+    </>
+  );
+}

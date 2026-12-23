@@ -1,6 +1,7 @@
 mod files;
 mod recent;
 mod platform;
+mod sign;
 
 use platform::Platform;
 
@@ -22,6 +23,7 @@ pub fn run() {
     .plugin(tauri_plugin_opener::init())
     .manage(files::Files::default())
     .manage(recent::Recent::default())
+    .manage(sign::commands::Identities::default())
     // Answered from another thread, so that reading never holds up the window.
     .register_asynchronous_uri_scheme_protocol("pdffile", |context, request, responder| {
       let app = context.app_handle().clone();
@@ -40,7 +42,14 @@ pub fn run() {
       recent::recent_files,
       recent::open_recent,
       recent::forget_recent,
-      recent::clear_recent
+      recent::clear_recent,
+      sign::commands::pick_identity_file,
+      sign::commands::sign_identities,
+      sign::commands::sign_open_identity,
+      sign::commands::sign_create_identity,
+      sign::commands::sign_forget_identity,
+      sign::commands::sign_file,
+      sign::commands::sign_verify
     ])
     .on_window_event(|window, event| {
       if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) = event {

@@ -71,7 +71,7 @@ impl Files {
     Picked { id, name, size }
   }
 
-  fn path(&self, id: u32) -> Result<PathBuf, String> {
+  pub(crate) fn path(&self, id: u32) -> Result<PathBuf, String> {
     let held = self.0.lock().unwrap();
     held.1.get(&id).map(|file| file.path.clone()).ok_or_else(|| "That file is not open".to_string())
   }
@@ -95,7 +95,7 @@ impl Files {
   }
 
   /// Stop holding any file at `path` open, before it is written.
-  fn release(&self, path: &Path) {
+  pub(crate) fn release(&self, path: &Path) {
     let same = |other: &Path| other == path || matches!((fs::canonicalize(other), fs::canonicalize(path)), (Ok(a), Ok(b)) if a == b);
     for file in self.0.lock().unwrap().1.values_mut() {
       if file.reader.is_some() && same(&file.path) {
@@ -296,7 +296,7 @@ fn body<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
 
 /// Write a new file beside `dest` and put it in `dest`'s place only once it
 /// is complete, so a failure part-way leaves the old file as it was.
-fn replace(dest: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> Result<u64, String> {
+pub(crate) fn replace(dest: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> Result<u64, String> {
   let mut name = dest.as_os_str().to_owned();
   name.push(".saving");
   let temp = PathBuf::from(name);
@@ -315,7 +315,7 @@ fn replace(dest: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> Resul
 }
 
 /// Why a file could not be written, in words for the person saving it.
-fn why(error: io::Error) -> String {
+pub(crate) fn why(error: io::Error) -> String {
   use crate::platform::{Current, Platform};
   if Current::in_use_elsewhere(&error) {
     "it is open in another program. Close it there and save again, or use Save As to save under another name.".into()

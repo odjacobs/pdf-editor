@@ -1,0 +1,78 @@
+/* Protecting a document. Colors are the ones styles.css takes from the theme;
+   what lies on the page has colors of its own, pages being white. */
+.protect-current { display: flex; flex-direction: column; gap: 6px; }
+.protect-permissions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px 16px; margin: 0; }
+.protect-permissions > div { display: flex; justify-content: space-between; gap: 8px; }
+.protect-permissions dt { color: var(--muted); }
+.protect-permissions dd { margin: 0; }
+.protect-denied { font-weight: 600; }
+.protect-passwords { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.protect-passwords > button { justify-self: start; }
+.protect-group { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.protect-group legend { padding: 0; margin-bottom: 6px; }
+.protect-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.modal-body .protect-warning, .modal-body .protect-caution { color: var(--text); border-left: 3px solid var(--color-warning, #d99a00); padding-left: 8px; }
+.protect-problems { margin: 0; padding-left: 20px; color: var(--color-text-error); }
+.protect-row { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.protect-area { display: flex; flex-direction: column; gap: 4px; }
+.protect-area textarea {
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-element, 4px);
+  padding: 6px 8px;
+  resize: vertical;
+}
+.protect-area textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* Search results: every row is ROW (28px) high. */
+.protect-hits { height: 224px; flex: none; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.protect-hit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 28px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  white-space: nowrap;
+}
+.protect-hit > span { overflow: hidden; text-overflow: ellipsis; white-space: pre; }
+.protect-hit-page { font-weight: 600; color: var(--muted); }
+
+.protect-found { margin: 0; padding-left: 20px; }
+.protect-items { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; max-height: 340px; overflow: auto; }
+.protect-examples { padding-left: 32px; color: var(--muted); font-size: 0.9em; overflow-wrap: anywhere; }
+.protect-failed { border: 2px solid var(--color-text-error); border-radius: 6px; padding: 10px 12px; color: var(--color-text-error); }
+.protect-failed ul { max-height: 180px; overflow: auto; margin: 6px 0 0; padding-left: 20px; color: var(--text); overflow-wrap: anywhere; }
+
+.protect-fill { align-items: center; }
+.swatch.protect-none { background: linear-gradient(to top left, #fff 45%, #d22 45% 55%, #fff 55%); }
+.swatch.protect-none[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 2px; }
+.protect-preview { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.protect-preview > div, .redact-look {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  text-align: center;
+  line-height: 1.1;
+  font-family: Helvetica, Arial, sans-serif;
+}
+.protect-preview > div { border: 1px solid var(--border); }
+.protect-preview figcaption { color: var(--muted); }
+
+/* Redaction marks over a page. Without drawing, only the marks take the pointer. */
+.redact-layer { pointer-events: none; outline: none; }
+.redact-layer.drawing { pointer-events: auto; cursor: crosshair; }
+.redact-layer.over { cursor: pointer; }
+.redact-layer.busy { cursor: progress; }
+.redact-areas { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.redact-areas polygon { fill: #e0202014; stroke: #d11; stroke-width: 1.5; pointer-events: all; }
+.redact-areas polygon.selected { stroke-width: 3; }
+.redact-look { position: absolute; pointer-events: none; outline: 1.5px solid #d11; }
+.redact-box:focus-visible, .redact-box[aria-pressed="true"] { outline: 2px dashed var(--accent); outline-offset: 3px; box-shadow: none; }
+.redact-layer .edit-bar { pointer-events: auto; }

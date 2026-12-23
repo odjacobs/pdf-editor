@@ -1,0 +1,62 @@
+/* Certificate signatures. Colors are the ones styles.css takes from the theme. */
+.sign-scroll { display: flex; flex-direction: column; gap: 16px; max-height: calc(80vh - 230px); min-height: 120px; overflow: auto; padding: 2px; }
+/* Sections keep their height and the box scrolls, rather than squeezing them. */
+.sign-scroll > * { flex: none; }
+.sign-stack { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.sign-stack h3, .sign-scroll h3 { margin: 0; font-size: inherit; font-weight: 600; }
+.sign-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.sign-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sign-group { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.sign-group legend { padding: 0; margin-bottom: 6px; }
+
+.sign-identities { max-height: 220px; overflow: auto; }
+.sign-identity { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; overflow-wrap: anywhere; }
+.sign-badge { padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; }
+.sign-warning { color: var(--text); font-weight: 600; }
+
+/* The page is white whatever the theme, and so is the preview of what goes on it. */
+.sign-preview { margin: 0; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.sign-preview-box { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 96px; padding: 8px; background: #fff; color: #111; border: 1px solid var(--border); border-radius: 4px; }
+.sign-preview-box img { flex: 1 1 0; min-width: 0; max-height: 90px; object-fit: contain; }
+.sign-preview-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; font: 11px/1.35 Helvetica, Arial, sans-serif; overflow-wrap: anywhere; }
+.sign-preview figcaption { color: var(--muted); }
+
+.modal-body .sign-error { color: var(--color-text-error); }
+.sign-failure { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; padding: 10px; border: 2px solid var(--color-text-error); border-radius: 6px; overflow-wrap: anywhere; }
+.modal-body p.sign-failure, .sign-failure strong { color: var(--color-text-error); }
+
+/* Status: the words carry the meaning; shape and color only repeat it. */
+.sign-icon { flex: none; }
+.sign-ok { color: var(--color-text-green, #2e9e5b); }
+.sign-warn { color: var(--color-text-orange, #c77700); }
+.sign-bad { color: var(--color-text-error); }
+.sign-unknown { color: var(--muted); }
+
+/* The panel */
+.sign-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px; border-bottom: 1px solid var(--border); }
+.sign-banner strong { flex: 1 1 140px; min-width: 0; }
+.sign-list { margin: 0; padding: 0; list-style: none; }
+.sign-list > li { border-bottom: 1px solid var(--border); }
+.sign-entry { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.sign-entry:hover { background: var(--color-overlay-hover); }
+.sign-entry:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sign-entry-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.sign-entry-text > span { color: var(--muted); }
+.sign-entry-actions { display: flex; justify-content: flex-end; padding: 0 6px 4px; }
+.sign-heading { margin: 0; padding: 12px 10px 4px; font-size: inherit; font-weight: 600; }
+.sign-empty { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; }
+.sign-empty > span { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.sign-empty small { color: var(--muted); }
+
+/* Details */
+.sign-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.sign-tab { padding: 6px 12px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+.sign-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.sign-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.sign-verdict { display: flex; align-items: flex-start; gap: 8px; }
+.sign-facts { display: grid; grid-template-columns: minmax(90px, max-content) minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+.sign-facts dt { color: var(--muted); }
+.sign-facts dd { margin: 0; overflow-wrap: anywhere; }
+.sign-code { font-family: ui-monospace, Consolas, monospace; user-select: text; }
+.sign-chain { display: flex; flex-direction: column; gap: 14px; margin: 0; padding-left: 20px; }
+.sign-chain .sign-row { margin-top: 6px; }
