@@ -15,6 +15,7 @@ import type {
   Rgb,
   TextLine,
   StampName,
+  FieldType,
   TextBox,
   TextFormat,
   TextParagraph,
@@ -46,6 +47,9 @@ export type Tool =
   /** Not a tool to stay in: choosing it asks for a picture file. */
   | "addpicture"
   | "addtext"
+  /** Preparing a form: arranging its fields, or making one of a kind. */
+  | "formedit"
+  | `form:${FieldType}`
   | "squiggly"
   | "polygon"
   | "polyline"
@@ -406,7 +410,7 @@ export function AnnotationLayer(props: Props) {
   };
 
   const onPointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0 || editor || tool === "editobjects" || tool === "editlinks") return;
+    if (e.button !== 0 || editor || tool === "editobjects" || tool === "editlinks" || tool.startsWith("form")) return;
     const p = toPoint(e);
     const press = { clientX: e.clientX, clientY: e.clientY };
     svg.current!.setPointerCapture(e.pointerId);

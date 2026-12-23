@@ -1,5 +1,6 @@
 import type { AttachmentInfo, LayerInfo } from "./extras";
 import type { DocumentProperties, OutlineNode, PageLink } from "./navigation";
+import type { FieldFormat, FieldProposal, FieldProps, FieldSummary, FormDataFormat, FormField, FormImportResult, NewField, TabOrder } from "./form-types";
 import type { BookmarkPatch, BookmarkPath, EditableLink, ImageCrop, LinkTarget, Matrix, PageObject, ReplaceResult, TextBox } from "./edit-types";
 import type { Background, HeaderFooter, LabelRange, Margins, PageBoxes, PageSize, SplitBy, SplitPart, Stamped, Watermark } from "./organize-types";
 import type { RandomAccess } from "./revisions";
@@ -392,6 +393,35 @@ export interface EngineApi {
   toggleField(page: number, id: number): DocInfo;
   /** Make all annotations and form fields a permanent part of the page content. */
   flatten(): DocInfo;
+
+  /** A page's form fields with everything that can be set about them, in tab order. */
+  formFields(page: number): FormField[];
+  /** Every field of the document, by page and tab order. */
+  allFields(): FieldSummary[];
+  /** Make fields on a page, as one step; `ids` are the new widgets'. */
+  addFields(page: number, items: NewField[]): { info: DocInfo; ids: number[] };
+  /** Change fields of a page, as one step: properties, or where they are. */
+  updateFields(page: number, changes: { id: number; patch: Partial<FieldProps> }[]): DocInfo;
+  deleteFields(page: number, ids: number[]): DocInfo;
+  /** Copies of fields on the same page, moved by `offset`, under new names. */
+  duplicateFields(page: number, ids: number[], offset: Point): { info: DocInfo; ids: number[] };
+  tabOrder(page: number): { order: TabOrder; ids: number[] };
+  setTabOrder(page: number, order: TabOrder, ids?: number[]): DocInfo;
+  /** The names of the calculated fields, in the order they are worked out. */
+  calculationOrder(): string[];
+  setCalculationOrder(names: string[]): DocInfo;
+  /** Places on a page that look as though a field belongs there. Changes nothing. */
+  detectFields(page: number): FieldProposal[];
+  /** What a field with this format would show for a value. */
+  formatSample(format: FieldFormat, value: string): string;
+  /** The fields that carry data, with their values: what exportFormData would write. */
+  formDataSummary(): { name: string; values: string[] }[];
+  /** The form's values alone, as a file of the given kind. */
+  exportFormData(format: FormDataFormat, fileName?: string): Uint8Array;
+  /** Fill the form in from a data file (FDF, XFDF, CSV, tab-separated text or JSON). */
+  importFormData(bytes: Uint8Array, fileName?: string): FormImportResult & { info: DocInfo };
+  /** Put every field back to its default value. */
+  resetForm(): DocInfo;
   /** The text between two points on a page, in reading order. */
   selectText(page: number, from: Point, to: Point): TextSelection;
 

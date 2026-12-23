@@ -19,6 +19,12 @@ import * as organize from "./organize";
 import * as stamping from "./stamping";
 import * as navEdit from "./nav-edit";
 import * as objects from "./objects";
+import * as formData from "./form-data";
+import * as formEdit from "./form-edit";
+import * as formRun from "./form-run";
+import * as detect from "./detect-fields";
+import { formatValue, readScripts, writeScripts } from "./form-script";
+import type { FormImportResult } from "./form-types";
 import { exportFdf, exportXfdf, importFdf, importXfdf, type ImportResult } from "./xfdf";
 import { searchPages } from "./search";
 import type * as MuPDF from "mupdf";
@@ -68,6 +74,9 @@ const SAVE_OPTIONS = "garbage=4,compress=yes,objstms=yes";
 export function createEngine(mupdf: typeof MuPDF): EngineApi {
   stamping.useMupdf(mupdf);
   objects.useMupdf(mupdf);
+  formEdit.useMupdf(mupdf);
+  formEdit.useScripts({ read: readScripts, write: writeScripts, show: formatValue });
+  detect.useMupdf(mupdf);
   let textEditor: ReturnType<typeof createTextEditor> | null = null;
   const texts = () => (textEditor ??= createTextEditor(mupdf));
   let doc: MuPDF.PDFDocument | null = null;
@@ -445,18 +454,42 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     }
   }
 
+  /** What follows a change to field values made in bulk: calculations, then how each field shows its value. Filled in with the script module. */
+  /** After field values changed in bulk: the calculated fields are worked out, and every field showing a value is drawn again. */
+  const afterFormChange = (d: MuPDF.PDFDocument, all = true) => {
+    const { recalculated } = formRun.afterChange(d, []);
+    formEdit.redrawValues(d, all ? null : recalculated);
+  };
+
+  /** A change to how a form is made, as one step. Calculated fields are worked out again, since a change of script or name can change them. */
+  function editForm(name: string, run: (d: MuPDF.PDFDocument) => void, recalculate = false) {
+    return edit(
+      name,
+      (d) => {
+        run(d);
+        if (recalculate) afterFormChange(d, false);
+      },
+      false,
+    );
+  }
+
   function editField(name: string, index: number, id: number, run: (widget: MuPDF.PDFWidget) => void) {
     return edit(
       name,
-      () =>
-        withWidgets(index, (widgets) => {
+      (d) => {
+        const field = withWidgets(index, (widgets) => {
           const widget = widgets.find((w) => annotId(w) === id);
           if (!widget) throw new Error("That form field no longer exists");
           if (widget.isReadOnly()) throw new Error("That form field is read-only");
           run(widget);
           // Changing one widget can change others (radio groups, shared names).
           for (const w of widgets) w.update();
-        }),
+          return widget.getName();
+        });
+        // The fields worked out from this one; then each drawn in its own style, showing its value as its format has it.
+        const { recalculated } = formRun.afterChange(d, [field]);
+        formEdit.redrawValues(d, [field, ...recalculated]);
+      },
       false,
     );
   }
@@ -1025,8 +1058,11 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
 
     setFieldValue(index, id, value) {
       return editField("Fill in field", index, id, (widget) => {
-        if (widget.isText()) widget.setTextValue(value);
-        else if (widget.isChoice()) widget.setChoiceValue(value);
+        if (widget.isText()) {
+          // Refused with the reason when the field's format or range does not allow it.
+          formRun.checkBeforeSet(requireDoc(), widget.getName(), value);
+          widget.setTextValue(value);
+        } else if (widget.isChoice()) widget.setChoiceValue(value);
         else throw new Error("This kind of form field cannot be typed into");
       });
     },
@@ -1042,6 +1078,93 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
 
     flatten() {
       return edit("Flatten", (d) => d.bake(true, true), true, true);
+    },
+
+    formFields: (page) => formEdit.formFields(requireDoc(), page),
+    allFields: () => formEdit.allFields(requireDoc()),
+
+    addFields(page, items) {
+      let ids: number[] = [];
+      const info = editForm("Add form field", (d) => {
+        ids = formEdit.addFields(d, page, items);
+      });
+      return { info, ids };
+    },
+
+    updateFields(page, changes) {
+      if (!changes.length) throw new Error("No change given");
+      const moves = changes.every((c) => Object.keys(c.patch).every((k) => k === "bounds"));
+      const scripts = changes.some((c) => "format" in c.patch || "calculation" in c.patch || "name" in c.patch || "defaultValue" in c.patch);
+      return editForm(
+        moves ? "Move form field" : "Change form field",
+        (d) => {
+          for (const { id, patch } of changes) formEdit.updateField(d, page, id, patch);
+        },
+        scripts,
+      );
+    },
+
+    deleteFields(page, ids) {
+      return editForm("Delete form field", (d) => formEdit.deleteFields(d, page, ids), true);
+    },
+
+    duplicateFields(page, ids, offset) {
+      let made: number[] = [];
+      const info = editForm("Duplicate form field", (d) => {
+        const fields = formEdit.formFields(d, page);
+        const { width, height } = pageSize(d, page);
+        for (const id of ids) {
+          const from = fields.find((f) => f.id === id);
+          if (!from) throw new Error("That form field no longer exists");
+          const [x0, y0, x1, y1] = from.bounds;
+          // Kept on the page, however near the edge the original is.
+          const dx = Math.max(-x0, Math.min(offset[0], width - x1));
+          const dy = Math.max(-y0, Math.min(offset[1], height - y1));
+          // A radio button's copy joins its group; any other copy is a field of its own, under a made-up name.
+          const { id: _id, type, tabIndex: _tab, value: _value, on: _on, bounds: _bounds, name, exportValue: _export, ...props } = from;
+          const [copy] = formEdit.addFields(d, page, [
+            { type, bounds: [x0 + dx, y0 + dy, x1 + dx, y1 + dy], props: { ...props, ...(type === "radio" ? { name } : {}) } },
+          ]);
+          made.push(copy);
+        }
+      });
+      return { info, ids: made };
+    },
+
+    tabOrder: (page) => formEdit.tabOrder(requireDoc(), page),
+    setTabOrder: (page, order, ids) => editForm("Change tab order", (d) => formEdit.setTabOrder(d, page, order, ids)),
+    calculationOrder: () => formEdit.calculationOrder(requireDoc()),
+    setCalculationOrder: (names) => editForm("Change calculation order", (d) => formEdit.setCalculationOrder(d, names), true),
+    detectFields: (page) => detect.detectFields(requireDoc(), page),
+    formatSample: (format, value) => formatValue(format, value).text,
+
+    formDataSummary: () => formData.formDataSummary(requireDoc()).map(({ name, values }) => ({ name, values })),
+    exportFormData: (format, fileName) => formData.exportFormData(requireDoc(), format, fileName),
+
+    importFormData(bytes, fileName) {
+      let result: FormImportResult = { set: 0, skipped: [] };
+      const info = edit(
+        "Import form data",
+        (d) => {
+          result = formData.importFormData(d, bytes, fileName);
+          // Nothing taken in: no undo step for it.
+          if (!result.set) throw new Error(`No field was filled in${result.skipped.length ? `: ${result.skipped[0]}` : ": the file names no field of this form"}`);
+          afterFormChange(d);
+        },
+        false,
+      );
+      return { info, ...result };
+    },
+
+    resetForm() {
+      return edit(
+        "Reset form",
+        (d) => {
+          if (!formData.resetForm(d)) throw new Error("Every field already has its default value");
+          afterFormChange(d);
+        },
+        false,
+      );
     },
 
     selectText(index, from, to) {

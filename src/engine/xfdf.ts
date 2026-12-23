@@ -321,7 +321,7 @@ interface Field {
 const PUSHBUTTON = 1 << 16;
 const EDITABLE_COMBO = 1 << 18;
 
-function formFields(d: Doc): Field[] {
+export function formFields(d: Doc): Field[] {
   const out: Field[] = [];
   const seen = new Set<number>();
   const walk = (node: Obj, prefix: string, depth: number) => {
@@ -349,7 +349,7 @@ const exportOptions = (field: Field) =>
   items(field.node.getInheritable("Opt")).map((o) => (o.isArray() ? str(o.get(0)) : str(o)) ?? "");
 
 /** The fields that carry data, with their values. Signatures and push buttons carry none. */
-function fieldValues(d: Doc): { name: string; type: string; values: string[] }[] {
+export function fieldValues(d: Doc): { name: string; type: string; values: string[] }[] {
   return formFields(d)
     .filter((f) => f.type !== "Sig" && !(f.type === "Btn" && f.flags & PUSHBUTTON))
     .map((field) => {
@@ -371,7 +371,7 @@ function onStates(widget: Obj): string[] {
   return normal.isDictionary() && !normal.isStream() ? entries(normal).map(([k]) => k).filter((k) => k !== "Off") : [];
 }
 
-function setFields(d: Doc, wanted: { name: string; values: string[] }[], skipped: string[]): number {
+export function setFields(d: Doc, wanted: { name: string; values: string[] }[], skipped: string[]): number {
   if (!wanted.length) return 0;
   const fields = new Map<string, Field[]>();
   for (const field of formFields(d)) fields.set(field.name, [...(fields.get(field.name) ?? []), field]);
@@ -766,8 +766,8 @@ function fieldTree(d: Doc): FieldTree {
 }
 
 /** Every markup annotation and form field value in the document, as XFDF. */
-export function exportXfdf(doc: MuPDF.PDFDocument, options: { fileName?: string } = {}): string {
-  const found = markupAnnotations(doc);
+export function exportXfdf(doc: MuPDF.PDFDocument, options: { fileName?: string; fieldsOnly?: boolean } = {}): string {
+  const found = options.fieldsOnly ? [] : markupAnnotations(doc);
   const names = new Map(found.map((f) => [objectNumber(f.ref), f.name]));
   const budget: Budget = { left: EMBED_BUDGET };
   const fields = (node: FieldTree): string =>
@@ -1045,7 +1045,7 @@ function readAnnotation(d: Doc, node: XmlElement, pageCount: number, skipped: st
 }
 
 /** Add the comments and fill in the form values of an XFDF file. Throws, changing nothing, if it is not sound XML. */
-export function importXfdf(doc: MuPDF.PDFDocument, xml: string): ImportResult {
+export function importXfdf(doc: MuPDF.PDFDocument, xml: string, options: { fieldsOnly?: boolean } = {}): ImportResult {
   const root = parseXml(xml);
   if (localName(root.name) !== "xfdf") throw new Error("This is not an XFDF file");
   const skipped: string[] = [];
@@ -1068,6 +1068,7 @@ export function importXfdf(doc: MuPDF.PDFDocument, xml: string): ImportResult {
   for (const section of elements(root)) {
     const kind = localName(section.name);
     if (kind === "annots") {
+      if (options.fieldsOnly) continue;
       for (const node of elements(section)) {
         if (!Object.hasOwn(SUBTYPES, localName(node.name))) {
           skipped.push("Unknown annotation element <" + node.name + "> was ignored");
@@ -1116,7 +1117,7 @@ const pdfString = (value: string) => {
 };
 
 /** Every markup annotation and form field value in the document, as FDF. */
-export function exportFdf(doc: MuPDF.PDFDocument): Uint8Array {
+export function exportFdf(doc: MuPDF.PDFDocument, options: { fileName?: string; fieldsOnly?: boolean } = {}): Uint8Array {
   const encoder = new TextEncoder();
   /** The file's objects; number n is at index n - 1. The first is the catalog. */
   const objects: (Uint8Array[] | null)[] = [null];
@@ -1153,7 +1154,7 @@ export function exportFdf(doc: MuPDF.PDFDocument): Uint8Array {
     return "null";
   };
 
-  const found = markupAnnotations(doc);
+  const found = options.fieldsOnly ? [] : markupAnnotations(doc);
   const numberOf = new Map<number, number>();
   const annots = found.map((f) => {
     const n = reserve();
@@ -1204,6 +1205,7 @@ export function exportFdf(doc: MuPDF.PDFDocument): Uint8Array {
   const fields = [...fieldTree(doc).kids].map(([k, v]) => field(k, v));
   const catalog =
     "<</FDF <<" +
+    (options.fileName ? "/F " + pdfString(options.fileName) + " " : "") +
     (annots.length ? "/Annots [" + annots.map((n) => n + " 0 R").join(" ") + "] " : "") +
     (fields.length ? "/Fields [" + fields.join(" ") + "]" : "") +
     ">>>>";
@@ -1224,7 +1226,7 @@ export function exportFdf(doc: MuPDF.PDFDocument): Uint8Array {
 }
 
 /** Add the comments and fill in the form values of an FDF file. */
-export function importFdf(doc: MuPDF.PDFDocument, bytes: Uint8Array): ImportResult {
+export function importFdf(doc: MuPDF.PDFDocument, bytes: Uint8Array, options: { fieldsOnly?: boolean } = {}): ImportResult {
   if (bytes.length > MAX_FDF) throw new Error("The FDF file is too large");
   const header = new TextDecoder("latin1").decode(bytes.subarray(0, 1024)).indexOf("%FDF-");
   if (header < 0) throw new Error("This is not an FDF file");
@@ -1242,7 +1244,7 @@ export function importFdf(doc: MuPDF.PDFDocument, bytes: Uint8Array): ImportResu
     const skipped: string[] = [];
     const pageCount = doc.countPages();
 
-    const annots = items(fdf.get("Annots")).flatMap((ref, i) => {
+    const annots = (options.fieldsOnly ? [] : items(fdf.get("Annots"))).flatMap((ref, i) => {
       if (!ref.isDictionary()) {
         skipped.push("Annotation " + (i + 1) + ": not a dictionary");
         return [];

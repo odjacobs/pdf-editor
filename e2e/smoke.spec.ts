@@ -91,7 +91,8 @@ test.describe("large files", () => {
     await page.locator(".page-nav input").press("Enter");
     await expect(page.locator(".thumb.current")).toHaveText("5000");
     await drawn(page);
-    expect(await page.locator("*").count()).toBeLessThan(1500);
+    // What grows with the document is the pages and the panel beside them; the menus and tool rail are the same for any file.
+    expect(await page.locator(".viewer *, .side-panel *").count()).toBeLessThan(600);
     expect(errors).toEqual([]);
   });
 

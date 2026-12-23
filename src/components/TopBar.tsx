@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import type { OrganizeKind } from "../app/useOrganize";
+import type { FormKind } from "../app/useForms";
 import { SCALES, type useReview } from "../app/useReview";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import type { OpenDoc } from "../app/useDocument";
@@ -48,6 +49,8 @@ interface Props {
   showComments: () => unknown;
   /** Open one of the dialogs for organizing pages. */
   organize: (kind: OrganizeKind) => unknown;
+  /** Do one of the things in the Form menu. */
+  form: (kind: FormKind) => unknown;
 }
 
 /** A menu row's label, ticked when it is the choice in effect. */
@@ -83,6 +86,7 @@ export function TopBar({
   review,
   showComments,
   organize,
+  form,
 }: Props) {
   const { fit, pageLayout } = view;
   const { zoom, current, goToPage, zoomIn, zoomOut, fitWidth } = view;
@@ -192,6 +196,18 @@ export function TopBar({
                 { label: "Header and footer…", description: "Page numbers, dates, Bates numbers", isDisabled: !doc || busy, onClick: () => void organize("headerFooter") },
                 { label: "Watermark…", isDisabled: !doc || busy, onClick: () => void organize("watermark") },
                 { label: "Background…", isDisabled: !doc || busy, onClick: () => void organize("background") },
+              ]}
+            />
+            <DropdownMenu
+              button={{ label: "Form", variant: "ghost" }}
+              hasChevron={false}
+              menuWidth={300}
+              items={[
+                { label: "Find fields automatically…", description: "Looks for lines and boxes to fill in", isDisabled: !doc || busy, onClick: () => void form("detect") },
+                { type: "divider" },
+                { label: "Export form data…", description: "The values alone, as a file", isDisabled: !doc || busy, onClick: () => void form("export") },
+                { label: "Import form data…", description: "Fill the form in from a file", isDisabled: !doc || busy, onClick: () => void form("import") },
+                { label: "Reset form", description: "Every field back to its default", isDisabled: !doc || busy, onClick: () => void form("reset") },
               ]}
             />
             <DropdownMenu

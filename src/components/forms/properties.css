@@ -1,0 +1,85 @@
+/* The form field dialogs. Colors are the ones styles.css takes from the theme. */
+
+/* A fixed height, so that tab panels scroll and the dialog does not. */
+.fp-dialog { height: min(540px, calc(90vh - 72px)); min-height: 0; }
+.fp-tabs { display: flex; flex: none; gap: 2px; border-bottom: 1px solid var(--border); }
+.fp-tab {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  cursor: pointer;
+}
+.fp-tab[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.fp-tab-broken::after { content: " !"; color: var(--color-text-error); }
+.fp-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fp-panel { flex: 1; min-height: 0; overflow: auto; padding: 2px 4px 2px 2px; }
+.fp-panel[hidden] { display: none; }
+
+.fp-stack { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.fp-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: start; }
+.fp-row { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
+.fp-field { display: flex; flex-direction: column; gap: 4px; }
+.fp-dialog .fp-note, .fp-found legend { margin: 0; color: var(--muted); }
+.fp-dialog .fp-sample { color: var(--text); }
+.fp-red { color: var(--color-text-error); }
+.fp-error, .fp-dialog p.fp-error { margin: 0; color: var(--color-text-error); }
+.fp-warning { margin: 0; padding-left: 18px; color: var(--text); list-style: "⚠ "; }
+.fp-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.fp-field textarea, .fp-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+}
+.fp-field textarea { resize: vertical; }
+.fp-field textarea.fp-code { font-family: "Courier New", Courier, monospace; }
+.fp-input[aria-invalid="true"] { border-color: var(--color-text-error); }
+.fp-button {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.fp-button[aria-pressed="true"] { border-color: var(--accent); }
+.fp-button:disabled { opacity: 0.35; cursor: default; }
+.fp-button:focus-visible, .fp-field textarea:focus-visible, .fp-input:focus-visible, .fp-preview:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.fp-colors, .fp-marks, .fp-list, .fp-found fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.fp-colors legend, .fp-marks legend, .fp-list legend, .fp-found legend { padding: 0; margin-bottom: 6px; }
+.fp-colors, .fp-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.fp-marks label, .fp-custom { display: inline-flex; align-items: center; gap: 4px; }
+.fp-custom input { width: 32px; height: 24px; padding: 0; border: 0; background: none; }
+
+.fp-list { max-height: 180px; overflow: auto; }
+.fp-list > :not(legend) { margin-bottom: 6px; }
+.fp-names { display: flex; flex-wrap: wrap; gap: 6px; max-height: 110px; overflow: auto; padding: 2px; }
+
+.fp-scroll { max-height: 210px; flex: none; overflow: auto; }
+.fp-table { width: 100%; border-collapse: collapse; }
+.fp-table caption { text-align: left; margin-bottom: 4px; }
+.fp-table th, .fp-table td { padding: 3px 6px; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+.fp-table th { font-weight: 500; }
+.fp-table thead th { color: var(--muted); }
+.fp-actions { white-space: nowrap; }
+.fp-actions .fp-button + .fp-button { margin-left: 4px; }
+
+/* What is exported, what was skipped and what was found */
+.fp-preview { max-height: min(200px, 25vh); overflow: auto; margin: 0; }
+.fp-found { display: flex; flex-direction: column; gap: 12px; max-height: calc(90vh - 330px); min-height: 100px; overflow: auto; padding: 2px; }
+.fp-found fieldset > :not(legend) { margin-bottom: 8px; }

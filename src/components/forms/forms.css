@@ -1,0 +1,162 @@
+/* The "Prepare form" mode: fields drawn over white pages, and the list of them
+   beside the pages. The layer also uses edit.css, the panel panels.css. */
+
+/* One tint for each kind of field, on the page and in the list. */
+.kind-text { --tint: #2f6fed; }
+.kind-checkbox { --tint: #148a52; }
+.kind-radio { --tint: #0b8a94; }
+.kind-combo { --tint: #7a4fd6; }
+.kind-list { --tint: #a33fb0; }
+.kind-button { --tint: #b45f06; }
+.kind-signature { --tint: #c4375a; }
+
+.field-layer { cursor: default; }
+.field-layer.over { cursor: move; }
+.field-layer.adding { cursor: crosshair; }
+.field-layer.adding.over { cursor: move; }
+.field-layer:focus { outline: none; }
+
+/* The boxes take no pointer: the layer works out which one is meant. */
+.field-box,
+.field-proposal {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+.field-box {
+  border: 1px solid var(--tint);
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--tint) 16%, transparent);
+  box-shadow: 0 0 0 1px #fff9;
+}
+.field-box.hover { background: color-mix(in srgb, var(--tint) 30%, transparent); }
+.field-box.selected { border-width: 2px; background: color-mix(in srgb, var(--tint) 28%, transparent); }
+.field-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.field-box.unseen {
+  border-style: dashed;
+  background-image: repeating-linear-gradient(45deg, transparent 0 4px, color-mix(in srgb, var(--tint) 45%, transparent) 4px 6px);
+}
+
+/* Dark words with a light edge: the page under them is usually white. */
+.field-content {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  overflow: hidden;
+  font: 11px/13px system-ui, sans-serif;
+  color: #14202e;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff;
+}
+.field-content svg { flex: none; }
+.field-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.field-required { flex: none; color: #c0182b; font-weight: 700; }
+.field-order {
+  position: absolute;
+  left: -7px;
+  top: -7px;
+  min-width: 14px;
+  height: 14px;
+  padding: 0 2px;
+  box-sizing: border-box;
+  border-radius: 7px;
+  font: 700 9px/14px system-ui, sans-serif;
+  text-align: center;
+  color: #fff;
+  background: var(--tint);
+  box-shadow: 0 0 0 1px #fff;
+  z-index: 1;
+}
+
+.field-proposal { border: 1.5px dashed var(--tint); background: color-mix(in srgb, var(--tint) 7%, #fff0); }
+.field-proposal-buttons {
+  position: absolute;
+  right: 0;
+  top: -18px;
+  display: flex;
+  gap: 2px;
+  pointer-events: auto;
+  z-index: 1;
+}
+.field-proposal-buttons button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.field-proposal-buttons button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.field-proposal-buttons button:disabled { opacity: 0.4; cursor: default; }
+
+.field-band,
+.field-ghost { position: absolute; box-sizing: border-box; pointer-events: none; border: 1px dashed var(--accent); }
+.field-band { background: #4c8dff26; }
+.field-ghost { background: #4c8dff1a; box-shadow: 0 0 0 1px #fff; }
+
+.field-guide { position: absolute; pointer-events: none; background: #e5006d; }
+.field-guide.x { top: 0; bottom: 0; width: 1px; }
+.field-guide.y { left: 0; right: 0; height: 1px; }
+
+.field-bar { flex-wrap: wrap; max-width: 300px; }
+
+/* The panel */
+.fields-panel { flex: 1; display: flex; flex-direction: column; width: 100%; height: 100%; min-width: 0; min-height: 0; color: var(--text); }
+.fields-views { flex: none; display: flex; gap: 2px; margin: 6px 6px 0; padding: 2px; border: 1px solid var(--border); border-radius: 6px; }
+.fields-views button {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.fields-views button[aria-pressed="true"] { color: var(--text); background: #4c8dff40; }
+.fields-views button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fields-filter { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px; border-bottom: 1px solid var(--border); }
+.fields-filter input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  font: inherit;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-element, 4px);
+}
+.fields-filter input:focus-visible,
+.fields-order:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fields-count,
+.fields-number { flex: none; color: var(--muted); font-size: var(--font-size-xs, 11px); white-space: nowrap; }
+.fields-panel .panel-row { padding-left: 8px; gap: 6px; }
+.fields-panel .fields-row { padding-left: 18px; }
+.fields-panel .fields-row .panel-title { flex: 1; }
+.fields-heading { font-weight: 600; cursor: default; }
+.fields-page { flex: 1; }
+.fields-order {
+  flex: none;
+  max-width: 110px;
+  height: 22px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: normal;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.fields-icon { flex: none; display: flex; color: color-mix(in srgb, var(--tint) 60%, var(--text)); }
+.fields-calculated { flex: none; color: var(--accent); font-weight: 700; }

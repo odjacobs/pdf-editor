@@ -1,3 +1,4 @@
+import type * as MuPDF from "mupdf";
 import { describe, expect, it } from "vitest";
 import type { TextBox } from "../src/engine/edit-types";
 import { searchPages } from "../src/engine/search";
@@ -68,7 +69,7 @@ describe("formatting replaced text", () => {
   it("sets parts of a line in other faces, sizes and colours", () => {
     const d = open("sample.pdf");
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(0);
+    const page = (d.loadPage(0) as MuPDF.PDFPage);
     const line = ed.readLines(page).find((l) => l.text.includes("quick brown fox"))!;
     ed.replaceLine(d, page, line, [
       { text: "Plain then ", run: 0 },
@@ -99,7 +100,7 @@ describe("formatting replaced text", () => {
   it("sets a paragraph with formatted parts and draws it the same as before", () => {
     const d = open("tier1.pdf");
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(0);
+    const page = (d.loadPage(0) as MuPDF.PDFPage);
     const paragraph = ed.readParagraphs(page).find((p) => p.text.includes("warehouse handbook"))!;
     expect(paragraph.lineCount).toBe(3);
     const parts = formatRange(
@@ -124,7 +125,7 @@ describe("formatting replaced text", () => {
     const baselines = (size: number | null, some = false) => {
       const d = open("tier1.pdf");
       const ed = createTextEditor(mupdf);
-      const page = d.loadPage(1);
+      const page = (d.loadPage(1) as MuPDF.PDFPage);
       const paragraph = ed.readParagraphs(page).find((p) => p.text.includes("warehouse handbook"))!;
       const format = size ? { size } : undefined;
       ed.replaceParagraph(d, page, paragraph, some
@@ -153,7 +154,7 @@ describe("formatting replaced text", () => {
   it("uses the document's own font for a face it has, a standard font otherwise", () => {
     const d = build(THREE_LINES);
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(0);
+    const page = (d.loadPage(0) as MuPDF.PDFPage);
     const line = () => ed.readLines(page).find((l) => /^Hello/.test(l.text))!;
     expect(line().runs.map((r) => r.style.bold)).toEqual([false, true]);
     // Bold asked of the plain run: the line's own bold font has it.
@@ -197,7 +198,7 @@ describe("adding text", () => {
     it("adds wrapped text in each alignment to " + name + ", read back as a paragraph each", () => {
       const d = open(name);
       const ed = createTextEditor(mupdf);
-      const page = d.loadPage(name === "sample.pdf" ? 0 : 2);
+      const page = (d.loadPage(name === "sample.pdf" ? 0 : 2) as MuPDF.PDFPage);
       const count = ed.readParagraphs(page).length;
       for (const [, box, style] of boxes) ed.addText(d, page, box, LOREM, style);
       const paragraphs = ed.readParagraphs(page);
@@ -224,7 +225,7 @@ describe("adding text", () => {
   it("can be edited afterwards", () => {
     const d = open("sample.pdf");
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(0);
+    const page = (d.loadPage(0) as MuPDF.PDFPage);
     ed.addText(d, page, { at: [72, 300], width: 220 }, LOREM, black);
     const added = ed.readParagraphs(page).find((p) => p.text === LOREM)!;
     ed.replaceParagraph(d, page, added, [{ text: LOREM.replace("lazy dog", "sleeping cat"), run: 0 }]);
@@ -238,7 +239,7 @@ describe("adding text", () => {
   it("starts new lines at newlines, breaks a long word, and keeps one line without a width", () => {
     const d = build("");
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(0);
+    const page = (d.loadPage(0) as MuPDF.PDFPage);
     ed.addText(d, page, { at: [50, 50], width: null }, "One line that is not wrapped at all, however long it gets\nand a second", black);
     let lines = ed.readLines(page);
     expect(lines.map((l) => l.text)).toEqual(["One line that is not wrapped at all, however long it gets", "and a second"]);
@@ -259,7 +260,7 @@ describe("adding text", () => {
   it("reports characters no font has", () => {
     const d = build("");
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(0);
+    const page = (d.loadPage(0) as MuPDF.PDFPage);
     expect(() => ed.addText(d, page, { at: [50, 50], width: 100 }, "Tea 茶", black)).toThrow(MISSING_GLYPHS + "茶");
     expect(ed.readLines(page)).toHaveLength(0);
   });
@@ -269,7 +270,7 @@ describe("adding text", () => {
     it("reads upright where asked on a page turned " + rotate + " with a CropBox off the origin", () => {
       const d = build("BT /F1 12 Tf 100 300 Td (Text of the page) Tj ET", { rotate, media: [0, 0, 400, 600], crop: [50, 40, 350, 540] });
       const ed = createTextEditor(mupdf);
-      const page = d.loadPage(0);
+      const page = (d.loadPage(0) as MuPDF.PDFPage);
       expect(page.getBounds().map(Math.round)).toEqual([0, 0, width, height]);
       ed.addText(d, page, { at: [30, 20], width: 150, align: "center" }, LOREM, { ...black, size: 11 });
       const check = (p: Page) => {
@@ -309,7 +310,7 @@ describe("moving and re-wrapping a paragraph", () => {
   it("moves a paragraph and wraps it to a new width", () => {
     const d = open("tier1.pdf");
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(0);
+    const page = (d.loadPage(0) as MuPDF.PDFPage);
     const before = ed.readParagraphs(page);
     const paragraph = before.find((p) => p.text.includes("warehouse handbook"))!;
     ed.setParagraphBox(d, page, paragraph, { at: [300, 400], width: 200 });
@@ -336,7 +337,7 @@ describe("moving and re-wrapping a paragraph", () => {
   it("only moves, or only wraps, when asked for one", () => {
     const d = open("tier1.pdf");
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(3);
+    const page = (d.loadPage(3) as MuPDF.PDFPage);
     const find = () => ed.readParagraphs(page).find((p) => p.text.includes("warehouse handbook"))!;
     const paragraph = find();
     const lines = paragraph.lines.map((l) => l.text);
@@ -360,7 +361,7 @@ describe("moving and re-wrapping a paragraph", () => {
   it("wraps a single line of sample.pdf into a narrow box", () => {
     const d = open("sample.pdf");
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(0);
+    const page = (d.loadPage(0) as MuPDF.PDFPage);
     const paragraph = ed.readParagraphs(page).find((p) => p.text.includes("quick brown fox"))!;
     ed.setParagraphBox(d, page, paragraph, { width: 150 });
     const narrow = ed.readParagraphs(page).find((p) => p.text.includes("quick brown fox"))!;
@@ -375,7 +376,7 @@ describe("moving and re-wrapping a paragraph", () => {
   it("keeps the styles of a paragraph's runs", () => {
     const d = build(THREE_LINES);
     const ed = createTextEditor(mupdf);
-    const page = d.loadPage(0);
+    const page = (d.loadPage(0) as MuPDF.PDFPage);
     const paragraph = ed.readParagraphs(page).find((p) => p.text.startsWith("Hello"))!;
     ed.setParagraphBox(d, page, paragraph, { at: [300, 300], width: 60 });
     const moved = ed.readParagraphs(page).find((p) => p.text.startsWith("Hello"))!;
@@ -390,7 +391,7 @@ describe("replacing in a page", () => {
   const setUp = () => {
     const d = build(THREE_LINES);
     const ed = createTextEditor(mupdf);
-    return { d, ed, page: d.loadPage(0) };
+    return { d, ed, page: (d.loadPage(0) as MuPDF.PDFPage) };
   };
   /** The page's lines from the top down (a rewritten line is drawn last, whatever its place). */
   const textOf = (ed: ReturnType<typeof createTextEditor>, page: Page) =>
@@ -507,7 +508,7 @@ describe("replacing in a page", () => {
     const sample = open("sample.pdf");
     const ed = createTextEditor(mupdf);
     for (let i = 0; i < sample.countPages(); i++) {
-      const page = sample.loadPage(i);
+      const page = (sample.loadPage(i) as MuPDF.PDFPage);
       expect(ed.replaceInPage(sample, page, "FOX", "cat", {}, {}, i)).toEqual({ replaced: 1, skipped: [] });
       expect(ed.replaceInPage(sample, page, "sample page", "Leaf", { matchCase: true })).toEqual({ replaced: 0, skipped: [] });
       expect(ed.replaceInPage(sample, page, "Sample page", "Leaf", { matchCase: true }).replaced).toBe(1);
@@ -518,7 +519,7 @@ describe("replacing in a page", () => {
 
     const tier = open("tier1.pdf");
     const other = createTextEditor(mupdf);
-    const page = tier.loadPage(0);
+    const page = (tier.loadPage(0) as MuPDF.PDFPage);
     const paragraph = other.readParagraphs(page).find((p) => p.text.includes("warehouse handbook"))!;
     const found = searchPages(tier, "e", {}, 0, 1)[0].hits.length;
     const result = other.replaceInPage(tier, page, "e", "E", {});
@@ -541,7 +542,7 @@ describe("replacing in a page", () => {
     for (let round = 0; round < 3; round++) {
       const d = build(content);
       const ed = createTextEditor(mupdf);
-      const page = d.loadPage(0);
+      const page = (d.loadPage(0) as MuPDF.PDFPage);
       const expected = searchPages(d, "the", { wholeWord: true }, 0, 1)[0].hits.filter((h) => h.quads.length === 1).length;
       const start = performance.now();
       const result = ed.replaceInPage(d, page, "the", "every", { wholeWord: true });
