@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { reason } from "./reason";
 import type { Dialogs } from "../components/Dialog";
 import type { EngineClient } from "../engine/client";
 import { PASSWORD_REQUIRED, type DocInfo, type PageInfo } from "../engine/types";
@@ -39,7 +40,7 @@ export async function withPassword<T>(
     try {
       return await attempt(password);
     } catch (err) {
-      if ((err as Error).message !== PASSWORD_REQUIRED) throw err;
+      if (reason(err) !== PASSWORD_REQUIRED) throw err;
       const entered = await dialogs.askPassword({
         title: password === undefined ? "Password required" : "Wrong password",
         message: `Enter the password for ${name}.`,
@@ -75,7 +76,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
       await task();
       return true;
     } catch (err) {
-      setError((err as Error).message);
+      setError(reason(err));
       return false;
     } finally {
       if (showBusy) setBusy(false);
@@ -161,7 +162,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
           onDisk = await writeSave(result, name, target, doc.data, doc.handle);
         } catch (err) {
           setDoc((d) => d && { ...d, unwritten: true });
-          throw new Error(`Could not write ${name}: ${(err as Error).message}`);
+          throw new Error(`Could not write ${name}: ${reason(err)}`);
         }
         setDoc(
           (d) =>

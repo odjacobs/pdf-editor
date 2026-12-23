@@ -20,6 +20,11 @@ pub trait Platform {
   /// Folders that hold the system's installed fonts, most likely first.
   fn font_dirs() -> Vec<PathBuf>;
 
+  /// Whether writing a file failed because another program has it open.
+  fn in_use_elsewhere(_error: &std::io::Error) -> bool {
+    false
+  }
+
   /// The bytes of an installed font, by file name.
   fn system_font(name: &str) -> Result<Vec<u8>, String> {
     Self::font_dirs()

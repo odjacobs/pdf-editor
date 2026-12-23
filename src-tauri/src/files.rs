@@ -311,7 +311,20 @@ fn replace(dest: &Path, fill: impl FnOnce(&mut File) -> io::Result<()>) -> Resul
   if written.is_err() {
     let _ = fs::remove_file(&temp);
   }
-  written.map_err(|e| e.to_string())
+  written.map_err(why)
+}
+
+/// Why a file could not be written, in words for the person saving it.
+fn why(error: io::Error) -> String {
+  use crate::platform::{Current, Platform};
+  if Current::in_use_elsewhere(&error) {
+    "it is open in another program. Close it there and save again, or use Save As to save under another name.".into()
+  } else if error.kind() == io::ErrorKind::PermissionDenied {
+    // What replacing a file that another program holds open is refused with, too.
+    "it is open in another program, or is protected from changes. Close it there and save again, or use Save As to save under another name.".into()
+  } else {
+    error.to_string()
+  }
 }
 
 /// Save a whole document: the request's bytes become the file `dest`.
@@ -367,7 +380,7 @@ pub async fn save_append(app: AppHandle, files: State<'_, Files>, request: Reque
     out.sync_all()?;
     Ok(size)
   })()
-  .map_err(|e: io::Error| e.to_string())?;
+  .map_err(why)?;
   note(&dest);
   Ok(size)
 }

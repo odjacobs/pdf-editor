@@ -41,6 +41,7 @@ import { CommentsPanel } from "./components/comments/CommentsPanel";
 import { useComments } from "./components/comments/useComments";
 import { useReview } from "./app/useReview";
 import { useOrganize } from "./app/useOrganize";
+import { reason } from "./app/reason";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { chooseSaveTarget, onFileDropped, openPath, folderNextTo, pickPdf, readFile, saveNextTo, writePdf, type OpenedFile } from "./platform/files";
 
@@ -248,7 +249,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
         if (file) shell.openFile(file);
       } catch (err) {
         // The desktop app gives its reasons as plain text.
-        throw new Error(typeof err === "string" ? err : (err as Error).message);
+        throw new Error(reason(err));
       } finally {
         setRecent(await listRecent().catch(() => []));
       }

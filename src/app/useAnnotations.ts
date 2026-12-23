@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { reason } from "./reason";
 import type { ApplyInfo } from "./usePageTools";
 import type { OpenDoc, useDocument } from "./useDocument";
 import { isParagraph, FREE_TEXT_SIZE, type Tool } from "../components/AnnotationLayer";
@@ -232,7 +233,7 @@ export function useAnnotations({
       try {
         return await setText();
       } catch (err) {
-        const message = (err as Error).message;
+        const message = reason(err);
         if (!message.startsWith(MISSING_GLYPHS)) throw err;
         const chars = message.slice(MISSING_GLYPHS.length);
         const font = await findSystemFont(chars, tried);

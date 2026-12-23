@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { reason } from "./reason";
 import type { ApplyInfo } from "./usePageTools";
 import { withPassword, type OpenDoc, type useDocument } from "./useDocument";
 import type { Dialogs } from "../components/Dialog";
@@ -154,7 +155,7 @@ export function useOrganize({ engine, dialogs, doc, run, setError, applyInfo, cu
     setPlan(null);
     engine.call("splitPlan", by).then(
       (parts) => mine === asked.current && setPlan(parts),
-      (err) => mine === asked.current && setError((err as Error).message),
+      (err) => mine === asked.current && setError(reason(err)),
     );
   };
 

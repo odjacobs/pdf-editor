@@ -13,4 +13,9 @@ impl Platform for Windows {
     }
     dirs
   }
+
+  fn in_use_elsewhere(error: &std::io::Error) -> bool {
+    // Sharing violation, lock violation, and a file another program has mapped into memory.
+    matches!(error.raw_os_error(), Some(32 | 33 | 1224))
+  }
 }
