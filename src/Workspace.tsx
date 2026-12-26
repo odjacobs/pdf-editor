@@ -47,6 +47,7 @@ import { useSearch } from "./components/search/useSearch";
 import { CommentsPanel } from "./components/comments/CommentsPanel";
 import { useComments } from "./components/comments/useComments";
 import { useReview } from "./app/useReview";
+import { useConvert } from "./app/useConvert";
 import { useOrganize } from "./app/useOrganize";
 import { reason } from "./app/reason";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
@@ -287,6 +288,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   const search = useSearch(engine, pageCount, doc?.revision ?? 0);
   const content = useContentEdit({ engine, doc, run, applyInfo, current, selection, search });
   const protect = useProtect({ engine, doc, run, applyInfo, askPassword: dialogs.askPassword, confirmRewrite, current, selection, tool, setTool });
+  const convert = useConvert({ engine, dialogs, doc, run, applyInfo, current, selection, openFile: shell.openFile });
   const certs = useSign({ engine, doc, sign, setError, setTool, goTo: view.goTo, listing: panel === "signatures" });
   const forms = useForms({ engine, doc, run, applyInfo, current, selection, tool, setTool, goTo: view.goTo, listing: panel === "fields" });
   /** Comments are read only while their panel is showing. */
@@ -573,6 +575,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
       {content.element}
       {forms.element}
       {protect.element}
+      {convert.element}
       {certs.element}
       {pageDialog === "insert" && doc && (
         <InsertDialog
@@ -657,6 +660,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
             organize={organize.open}
             form={forms.open}
             protect={protect.open}
+            convert={convert.open}
             sign={(kind) => (kind === "panel" ? setPanel("signatures") : certs.open(kind))}
             showComments={showComments}
           />

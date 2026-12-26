@@ -1,0 +1,18 @@
+/* Exporting, recognizing text, making a file smaller, and the standards. Colors are the ones styles.css takes from the theme. */
+.convert-options { display: flex; flex-direction: column; gap: 8px; }
+.convert-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 20px; align-items: start; }
+.convert-note { color: var(--muted); margin: 0; }
+.convert-space { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.convert-space th, .convert-space td { padding: 3px 8px; text-align: right; border-bottom: 1px solid var(--border); }
+.convert-space th:first-child, .convert-space td:first-child { text-align: left; }
+.convert-space thead th { color: var(--muted); font-weight: 500; }
+.convert-space tfoot td { font-weight: 600; border-bottom: 0; }
+.convert-problems { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow: auto; }
+.convert-problems li { padding-left: 10px; border-left: 3px solid var(--border); }
+.convert-problems li.stuck { border-left-color: var(--color-text-error, #c0392b); }
+.convert-problems li.loss { border-left-color: var(--color-warning, #d99a00); }
+.convert-problems small { display: block; color: var(--muted); }
+.convert-files { margin: 0; padding: 0; list-style: none; max-height: 180px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.convert-files li { display: flex; justify-content: space-between; gap: 8px; padding: 4px 10px; }
+.convert-files li + li { border-top: 1px solid var(--border); }
+.convert-files span:last-child { color: var(--muted); }

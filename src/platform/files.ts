@@ -156,6 +156,19 @@ export function pickAnyFile(accept = ""): Promise<File | null> {
   });
 }
 
+/** Ask for any number of files, to read: pictures to make pages of. They come in the order the system gives them, which is by name. */
+export function pickFiles(accept = ""): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = accept;
+    input.multiple = true;
+    input.onchange = () => resolve([...(input.files ?? [])]);
+    input.oncancel = () => resolve([]);
+    input.click();
+  });
+}
+
 /** Somewhere to put several new files: a folder on disk, or the browser's downloads. */
 export type Folder = FileSystemDirectoryHandle | NativeFile | "downloads";
 

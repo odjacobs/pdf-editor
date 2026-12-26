@@ -27,7 +27,7 @@ type Doc = MuPDF.PDFDocument;
 type Obj = MuPDF.PDFObject;
 
 /** The key of this app's data: in the catalog's /PieceInfo and in that of each form it makes. */
-const APP = "PdfEditor";
+export const APP = "PdfEditor";
 /** On each content stream and form made here: which kind of thing it is. */
 const MARK = "PdfEditorStamp";
 /** On a stamped page: what /Contents and /Resources were before. */
@@ -155,7 +155,7 @@ const num = (n: number) => String(Math.round(n * 10000) / 10000);
 // ---- Pages -----------------------------------------------------------------
 
 /** A page as the reader sees it. */
-interface View {
+export interface View {
   width: number;
   height: number;
   /** Takes points measured from the visible page's bottom-left, y up, to the page's own coordinates. */
@@ -163,7 +163,7 @@ interface View {
 }
 
 /** Read from the page's entries, as the engine does for page sizes: loading every page would be far too slow. */
-function viewOf(page: Obj): View {
+export function viewOf(page: Obj): View {
   const box = (name: string): number[] | null => {
     const value = page.getInheritable(name);
     if (!value.isArray() || value.length < 4) return null;
@@ -194,7 +194,7 @@ function viewOf(page: Obj): View {
 
 // ---- Content streams -------------------------------------------------------
 
-interface Token {
+export interface Token {
   text: string;
   start: number;
   end: number;
@@ -205,7 +205,7 @@ interface Token {
  * Strings, comments and the data of inline images are stepped over, so that
  * what is inside them is never taken for an operator.
  */
-function tokens(source: string): Token[] {
+export function tokens(source: string): Token[] {
   const found: Token[] = [];
   const word = /[^\0\t\n\f\r ()<>[\]{}/%]*/y;
   let i = 0;
@@ -250,10 +250,10 @@ function latin1(bytes: Uint8Array): string {
   return text;
 }
 
-const readContent = (stream: Obj) => latin1(stream.readStream().asUint8Array());
+export const readContent = (stream: Obj) => latin1(stream.readStream().asUint8Array());
 
 /** What must go before and after some content so that nothing it leaves open reaches what follows. */
-function isolation(streams: Obj[]): { open: string; close: string } {
+export function isolation(streams: Obj[]): { open: string; close: string } {
   let depth = 0;
   let lowest = 0;
   let marked = 0;

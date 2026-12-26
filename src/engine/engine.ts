@@ -21,6 +21,14 @@ import * as navEdit from "./nav-edit";
 import * as objects from "./objects";
 import * as formData from "./form-data";
 import * as security from "./security";
+import * as convert from "./convert";
+import * as layout from "./layout";
+import * as ocr from "./ocr";
+import * as optimizing from "./optimize";
+import * as standards from "./standards";
+import { excelWorkbook } from "./office-excel";
+import { powerPointPresentation } from "./office-powerpoint";
+import { wordDocument } from "./office-word";
 import * as sanitize from "./sanitize";
 import * as redact from "./redact";
 import * as signPrepare from "./sign-prepare";
@@ -80,6 +88,11 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
   stamping.useMupdf(mupdf);
   objects.useMupdf(mupdf);
   sanitize.useMupdf(mupdf);
+  convert.useMupdf(mupdf);
+  layout.useMupdf(mupdf);
+  ocr.useMupdf(mupdf);
+  optimizing.useMupdf(mupdf);
+  standards.useMupdf(mupdf);
   signPrepare.useMupdf(mupdf);
   formEdit.useMupdf(mupdf);
   formEdit.useScripts({ read: readScripts, write: writeScripts, show: formatValue });
@@ -978,6 +991,123 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
 
     extractPart(part) {
       return organize.extractPart(requireDoc(), part);
+    },
+
+    exportImage(page, options) {
+      const d = requireDoc();
+      return convert.exportImage(d, checkIndices([page], d.countPages())[0], options);
+    },
+    pagePictures(page) {
+      const d = requireDoc();
+      return convert.pagePictures(d, checkIndices([page], d.countPages())[0]);
+    },
+    exportText(pages, options) {
+      const d = requireDoc();
+      return convert.exportText(d, checkIndices(pages, d.countPages()), options);
+    },
+    pageLayout(page) {
+      const d = requireDoc();
+      return layout.pageLayout(d, checkIndices([page], d.countPages())[0]);
+    },
+    exportWord(pages, options) {
+      const d = requireDoc();
+      const numbers = checkIndices(pages, d.countPages());
+      const body = layout.bodySize(d, numbers);
+      return wordDocument(numbers.map((n) => layout.pageLayout(d, n, body)), numbers, options, body);
+    },
+    exportExcel(pages, options) {
+      const d = requireDoc();
+      const numbers = checkIndices(pages, d.countPages());
+      const body = layout.bodySize(d, numbers);
+      return excelWorkbook(numbers.map((n) => layout.pageLayout(d, n, body)), numbers, options);
+    },
+    exportPowerPoint(pages, options) {
+      const d = requireDoc();
+      const numbers = checkIndices(pages, d.countPages());
+      if (options.slides === "pictures") {
+        return powerPointPresentation(
+          numbers.map((n) => {
+            const { width, height } = pageSize(d, n);
+            return { width, height, picture: { format: "png" as const, bytes: convert.exportImage(d, n, { format: "png", dpi: options.dpi ?? 150 }) } };
+          }),
+        );
+      }
+      const body = layout.bodySize(d, numbers);
+      return powerPointPresentation(numbers.map((n) => ({ layout: layout.pageLayout(d, n, body) })));
+    },
+    ocrPlan(pages) {
+      const d = requireDoc();
+      return ocr.ocrPlan(d, checkIndices(pages, d.countPages()));
+    },
+    ocrInput(page, dpi) {
+      const d = requireDoc();
+      return ocr.ocrInput(d, checkIndices([page], d.countPages())[0], dpi);
+    },
+    applyOcr(pages) {
+      return edit("Recognize text", (d) => ocr.applyOcr(d, pages), false);
+    },
+    spaceUsed() {
+      requireDoc();
+      const copy = openAt(position);
+      try {
+        // Measured on the file as Save would write it now, not as it was opened.
+        const bytes = toBytes(copy.saveToBuffer(SAVE_OPTIONS));
+        const saved = mupdf.Document.openDocument(bytes, "application/pdf").asPDF()!;
+        try {
+          return optimizing.spaceUsed(saved, bytes.length);
+        } finally {
+          saved.destroy();
+        }
+      } finally {
+        copy.destroy();
+      }
+    },
+    optimize(options) {
+      requireDoc();
+      const measure = (bytes: Uint8Array) => {
+        const d = mupdf.Document.openDocument(bytes, "application/pdf").asPDF()!;
+        try {
+          return optimizing.spaceUsed(d, bytes.length);
+        } finally {
+          d.destroy();
+        }
+      };
+      const plain = openAt(position);
+      let before: import("./convert-types").SpaceUsed;
+      try {
+        // What Save would write now: the fair thing to hold the smaller file against.
+        before = measure(toBytes(plain.saveToBuffer(SAVE_OPTIONS)));
+      } finally {
+        plain.destroy();
+      }
+      const copy = openAt(position);
+      try {
+        const { bytes, images, fonts } = optimizing.optimize(copy, options);
+        return { bytes, before, after: measure(bytes), images, fonts };
+      } finally {
+        copy.destroy();
+      }
+    },
+    checkStandard(standard) {
+      requireDoc();
+      const copy = openAt(position);
+      try {
+        return standards.checkStandard(copy, standard);
+      } finally {
+        copy.destroy();
+      }
+    },
+    convertToStandard(options) {
+      requireDoc();
+      const copy = openAt(position);
+      try {
+        return standards.convertToStandard(copy, options, (bytes) => mupdf.Document.openDocument(bytes, "application/pdf").asPDF()!);
+      } finally {
+        copy.destroy();
+      }
+    },
+    pdfFromImages(images, options) {
+      return convert.pdfFromImages(images, options);
     },
 
     extractPages(indices) {

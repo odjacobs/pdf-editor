@@ -25,11 +25,13 @@
     "lucide-react": "1.86.0",
     "mupdf": "^1.28.6",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@tauri-apps/cli": "^2.13.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@types/node": "^26.6.12",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

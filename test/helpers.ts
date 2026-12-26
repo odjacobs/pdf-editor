@@ -1,8 +1,10 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import * as mupdf from "mupdf";
 import { createEngine } from "../src/engine/engine";
+import { crc32 } from "../src/engine/zip";
 
 export { mupdf };
 
@@ -101,4 +103,74 @@ export function matchesGolden(name: string, got: { width: number; height: number
     pixmap.destroy();
     image.destroy();
   }
+}
+
+// ---- Pages made for a test ---------------------------------------------------
+
+const FONTS = { F1: "Helvetica", F2: "Helvetica-Bold", F3: "Times-Italic", F4: "Courier" } as const;
+
+/** Text set at a place measured from the top-left corner of a US Letter page. */
+export const t = (font: keyof typeof FONTS, size: number, x: number, top: number, text: string, color = "0 g") =>
+  `BT ${color} /${font} ${size} Tf ${x} ${792 - top} Td (${text.replace(/[()]/g, "\\$&")}) Tj ET 0 g\n`;
+/** A line from one place to another, measured the same way. */
+export const rule = (x0: number, top0: number, x1: number, top1: number) => `0.5 w ${x0} ${792 - top0} m ${x1} ${792 - top1} l S\n`;
+
+/** A PDF with a page for each content stream given. */
+export function makePdf(pages: string[], extra?: (doc: InstanceType<typeof mupdf.PDFDocument>, page: InstanceType<typeof mupdf.PDFObject>, n: number) => void): Uint8Array {
+  const doc = new mupdf.PDFDocument();
+  const fonts = doc.newDictionary();
+  for (const [key, name] of Object.entries(FONTS)) fonts.put(key, doc.addSimpleFont(new mupdf.Font(name)));
+  pages.forEach((content, n) => {
+    const resources = doc.newDictionary();
+    resources.put("Font", fonts);
+    const page = doc.addPage([0, 0, 612, 792], 0, resources, content);
+    doc.insertPage(-1, page);
+    extra?.(doc, page, n);
+  });
+  return doc.saveToBuffer("").asUint8Array().slice();
+}
+
+
+// ---- Office files --------------------------------------------------------------
+
+/** The entries of an archive, read by following its directory. */
+export function unzip(bytes: Uint8Array): Map<string, Uint8Array> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const end = bytes.length - 22;
+  if (view.getUint32(end, true) !== 0x06054b50) throw new Error("Not a ZIP archive");
+  const out = new Map<string, Uint8Array>();
+  let at = view.getUint32(end + 16, true);
+  for (let n = view.getUint16(end + 10, true); n > 0; n--) {
+    if (view.getUint32(at, true) !== 0x02014b50) throw new Error("The archive's directory is broken");
+    const [method, crc, packed, size, nameLength] = [view.getUint16(at + 10, true), view.getUint32(at + 16, true), view.getUint32(at + 20, true), view.getUint32(at + 24, true), view.getUint16(at + 28, true)];
+    const local = view.getUint32(at + 42, true);
+    const name = new TextDecoder().decode(bytes.subarray(at + 46, at + 46 + nameLength));
+    const from = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
+    const body = bytes.subarray(from, from + packed);
+    const data = method === 8 ? new Uint8Array(zlib.inflateRawSync(body)) : body;
+    if (data.length !== size || crc32(data) !== crc) throw new Error(`${name} does not unpack to what the archive says it holds`);
+    out.set(name, data);
+    at += 46 + nameLength;
+  }
+  return out;
+}
+
+
+/** The parts of an Office file as text, after checking that each XML part is well formed: every tag closed, in order. */
+export function officeParts(bytes: Uint8Array): Map<string, string> {
+  const parts = new Map<string, string>();
+  for (const [name, data] of unzip(bytes)) {
+    if (!/\.(xml|rels)$/.test(name)) continue;
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(data);
+    const open: string[] = [];
+    for (const [, close, tag, , self] of text.replace(/^<\?xml[^>]*\?>\s*/, "").matchAll(/<(\/?)([A-Za-z_][\w:.-]*)((?:\s+[\w:.-]+="[^"<]*")*)\s*(\/?)>/g)) {
+      if (self) continue;
+      if (!close) open.push(tag);
+      else if (open.pop() !== tag) throw new Error(`${name}: </${tag}> closes nothing`);
+    }
+    if (open.length) throw new Error(`${name}: <${open.pop()}> is never closed`);
+    if (/<(?![/?A-Za-z_])|&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/.test(text)) throw new Error(`${name}: a stray < or &`);
+    parts.set(name, text);
+  }
+  return parts;
 }

@@ -4,6 +4,7 @@ import { Divider } from "@astryxdesign/core/Divider";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import type { OrganizeKind } from "../app/useOrganize";
 import type { FormKind } from "../app/useForms";
+import type { ConvertKind } from "../app/useConvert";
 import type { ProtectKind } from "../app/useProtect";
 import { SCALES, type useReview } from "../app/useReview";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
@@ -58,6 +59,7 @@ interface Props {
   form: (kind: FormKind) => unknown;
   /** Do one of the things in the Protect menu. */
   protect: (kind: ProtectKind) => unknown;
+  convert: (kind: ConvertKind) => unknown;
   /** Sign with a certificate (at a place dragged out, or with nothing shown), or show the signatures there are. */
   sign: (kind: "sign" | "invisible" | "panel") => unknown;
 }
@@ -111,6 +113,7 @@ export function TopBar({
   organize,
   form,
   protect,
+  convert,
   sign,
 }: Props) {
   const { fit, pageLayout } = view;
@@ -124,7 +127,7 @@ export function TopBar({
   const menus: AppMenu[] = [
   {
     label: "File",
-    width: 240,
+    width: 300,
     items: [
       { label: "Open…", keys: "Ctrl+O", onClick: () => void open() },
       { label: "Save", keys: "Ctrl+S", isDisabled: !doc || busy, onClick: () => void save() },
@@ -136,7 +139,7 @@ export function TopBar({
       },
       {
         label: "Save optimized",
-        description: "Rewrite the file as small as it can be",
+        description: "Rewrite the file, leaving out what is no longer used",
         isDisabled: !doc || busy,
         onClick: () => void save(false, true),
       },
@@ -153,6 +156,12 @@ export function TopBar({
         isDisabled: !doc || busy,
         onClick: () => setPageDialog("extract"),
       },
+      { type: "divider" },
+      { label: "Export…", description: "As Word, Excel, PowerPoint, pictures or text", isDisabled: !doc || busy, onClick: () => void convert("export") },
+      { label: "Create PDF from pictures…", isDisabled: busy, onClick: () => void convert("fromPictures") },
+      { label: "Recognize text…", description: "Make scanned pages searchable", isDisabled: !doc || busy, onClick: () => void convert("ocr") },
+      { label: "Reduce file size…", description: "See what takes up the room, and save a smaller copy", isDisabled: !doc || busy, onClick: () => void convert("optimize") },
+      { label: "Save as PDF/A or PDF/X…", description: "For keeping, or for a print shop", isDisabled: !doc || busy, onClick: () => void convert("standard") },
       { type: "divider" },
       { label: "Print…", keys: "Ctrl+P", isDisabled: !doc || busy, onClick: () => void print() },
       { label: "Properties…", keys: "Ctrl+D", isDisabled: !doc, onClick: () => void properties() },
