@@ -253,6 +253,55 @@ describe("converting", () => {
     expect(reopen(result.bytes).needsPassword()).toBe(false);
   });
 
+  // Each of these was found by veraPDF in files this app had called conforming.
+  it("puts right what an outside validator found: the form's flag, unnamed layers, attachments that do not say what they are", () => {
+    const { engine } = openFixture("form.pdf");
+    expect(rules(engine.checkStandard("PDF/A-2b").problems)).toContain("need-appearances");
+    const form = engine.convertToStandard({ standard: "PDF/A-2b" });
+    if (!form.bytes) throw new Error(JSON.stringify(form.remaining));
+    expect(mupdf.Document.openDocument(form.bytes, "application/pdf").asPDF()!.getTrailer().get("Root", "AcroForm", "NeedAppearances").isNull()).toBe(true);
+
+    const layered = openFixture("tier1.pdf").engine;
+    expect(rules(layered.checkStandard("PDF/A-2b").problems)).toContain("layers-unnamed");
+    // The first PDF/A has no layers at all, so nothing is asked of their settings there.
+    expect(rules(layered.checkStandard("PDF/A-1b").problems)).not.toContain("layers-unnamed");
+    const kept = layered.convertToStandard({ standard: "PDF/A-3b", allowLoss: true });
+    if (!kept.bytes) throw new Error(JSON.stringify(kept.remaining));
+    expect(rules(kept.fixed)).toEqual(expect.arrayContaining(["layers-unnamed", "attachment-relationship"]));
+    const made = mupdf.Document.openDocument(kept.bytes, "application/pdf").asPDF()!;
+    const root = made.getTrailer().get("Root");
+    expect(root.get("OCProperties", "D", "Name").asString()).toBe("Layers");
+    // Every attached file says what it is to the document, and the document lists it.
+    const listed = root.get("AF");
+    expect(listed.length).toBeGreaterThan(0);
+    for (let i = 0; i < listed.length; i++) {
+      expect(listed.get(i).get("AFRelationship").asName()).toBe("Unspecified");
+      expect(listed.get(i).get("EF", "F", "Subtype").isName()).toBe(true);
+    }
+    expect(opened(kept.bytes).checkStandard("PDF/A-3b").conforms).toBe(true);
+    validatePdf(kept.bytes);
+  });
+
+  it("leaves out what the file says about itself in empty words, and font lists that may be wrong", () => {
+    const source = mupdf.Document.openDocument(makePdf([t("F1", 12, 72, 700, "Stock count")]), "application/pdf").asPDF()!;
+    const info = source.addObject(source.newDictionary());
+    source.getTrailer().put("Info", info);
+    for (const key of ["Title", "Author", "Subject", "Keywords"]) info.put(key, source.newString(key === "Title" ? "Count" : ""));
+    const engine = opened(source.saveToBuffer("").asUint8Array().slice());
+    const result = engine.convertToStandard({ standard: "PDF/A-2b" });
+    if (!result.bytes) throw new Error(JSON.stringify(result.remaining));
+    const made = mupdf.Document.openDocument(result.bytes, "application/pdf").asPDF()!;
+    expect(made.getTrailer().get("Info", "Title").asString()).toBe("Count");
+    for (const key of ["Author", "Subject", "Keywords"]) expect(made.getTrailer().get("Info", key).isNull()).toBe(true);
+    // The font put in for Helvetica carries no list of its letters.
+    let lists = 0;
+    for (let n = 1; n < made.countObjects(); n++) {
+      const object = made.newIndirect(n);
+      if (object.isDictionary() && object.get("Type").isName() && object.get("Type").asName() === "FontDescriptor" && (!object.get("CharSet").isNull() || !object.get("CIDSet").isNull())) lists++;
+    }
+    expect(lists).toBe(0);
+  });
+
   it("keeps the pictures of a scanned page", () => {
     const text = mupdf.Document.openDocument(makePdf([t("F1", 16, 72, 100, "Every pallet is counted twice.")]), "application/pdf");
     const scan = text.loadPage(0).toPixmap(mupdf.Matrix.scale(2, 2), mupdf.ColorSpace.DeviceGray, false, true);
@@ -276,7 +325,7 @@ describe("converting", () => {
     expect(engine.checkStandard("PDF/A-2b").problems.find((p) => p.rule === "annotation-no-appearance")).toMatchObject({ fixable: true, pages: [0] });
     const result = engine.convertToStandard({ standard: "PDF/A-2b" });
     if (!result.bytes) throw new Error(JSON.stringify(result.remaining));
-    expect(rules(result.fixed)).toEqual(["annotation-no-appearance", "font-not-embedded", "no-output-intent", "not-marked"]);
+    expect(rules(result.fixed)).toEqual(["annotation-no-appearance", "font-not-embedded", "need-appearances", "no-output-intent", "not-marked"]);
     const made = opened(result.bytes);
     expect(made.checkStandard("PDF/A-2b").conforms).toBe(true);
     // Still a form that can be filled in.

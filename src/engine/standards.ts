@@ -211,6 +211,45 @@ const boxOf = (page: Obj, name: string): number[] | null => {
 };
 
 /** All that stands between the document and the standard. */
+/**
+ * Every attached file's description, wherever it is held: in the document's
+ * list of attachments, on a comment that carries a file, or on its own. One
+ * written inside what holds it is given a number of its own when `own` is set,
+ * so that it can be pointed to.
+ */
+function fileSpecs(doc: Doc, own = false): Obj[] {
+  const isSpec = (o: Obj) => o.isDictionary() && o.get("EF").isDictionary();
+  const specs = new Map<number, Obj>();
+  const loose: Obj[] = [];
+  const take = (holder: Obj, key: string | number) => {
+    let spec = holder.get(key as never) as Obj;
+    if (!isSpec(spec)) return;
+    if (!spec.isIndirect()) {
+      if (!own) return void loose.push(spec);
+      spec = doc.addObject(spec);
+      holder.put(key as never, spec);
+    }
+    specs.set(spec.asIndirect(), spec);
+  };
+  const holders: Obj[] = [];
+  for (const [num, object] of objects(doc)) {
+    if (isSpec(object)) specs.set(num, object);
+    else if (object.isDictionary() || object.isArray()) holders.push(object);
+  }
+  // Looked at after the walk: giving a description its own number changes what is being walked.
+  for (const holder of holders) {
+    if (holder.isDictionary()) {
+      take(holder, "FS");
+      const names = holder.get("Names");
+      if (names.isArray()) for (let k = 1; k < names.length; k += 2) take(names, k);
+    } else for (let k = 0; k < holder.length; k++) if (holder.get(k).isDictionary() && !holder.get(k).isIndirect()) take(holder, k);
+  }
+  return [...specs.values(), ...loose];
+}
+
+/** The numbers of the attached files the document says belong to it as a whole. */
+const associated = (doc: Doc): Set<number> => new Set(items(doc.getTrailer().get("Root", "AF")).filter((o) => o.isIndirect()).map((o) => o.asIndirect()));
+
 function look(doc: Doc, standard: Standard, options: Partial<StandardOptions> = {}): Found[] {
   const found: Found[] = [];
   const add = (rule: string, message: string, count: number, rest: Partial<Found> = {}) => void (count > 0 && found.push({ rule, message, count, fixable: !!rest.fix, ...rest }));
@@ -236,6 +275,10 @@ function look(doc: Doc, standard: Standard, options: Partial<StandardOptions> = 
 
   const notEmbedded: { num: number; font: Obj; name: string }[] = [];
   const noUnicode: number[] = [];
+  /** Lists of what a font holds, which have to be exact where they are given. */
+  const lists: { descriptor: Obj; key: string }[] = [];
+  const unlisted: number[] = [];
+  const unmapped: Obj[] = [];
   let transparent = 0;
   let groups: Obj[] = [];
   const softMasked: Obj[] = [];
@@ -259,6 +302,16 @@ function look(doc: Doc, standard: Standard, options: Partial<StandardOptions> = 
       if (!["FontFile", "FontFile2", "FontFile3"].some((key) => resolved.get("DescendantFonts", 0, "FontDescriptor", key).isStream())) notEmbedded.push({ num, font: object, name: nameOf(resolved.get("BaseFont")) });
       else if (standard === "PDF/A-2u" && resolved.get("ToUnicode").isNull() && ordering.isString() && ordering.asString() === "Identity") noUnicode.push(num);
     }
+    if (type === "FontDescriptor") {
+      for (const key of ["CharSet", "CIDSet"]) if (!resolved.get(key).isNull()) lists.push({ descriptor: resolved, key });
+    }
+    if (type === "Font" && /^[A-Z]{6}\+/.test(nameOf(resolved.get("BaseFont")))) {
+      // A font with only some of its letters has to list them, in the first PDF/A.
+      const descriptor = resolved.get("FontDescriptor");
+      if ((subtype === "Type1" || subtype === "MMType1") && descriptor.isDictionary() && !descriptor.get("CharSet").isString()) unlisted.push(num);
+      if (subtype.startsWith("CIDFont") && descriptor.isDictionary() && !descriptor.get("CIDSet").isStream()) unlisted.push(num);
+    }
+    if (type === "Font" && subtype === "CIDFontType2" && resolved.get("CIDToGIDMap").isNull() && resolved.get("FontDescriptor", "FontFile2").isStream()) unmapped.push(resolved);
     if (type === "ExtGState" || (!type && (!resolved.get("CA").isNull() || !resolved.get("ca").isNull() || !resolved.get("BM").isNull()))) {
       const blend = resolved.get("BM");
       const blends = blend.isArray() ? items(blend).map(nameOf) : [nameOf(blend)];
@@ -325,6 +378,14 @@ function look(doc: Doc, standard: Standard, options: Partial<StandardOptions> = 
   if (lost.length) add("font-not-embedded", `Fonts are not in the file, and this app does not have them to put in: ${namesOf(lost)}`, lost.length, { pages: somePages(lost.flatMap((f) => fontPages.get(f.num) ?? [])) });
   if (noUnicode.length) add("font-no-unicode", "Text in some fonts cannot be told back into characters", noUnicode.length, { pages: somePages(noUnicode.flatMap((n) => fontPages.get(n) ?? [])) });
 
+  if (a && !old) {
+    // Later PDF/A does not ask for these lists, only that one that is there be exact; whether it is cannot be told here, so they go.
+    add("font-lists", "Fonts carry lists of their letters that may not be exact", lists.length, { fix: () => lists.forEach(({ descriptor, key }) => descriptor.delete(key)) });
+  } else if (a) {
+    add("font-subset-unlisted", "Fonts that hold only some of their letters do not list which", unlisted.length, { pages: somePages(unlisted.flatMap((n) => fontPages.get(n) ?? [])) });
+  }
+  if (a) add("font-no-glyph-map", "Fonts do not say how their codes lead to their shapes", unmapped.length, { fix: (d) => unmapped.forEach((font) => font.put("CIDToGIDMap", d.newName("Identity"))) });
+
   // Transparency, where the standard is older than it.
   if (old) {
     const way = a ? "PDF/A-2b allows it" : "it has to be flattened in the program the document was made in";
@@ -366,6 +427,44 @@ function look(doc: Doc, standard: Standard, options: Partial<StandardOptions> = 
   }
   if (a && standard !== "PDF/A-3b" && (attachments || !root.get("Names", "EmbeddedFiles").isNull())) {
     add("attachments", "The file has other files attached to it", Math.max(1, attachments), { fix: (d) => void sanitize.remove(d, ["attachments"]), loss: "Attached files are removed" });
+  }
+  if (standard === "PDF/A-3b") {
+    // Attachments are allowed, when each says what it is to the document.
+    const known = associated(doc);
+    const unsaid = fileSpecs(doc).filter((spec) => !spec.get("AFRelationship").isName() || !spec.isIndirect() || !known.has(spec.asIndirect()) || !spec.get("EF", "F", "Subtype").isName() || spec.get("UF").isNull());
+    add("attachment-relationship", "Attached files do not say what they are to the document", unsaid.length, {
+      fix: (d) => {
+        for (const spec of fileSpecs(d, true)) {
+          if (!spec.get("AFRelationship").isName()) spec.put("AFRelationship", d.newName("Unspecified"));
+          if (spec.get("UF").isNull() && spec.get("F").isString()) spec.put("UF", d.newString(spec.get("F").asString()));
+          const file = spec.get("EF", "F");
+          if (file.isStream() && !file.get("Subtype").isName()) file.put("Subtype", d.newName("application/octet-stream"));
+          if (associated(d).has(spec.asIndirect())) continue;
+          const catalog = d.getTrailer().get("Root");
+          if (!catalog.get("AF").isArray()) catalog.put("AF", d.newArray());
+          catalog.get("AF").push(spec);
+        }
+      },
+    });
+  }
+  if (a && !old) {
+    // Layers may stay, with a name for each way of showing them and nothing that switches them by itself.
+    const configs = [root.get("OCProperties", "D"), ...items(root.get("OCProperties", "Configs"))].filter((c) => c.isDictionary());
+    const unnamed = configs.filter((c) => !c.get("Name").isString() || !c.get("Name").asString());
+    add("layers-unnamed", "The layers' settings have no name", unnamed.length, { fix: (d) => unnamed.forEach((c, i) => c.put("Name", d.newString(i ? `Layers ${i + 1}` : "Layers"))) });
+    const automatic = configs.filter((c) => !c.get("AS").isNull());
+    add("layers-automatic", "Layers are switched by themselves for printing, zooming or exporting", automatic.length, {
+      fix: () => automatic.forEach((c) => c.delete("AS")),
+      loss: "Layers stay as they are set when the document is printed or zoomed",
+    });
+  }
+  if (a) {
+    const form = root.get("AcroForm");
+    const asked = form.isDictionary() && form.get("NeedAppearances").isBoolean() && form.get("NeedAppearances").asBoolean();
+    add("need-appearances", "The form asks its reader to draw the fields anew", asked ? 1 : 0, {
+      // Fields that have no look of their own are drawn by the rule for those; the rest keep the look they have, and the file no longer asks.
+      fix: (d) => void d.getTrailer().get("Root", "AcroForm").delete("NeedAppearances"),
+    });
   }
   add("postscript", "The file has PostScript or refers to other files for part of its pages", postscript);
   add("lzw", "Some data is packed in a way the standard does not allow (LZW)", lzw.length, {
@@ -524,6 +623,8 @@ function mark(doc: Doc, standard: Standard, options: StandardOptions, now: Date)
     doc.getTrailer().put("Info", info);
   }
   const text = (key: string) => (info.get(key).isString() ? info.get(key).asString() : "");
+  // An entry that says nothing is left out: the metadata has to say the same as these, and has no way to say nothing.
+  for (const key of ["Title", "Author", "Subject", "Keywords", "Creator", "Producer"]) if (!info.get(key).isNull() && !text(key)) info.delete(key);
   if (!text("CreationDate")) info.put("CreationDate", doc.newString(pdfDate(now)));
   info.put("ModDate", doc.newString(pdfDate(now)));
   if (!text("Producer")) info.put("Producer", doc.newString("PDF Editor"));

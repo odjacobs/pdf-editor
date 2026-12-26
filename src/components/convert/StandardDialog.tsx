@@ -101,7 +101,7 @@ function Standards({ report, onCheck, onConvert, working, refused, onClose }: St
             {losing.length > 0 && !stuck.length && <CheckboxInput label="Convert even so" description="The copy loses what is marked above; the open document keeps it" value={allowLoss} onChange={setAllowLoss} />}
           </>
         )}
-        <p className="convert-note">The check covers what most often keeps a file from a standard: fonts, color, see-through parts, scripts, attachments, comments. It is not a full validation. Where a standard is required of you, put the result through the validator of whoever requires it.</p>
+        <p className="convert-note">The check covers what most often keeps a file from a standard: fonts, color, see-through parts, scripts, attachments, comments. It is not a full validation: a fault inside a font itself, such as a letter whose width the font and the file give differently, is not seen. Where a standard is required of you, put the result through the validator of whoever requires it.</p>
         <div className="modal-buttons">
           <Button variant="primary" label="Convert and save as…" isDisabled={!canConvert} onClick={() => onConvert({ standard, allowLoss, ...(printing ? { intent, bleed: Number(bleed) } : {}) })} />
           <Button label="Close" isDisabled={working} onClick={onClose} />
