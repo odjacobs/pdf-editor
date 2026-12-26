@@ -14,6 +14,7 @@ import type { Rgb, TextStyle } from "../../engine/types";
 import { cssColor } from "../AnnotationLayer";
 import { INK_COLORS, parseNumber, sameColor } from "../organize/helpers";
 import "./format.css";
+import { shortcut } from "../../platform/keys";
 
 const FAMILIES: { value: TextStyle["family"]; label: string }[] = [
   { value: "sans", label: "Sans" },
@@ -74,7 +75,7 @@ export function FormatBar({ value, mixed, onChange, disabled }: FormatBarProps) 
             type="button"
             className="format-button"
             aria-label={label}
-            title={`${label} (${keys})`}
+            title={`${label} (${shortcut(keys)})`}
             aria-pressed={mixed?.[key] ? "mixed" : value[key]}
             disabled={disabled}
             // A mixed selection is made all bold or italic first.

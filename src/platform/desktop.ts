@@ -1,6 +1,8 @@
 /// Integration with the Tauri desktop shell. Everything here is a no-op when
 /// the app runs in an ordinary browser.
 
+import { isApple } from "./keys";
+
 export const isDesktop = "__TAURI_INTERNALS__" in window;
 
 /**
@@ -28,6 +30,27 @@ export function guardWindowClose(mayClose: () => Promise<boolean>): () => void {
   };
 }
 
+/** What the system's own menu bar can ask of the page, on a system that has one outside the window. */
+export type MenuCommand = "undo" | "redo";
+
+/** Call `handler` when an entry of the system's menu bar is chosen that the page must answer. Returns a function that stops it. */
+export function onMenuChosen(handler: (command: MenuCommand) => void): () => void {
+  if (!isDesktop) return () => {};
+  let stopped = false;
+  let stop: (() => void) | undefined;
+  import("@tauri-apps/api/event")
+    .then(({ listen }) => listen<MenuCommand>("menu-chosen", ({ payload }) => handler(payload)))
+    .then((off) => {
+      if (stopped) off();
+      else stop = off;
+    })
+    .catch((err) => console.error("Could not listen to the menu bar", err));
+  return () => {
+    stopped = true;
+    stop?.();
+  };
+}
+
 /** A font to try for characters of some script: a file in the system's font folder. */
 interface FontChoice {
   file: string;
@@ -35,28 +58,24 @@ interface FontChoice {
   index: number;
 }
 
-/** Windows fonts that cover each script the standard fonts do not, best first. */
-const SCRIPT_FONTS: { test: RegExp; fonts: FontChoice[] }[] = [
-  { test: /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/, fonts: [{ file: "malgun.ttf", index: 0 }] },
-  {
-    test: /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f]/,
-    fonts: [
-      { file: "YuGothR.ttc", index: 0 },
-      { file: "msgothic.ttc", index: 0 },
-      { file: "meiryo.ttc", index: 0 },
-    ],
-  },
-  {
-    test: /[\u2e80-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/,
-    fonts: [
-      { file: "msyh.ttc", index: 0 },
-      { file: "simsun.ttc", index: 0 },
-      { file: "msjh.ttc", index: 0 },
-      { file: "YuGothR.ttc", index: 0 },
-      { file: "malgun.ttf", index: 0 },
-    ],
-  },
-];
+const KOREAN = /[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]/;
+const JAPANESE = /[\u3040-\u30ff\u31f0-\u31ff\uff66-\uff9f]/;
+const CHINESE = /[\u2e80-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff00-\uffef]/;
+const files = (...names: string[]): FontChoice[] => names.map((file) => ({ file, index: 0 }));
+
+/** The system's fonts that cover each script the standard fonts do not, best first. Each system names its own. */
+const SCRIPT_FONTS: { test: RegExp; fonts: FontChoice[] }[] = isApple
+  ? [
+      { test: KOREAN, fonts: files("AppleSDGothicNeo.ttc", "AppleGothic.ttf", "AppleMyungjo.ttf") },
+      { test: JAPANESE, fonts: files("ヒラギノ角ゴシック W3.ttc", "ヒラギノ明朝 ProN.ttc", "Arial Unicode.ttf") },
+      // Hiragino Sans GB comes late: it is the one of these that cannot be cut down to the characters used, so it adds megabytes to the file.
+      { test: CHINESE, fonts: files("STHeiti Light.ttc", "Songti.ttc", "PingFang.ttc", "ヒラギノ角ゴシック W3.ttc", "AppleSDGothicNeo.ttc", "Arial Unicode.ttf", "Hiragino Sans GB.ttc") },
+    ]
+  : [
+      { test: KOREAN, fonts: files("malgun.ttf") },
+      { test: JAPANESE, fonts: files("YuGothR.ttc", "msgothic.ttc", "meiryo.ttc") },
+      { test: CHINESE, fonts: files("msyh.ttc", "simsun.ttc", "msjh.ttc", "YuGothR.ttc", "malgun.ttf") },
+    ];
 
 /** The kinds of address a link in a document may open: web pages and mail. Anything else (programs, files, scripts) is refused. */
 export const canOpen = (address: string) => /^(https?:\/\/|mailto:)/i.test(address.trim());

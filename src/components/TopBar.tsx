@@ -10,11 +10,15 @@ import { Toolbar } from "@astryxdesign/core/Toolbar";
 import type { OpenDoc } from "../app/useDocument";
 import type { RecentFile } from "../platform/recent";
 import type { useViewport } from "../app/useViewport";
+import { shortcut } from "../platform/keys";
+import { hasMenuBar, showInMenuBar, type AppMenu, type MenuEntry } from "../platform/menu";
 
-/** A keyboard shortcut, shown at the end of a menu row. */
-const key = (keys: string) => <span className="menu-key">{keys}</span>;
+/** A keyboard shortcut, shown at the end of a menu row. `onApple` is the shortcut there, when it is another one. */
+const key = (keys: string, onApple?: string) => <span className="menu-key">{shortcut(keys, onApple)}</span>;
 
 interface Props {
+  /** Whether this is the document in front: the one whose menus a system menu bar shows. */
+  active: boolean;
   doc: OpenDoc | null;
   busy: boolean;
   unsaved: boolean;
@@ -61,8 +65,22 @@ interface Props {
 /** A menu row's label, ticked when it is the choice in effect. */
 const ticked = (on: boolean, label: string) => (on ? `✓ ${label}` : `   ${label}`);
 
+/** A menu entry as a row of a menu drawn in the window. */
+const row = (entry: MenuEntry) =>
+  "type" in entry
+    ? entry
+    : {
+        label: entry.ticked !== undefined ? ticked(entry.ticked, entry.label) : entry.padded ? `   ${entry.label}` : entry.label,
+        description: entry.description,
+        endContent: entry.keys ? key(entry.keys, entry.keysOnApple) : undefined,
+        variant: entry.destructive ? ("destructive" as const) : undefined,
+        isDisabled: entry.isDisabled,
+        onClick: entry.onClick,
+      };
+
 /** The bar across the top: the File and Edit menus, zoom, page number, rotation and status. */
 export function TopBar({
+  active,
   doc,
   busy,
   unsaved,
@@ -102,6 +120,202 @@ export function TopBar({
 
   const pagesLabel = targets.length === 1 ? "page" : `${targets.length} pages`;
 
+  /** The menus, the same whether they are drawn in this bar or handed to the system's menu bar. */
+  const menus: AppMenu[] = [
+  {
+    label: "File",
+    width: 240,
+    items: [
+      { label: "Open…", keys: "Ctrl+O", onClick: () => void open() },
+      { label: "Save", keys: "Ctrl+S", isDisabled: !doc || busy, onClick: () => void save() },
+      {
+        label: "Save as…",
+        keys: "Ctrl+Shift+S",
+        isDisabled: !doc || busy,
+        onClick: () => void save(true),
+      },
+      {
+        label: "Save optimized",
+        description: "Rewrite the file as small as it can be",
+        isDisabled: !doc || busy,
+        onClick: () => void save(false, true),
+      },
+      { type: "divider" },
+      {
+        label: "Insert pages…",
+        description: "From another PDF",
+        isDisabled: !doc || busy,
+        onClick: () => setPageDialog("insert"),
+      },
+      {
+        label: "Extract pages…",
+        description: "Save as a new PDF",
+        isDisabled: !doc || busy,
+        onClick: () => setPageDialog("extract"),
+      },
+      { type: "divider" },
+      { label: "Print…", keys: "Ctrl+P", isDisabled: !doc || busy, onClick: () => void print() },
+      { label: "Properties…", keys: "Ctrl+D", isDisabled: !doc, onClick: () => void properties() },
+      ...(recent.length
+        ? [
+            { type: "divider" as const },
+            ...recent.slice(0, 8).map((file) => ({
+              label: file.name,
+              description: file.exists ? file.folder || undefined : "No longer there",
+              onClick: () => void openRecent(file.key),
+            })),
+            { label: "Clear recent files", onClick: () => void clearRecent() },
+          ]
+        : []),
+    ],
+  },
+  {
+    label: "Edit",
+    width: 240,
+    items: [
+      { label: "Undo", system: "undo", keys: "Ctrl+Z", isDisabled: !doc?.canUndo, onClick: () => void undo() },
+      { label: "Redo", system: "redo", keys: "Ctrl+Y", keysOnApple: "Ctrl+Shift+Z", isDisabled: !doc?.canRedo, onClick: () => void redo() },
+      { type: "divider" },
+      { label: "Copy", system: "copy", keys: "Ctrl+C", isDisabled: !textSelection, onClick: () => void copy() },
+      {
+        label: "Paste",
+        system: "paste",
+        keys: "Ctrl+V",
+        isDisabled: !doc,
+        onClick: () => void paste(),
+      },
+      { type: "divider" },
+      { label: "Find…", keys: "Ctrl+F", isDisabled: !doc, onClick: () => void find() },
+      { type: "divider" },
+      {
+        label: deleteTarget ? `Delete ${deleteTarget}…` : "Delete…",
+        keys: "Del",
+        destructive: true,
+        isDisabled: !deleteTarget,
+        onClick: () => void confirmDelete(),
+      },
+    ],
+  },
+  {
+    label: "Pages",
+    width: 280,
+    items: [
+      { label: "Combine files…", description: "Add other PDFs to this one", isDisabled: !doc || busy, onClick: () => void organize("merge") },
+      { label: "Split…", description: "Into several files", isDisabled: !doc || busy, onClick: () => void organize("split") },
+      { type: "divider" },
+      { label: "Insert blank pages…", isDisabled: !doc || busy, onClick: () => void organize("blank") },
+      { label: "Replace pages…", description: "With pages of another PDF", isDisabled: !doc || busy, onClick: () => void organize("replace") },
+      { label: "Crop…", isDisabled: !doc || busy, onClick: () => void organize("crop") },
+      { label: "Change page size…", isDisabled: !doc || busy, onClick: () => void organize("resize") },
+      { label: "Number pages…", description: "The page numbers readers see, such as i, ii, iii", isDisabled: !doc || busy, onClick: () => void organize("labels") },
+      { type: "divider" },
+      { label: "Header and footer…", description: "Page numbers, dates, Bates numbers", isDisabled: !doc || busy, onClick: () => void organize("headerFooter") },
+      { label: "Watermark…", isDisabled: !doc || busy, onClick: () => void organize("watermark") },
+      { label: "Background…", isDisabled: !doc || busy, onClick: () => void organize("background") },
+    ],
+  },
+  {
+    label: "Form",
+    width: 300,
+    items: [
+      { label: "Find fields automatically…", description: "Looks for lines and boxes to fill in", isDisabled: !doc || busy, onClick: () => void form("detect") },
+      { type: "divider" },
+      { label: "Export form data…", description: "The values alone, as a file", isDisabled: !doc || busy, onClick: () => void form("export") },
+      { label: "Import form data…", description: "Fill the form in from a file", isDisabled: !doc || busy, onClick: () => void form("import") },
+      { label: "Reset form", description: "Every field back to its default", isDisabled: !doc || busy, onClick: () => void form("reset") },
+    ],
+  },
+  {
+    label: "Protect",
+    width: 320,
+    items: [
+      { label: "Protect with a password…", description: "And choose what readers may do", isDisabled: !doc || busy, onClick: () => void protect("security") },
+      { type: "divider" },
+      { label: "Find text to redact…", description: "Words, patterns such as email addresses", isDisabled: !doc || busy, onClick: () => void protect("find") },
+      { label: "Mark pages for redaction", description: "The pages selected, or this one", isDisabled: !doc || busy, onClick: () => void protect("pages") },
+      { label: "Apply redactions…", description: "Remove what is marked, for good", isDisabled: !doc || busy, onClick: () => void protect("apply") },
+      { type: "divider" },
+      { label: "Remove hidden information…", description: "Metadata, comments, attachments and more", isDisabled: !doc || busy, onClick: () => void protect("hidden") },
+      { type: "divider" },
+      { label: "Sign with a certificate…", description: "Drag out where the signature should show", isDisabled: !doc || busy, onClick: () => void sign("sign") },
+      { label: "Sign without a visible signature…", description: "Nothing is added to any page", isDisabled: !doc || busy, onClick: () => void sign("invisible") },
+      { label: "Show signatures", description: "Who signed, and whether it still holds", isDisabled: !doc, onClick: () => void sign("panel") },
+    ],
+  },
+  {
+    label: "Comment",
+    width: 300,
+    items: [
+      { label: "Show comments", padded: true, isDisabled: !doc, onClick: () => void showComments() },
+      {
+        label: "Your name…", padded: true,
+        description: review.author ? `Comments you add are signed “${review.author}”` : "Comments you add are not signed yet",
+        onClick: () => void review.askAuthor(),
+      },
+      { type: "divider" },
+      { label: "Import comments…", padded: true, description: "From an XFDF or FDF file", isDisabled: !doc || busy, onClick: () => void review.importComments() },
+      { label: "Export comments as XFDF…", padded: true, isDisabled: !doc || busy, onClick: () => void review.exportComments("xfdf") },
+      { label: "Export comments as FDF…", padded: true, isDisabled: !doc || busy, onClick: () => void review.exportComments("fdf") },
+      { label: "Save a summary of comments…", padded: true, isDisabled: !doc || busy, onClick: () => void review.saveSummary() },
+      { type: "divider" },
+      ...SCALES.map(({ label, scale }) => ({
+        label: `Measure in: ${label.toLowerCase()}`,
+        ticked: review.scale.unit === scale.unit && Math.abs(review.scale.pointsPerUnit - scale.pointsPerUnit) < 1e-9,
+        onClick: () => review.setScale(scale),
+      })),
+      {
+        label: "Measure to a scale…",
+        ticked: !SCALES.some(({ scale }) => review.scale.unit === scale.unit && Math.abs(review.scale.pointsPerUnit - scale.pointsPerUnit) < 1e-9),
+        description: "For drawings: what an inch on the page stands for",
+        onClick: () => void review.askScale(),
+      },
+    ],
+  },
+  {
+    label: "View",
+    width: 260,
+    items: [
+      { label: "Fit page", ticked: fit === "page", keys: "Ctrl+0", isDisabled: !doc, onClick: () => view.fitTo("page") },
+      { label: "Fit width", ticked: fit === "width", keys: "Ctrl+2", isDisabled: !doc, onClick: () => view.fitTo("width") },
+      { label: "Actual size", ticked: fit === "none" && Math.abs(zoom - 1) < 0.001, keys: "Ctrl+1", isDisabled: !doc, onClick: () => view.changeZoom(1) },
+      { type: "divider" },
+      {
+        label: "Scroll through pages",
+        ticked: pageLayout.continuous,
+        isDisabled: !doc,
+        onClick: () => view.changeLayout({ ...pageLayout, continuous: true }),
+      },
+      {
+        label: "One page at a time",
+        ticked: !pageLayout.continuous,
+        isDisabled: !doc,
+        onClick: () => view.changeLayout({ ...pageLayout, continuous: false }),
+      },
+      {
+        label: "Two pages side by side",
+        ticked: pageLayout.across === 2,
+        isDisabled: !doc,
+        onClick: () => view.changeLayout({ ...pageLayout, across: pageLayout.across === 2 ? 1 : 2 }),
+      },
+      { type: "divider" },
+      {
+        label: "Turn view clockwise", padded: true,
+        description: "For viewing only; the file is not changed",
+        keys: "Ctrl+Shift++",
+        isDisabled: !doc,
+        onClick: () => view.turnView(1),
+      },
+      { label: "Turn view counterclockwise", padded: true, keys: "Ctrl+Shift+-", isDisabled: !doc, onClick: () => view.turnView(-1) },
+      { type: "divider" },
+      { label: "Full screen", padded: true, keys: "F11", keysOnApple: "Ctrl+L", isDisabled: !doc, onClick: () => void fullScreen() },
+    ],
+  },
+  ];
+  // The window in front owns the system's menu bar, where there is one.
+  useEffect(() => {
+    if (active) showInMenuBar(menus);
+  });
+
   return (
     <div className="bars">
       <Toolbar
@@ -111,201 +325,19 @@ export function TopBar({
         className="bar"
         startContent={
           <>
-            <DropdownMenu
-              button={{ label: "File", variant: "ghost" }}
-              hasChevron={false}
-              menuWidth={240}
-              items={[
-                { label: "Open…", endContent: key("Ctrl+O"), onClick: () => void open() },
-                { label: "Save", endContent: key("Ctrl+S"), isDisabled: !doc || busy, onClick: () => void save() },
-                {
-                  label: "Save as…",
-                  endContent: key("Ctrl+Shift+S"),
-                  isDisabled: !doc || busy,
-                  onClick: () => void save(true),
-                },
-                {
-                  label: "Save optimized",
-                  description: "Rewrite the file as small as it can be",
-                  isDisabled: !doc || busy,
-                  onClick: () => void save(false, true),
-                },
-                { type: "divider" },
-                {
-                  label: "Insert pages…",
-                  description: "From another PDF",
-                  isDisabled: !doc || busy,
-                  onClick: () => setPageDialog("insert"),
-                },
-                {
-                  label: "Extract pages…",
-                  description: "Save as a new PDF",
-                  isDisabled: !doc || busy,
-                  onClick: () => setPageDialog("extract"),
-                },
-                { type: "divider" },
-                { label: "Print…", endContent: key("Ctrl+P"), isDisabled: !doc || busy, onClick: () => void print() },
-                { label: "Properties…", endContent: key("Ctrl+D"), isDisabled: !doc, onClick: () => void properties() },
-                ...(recent.length
-                  ? [
-                      { type: "divider" as const },
-                      ...recent.slice(0, 8).map((file) => ({
-                        label: file.name,
-                        description: file.exists ? file.folder || undefined : "No longer there",
-                        onClick: () => void openRecent(file.key),
-                      })),
-                      { label: "Clear recent files", onClick: () => void clearRecent() },
-                    ]
-                  : []),
-              ]}
-            />
-            <DropdownMenu
-              button={{ label: "Edit", variant: "ghost" }}
-              hasChevron={false}
-              menuWidth={240}
-              items={[
-                { label: "Undo", endContent: key("Ctrl+Z"), isDisabled: !doc?.canUndo, onClick: () => void undo() },
-                { label: "Redo", endContent: key("Ctrl+Y"), isDisabled: !doc?.canRedo, onClick: () => void redo() },
-                { type: "divider" },
-                { label: "Copy", endContent: key("Ctrl+C"), isDisabled: !textSelection, onClick: () => void copy() },
-                {
-                  label: "Paste",
-                  endContent: key("Ctrl+V"),
-                  isDisabled: !doc,
-                  onClick: () => void paste(),
-                },
-                { type: "divider" },
-                { label: "Find…", endContent: key("Ctrl+F"), isDisabled: !doc, onClick: () => void find() },
-                { type: "divider" },
-                {
-                  label: deleteTarget ? `Delete ${deleteTarget}…` : "Delete…",
-                  endContent: key("Del"),
-                  variant: "destructive",
-                  isDisabled: !deleteTarget,
-                  onClick: () => void confirmDelete(),
-                },
-              ]}
-            />
-            <DropdownMenu
-              button={{ label: "Pages", variant: "ghost" }}
-              hasChevron={false}
-              menuWidth={280}
-              items={[
-                { label: "Combine files…", description: "Add other PDFs to this one", isDisabled: !doc || busy, onClick: () => void organize("merge") },
-                { label: "Split…", description: "Into several files", isDisabled: !doc || busy, onClick: () => void organize("split") },
-                { type: "divider" },
-                { label: "Insert blank pages…", isDisabled: !doc || busy, onClick: () => void organize("blank") },
-                { label: "Replace pages…", description: "With pages of another PDF", isDisabled: !doc || busy, onClick: () => void organize("replace") },
-                { label: "Crop…", isDisabled: !doc || busy, onClick: () => void organize("crop") },
-                { label: "Change page size…", isDisabled: !doc || busy, onClick: () => void organize("resize") },
-                { label: "Number pages…", description: "The page numbers readers see, such as i, ii, iii", isDisabled: !doc || busy, onClick: () => void organize("labels") },
-                { type: "divider" },
-                { label: "Header and footer…", description: "Page numbers, dates, Bates numbers", isDisabled: !doc || busy, onClick: () => void organize("headerFooter") },
-                { label: "Watermark…", isDisabled: !doc || busy, onClick: () => void organize("watermark") },
-                { label: "Background…", isDisabled: !doc || busy, onClick: () => void organize("background") },
-              ]}
-            />
-            <DropdownMenu
-              button={{ label: "Form", variant: "ghost" }}
-              hasChevron={false}
-              menuWidth={300}
-              items={[
-                { label: "Find fields automatically…", description: "Looks for lines and boxes to fill in", isDisabled: !doc || busy, onClick: () => void form("detect") },
-                { type: "divider" },
-                { label: "Export form data…", description: "The values alone, as a file", isDisabled: !doc || busy, onClick: () => void form("export") },
-                { label: "Import form data…", description: "Fill the form in from a file", isDisabled: !doc || busy, onClick: () => void form("import") },
-                { label: "Reset form", description: "Every field back to its default", isDisabled: !doc || busy, onClick: () => void form("reset") },
-              ]}
-            />
-            <DropdownMenu
-              button={{ label: "Protect", variant: "ghost" }}
-              hasChevron={false}
-              menuWidth={320}
-              items={[
-                { label: "Protect with a password…", description: "And choose what readers may do", isDisabled: !doc || busy, onClick: () => void protect("security") },
-                { type: "divider" },
-                { label: "Find text to redact…", description: "Words, patterns such as email addresses", isDisabled: !doc || busy, onClick: () => void protect("find") },
-                { label: "Mark pages for redaction", description: "The pages selected, or this one", isDisabled: !doc || busy, onClick: () => void protect("pages") },
-                { label: "Apply redactions…", description: "Remove what is marked, for good", isDisabled: !doc || busy, onClick: () => void protect("apply") },
-                { type: "divider" },
-                { label: "Remove hidden information…", description: "Metadata, comments, attachments and more", isDisabled: !doc || busy, onClick: () => void protect("hidden") },
-                { type: "divider" },
-                { label: "Sign with a certificate…", description: "Drag out where the signature should show", isDisabled: !doc || busy, onClick: () => void sign("sign") },
-                { label: "Sign without a visible signature…", description: "Nothing is added to any page", isDisabled: !doc || busy, onClick: () => void sign("invisible") },
-                { label: "Show signatures", description: "Who signed, and whether it still holds", isDisabled: !doc, onClick: () => void sign("panel") },
-              ]}
-            />
-            <DropdownMenu
-              button={{ label: "Comment", variant: "ghost" }}
-              hasChevron={false}
-              menuWidth={300}
-              items={[
-                { label: "   Show comments", isDisabled: !doc, onClick: () => void showComments() },
-                {
-                  label: "   Your name…",
-                  description: review.author ? `Comments you add are signed “${review.author}”` : "Comments you add are not signed yet",
-                  onClick: () => void review.askAuthor(),
-                },
-                { type: "divider" },
-                { label: "   Import comments…", description: "From an XFDF or FDF file", isDisabled: !doc || busy, onClick: () => void review.importComments() },
-                { label: "   Export comments as XFDF…", isDisabled: !doc || busy, onClick: () => void review.exportComments("xfdf") },
-                { label: "   Export comments as FDF…", isDisabled: !doc || busy, onClick: () => void review.exportComments("fdf") },
-                { label: "   Save a summary of comments…", isDisabled: !doc || busy, onClick: () => void review.saveSummary() },
-                { type: "divider" },
-                ...SCALES.map(({ label, scale }) => ({
-                  label: ticked(review.scale.unit === scale.unit && Math.abs(review.scale.pointsPerUnit - scale.pointsPerUnit) < 1e-9, `Measure in: ${label.toLowerCase()}`),
-                  onClick: () => review.setScale(scale),
-                })),
-                {
-                  label: ticked(!SCALES.some(({ scale }) => review.scale.unit === scale.unit && Math.abs(review.scale.pointsPerUnit - scale.pointsPerUnit) < 1e-9), "Measure to a scale…"),
-                  description: "For drawings: what an inch on the page stands for",
-                  onClick: () => void review.askScale(),
-                },
-              ]}
-            />
-            <DropdownMenu
-              button={{ label: "View", variant: "ghost" }}
-              hasChevron={false}
-              menuWidth={260}
-              items={[
-                { label: ticked(fit === "page", "Fit page"), endContent: key("Ctrl+0"), isDisabled: !doc, onClick: () => view.fitTo("page") },
-                { label: ticked(fit === "width", "Fit width"), endContent: key("Ctrl+2"), isDisabled: !doc, onClick: () => view.fitTo("width") },
-                { label: ticked(fit === "none" && Math.abs(zoom - 1) < 0.001, "Actual size"), endContent: key("Ctrl+1"), isDisabled: !doc, onClick: () => view.changeZoom(1) },
-                { type: "divider" },
-                {
-                  label: ticked(pageLayout.continuous, "Scroll through pages"),
-                  isDisabled: !doc,
-                  onClick: () => view.changeLayout({ ...pageLayout, continuous: true }),
-                },
-                {
-                  label: ticked(!pageLayout.continuous, "One page at a time"),
-                  isDisabled: !doc,
-                  onClick: () => view.changeLayout({ ...pageLayout, continuous: false }),
-                },
-                {
-                  label: ticked(pageLayout.across === 2, "Two pages side by side"),
-                  isDisabled: !doc,
-                  onClick: () => view.changeLayout({ ...pageLayout, across: pageLayout.across === 2 ? 1 : 2 }),
-                },
-                { type: "divider" },
-                {
-                  label: "   Turn view clockwise",
-                  description: "For viewing only; the file is not changed",
-                  endContent: key("Ctrl+Shift++"),
-                  isDisabled: !doc,
-                  onClick: () => view.turnView(1),
-                },
-                { label: "   Turn view counterclockwise", endContent: key("Ctrl+Shift+-"), isDisabled: !doc, onClick: () => view.turnView(-1) },
-                { type: "divider" },
-                { label: "   Full screen", endContent: key("F11"), isDisabled: !doc, onClick: () => void fullScreen() },
-              ]}
-            />
-            <Divider orientation="vertical" variant="strong" />
-            <Button variant="ghost" label="Zoom out" tooltip="Zoom out (Ctrl+-)" isDisabled={!doc} onClick={zoomOut}>
+            {!hasMenuBar && (
+              <>
+                {menus.map((menu) => (
+                  <DropdownMenu key={menu.label} button={{ label: menu.label, variant: "ghost" }} hasChevron={false} menuWidth={menu.width} items={menu.items.map(row)} />
+                ))}
+                <Divider orientation="vertical" variant="strong" />
+              </>
+            )}
+            <Button variant="ghost" label="Zoom out" tooltip={`Zoom out (${shortcut("Ctrl+-")})`} isDisabled={!doc} onClick={zoomOut}>
               −
             </Button>
             <span className="zoom-label">{Math.round(zoom * 100)}%</span>
-            <Button variant="ghost" label="Zoom in" tooltip="Zoom in (Ctrl+=)" isDisabled={!doc} onClick={zoomIn}>
+            <Button variant="ghost" label="Zoom in" tooltip={`Zoom in (${shortcut("Ctrl+=")})`} isDisabled={!doc} onClick={zoomIn}>
               +
             </Button>
             <Button variant="ghost" label="Fit width" isDisabled={!doc} onClick={fitWidth} />
@@ -345,7 +377,7 @@ export function TopBar({
             />
             {/* Status text takes only leftover space, so it never reflows the buttons. */}
             <span className="status">
-              {textSelection && <span className="selection-count">Ctrl+C to copy · </span>}
+              {textSelection && <span className="selection-count">{shortcut("Ctrl+C")} to copy · </span>}
               {selection.size > 0 && <span className="selection-count">{selection.size} selected · </span>}
               {doc && `${doc.name}${unsaved ? " (unsaved)" : ""}`}
             </span>

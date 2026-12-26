@@ -40,8 +40,10 @@ let reads = 0;
 /** A native file's contents as they are on disk now: the shell serves any part of them. */
 async function contents(file: NativeFile, sameUntil?: number): Promise<FileData> {
   const size = await invoke<number>("file_size", { id: file.id });
+  // The shell's own addresses are spelled differently from one system to the next; it knows how.
+  const { convertFileSrc } = await import("@tauri-apps/api/core");
   // A new address each time, so that nothing read before a save is served after it.
-  return { url: `http://pdffile.localhost/${file.id}?v=${++reads}`, size, sameUntil };
+  return { url: `${convertFileSrc(String(file.id), "pdffile")}?v=${++reads}`, size, sameUntil };
 }
 
 export const opened = async (file: NativeFile): Promise<OpenedFile> => ({ name: file.name, data: await contents(file), handle: file });

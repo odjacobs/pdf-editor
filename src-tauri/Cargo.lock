@@ -3137,13 +3137,16 @@ dependencies = [
 name = "pdf-editor"
 version = "0.1.0"
 dependencies = [
+ "core-foundation",
  "getrandom 0.4.3",
  "log",
+ "objc2",
  "p12-keystore",
  "p256",
  "p384",
  "rsa",
  "rustls",
+ "security-framework",
  "serde",
  "serde_json",
  "sha1",

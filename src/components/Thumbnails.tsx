@@ -13,6 +13,10 @@ export type FileDropped = CustomEvent<{ file: OpenedFile; clientY: number }>;
 const EXTRA = 34;
 const GAP = 6;
 const MARGIN = 10;
+/** How far the pointer travels with the button down before pages are being dragged, in CSS pixels. */
+const DRAG_START = 5;
+/** How close to the panel's top or bottom a drag scrolls the list, and by how much at a time. */
+const SCROLL_EDGE = 32;
 
 const sorted = (pages: Iterable<number>) => [...pages].sort((a, b) => a - b);
 const range = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
@@ -41,8 +45,10 @@ export function Thumbnails({ engine, pages, revision, width, current, selection,
   const [panel, setPanel] = useState<HTMLElement | null>(null);
   /** Gap in the list that a drag would drop into. */
   const [dropSlot, setDropSlot] = useState<number | null>(null);
-  /** Pages being dragged within the panel. */
-  const dragging = useRef<number[] | null>(null);
+  /** A press on a thumbnail that may become a drag, and the pages it would move. */
+  const press = useRef<{ pointer: number; x: number; y: number; pages: number[]; moving: boolean } | null>(null);
+  /** Set when a drag ends, so that the click the same release makes does not also pick a page. */
+  const dragged = useRef(false);
   /** Anchor page for Shift+click range selection. */
   const rangeAnchor = useRef(0);
 
@@ -70,6 +76,7 @@ export function Thumbnails({ engine, pages, revision, width, current, selection,
   }, [panel, current]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const onClick = (index: number, e: React.MouseEvent) => {
+    if (dragged.current) return void (dragged.current = false);
     if (e.shiftKey) {
       const from = Math.min(rangeAnchor.current, index);
       onSelect(new Set(range(from, Math.abs(rangeAnchor.current - index) + 1)));
@@ -104,12 +111,48 @@ export function Thumbnails({ engine, pages, revision, width, current, selection,
     return () => panel.removeEventListener(FILE_DROPPED, drop);
   }, [panel]);
 
+  // Pages are dragged with the pointer's own events: the desktop shell takes
+  // the web view's drag and drop for itself, to learn the paths of dropped files.
+  const stopDrag = () => {
+    press.current = null;
+    setDropSlot(null);
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const start = press.current;
+    if (!start || !panel || e.pointerId !== start.pointer) return;
+    if (!(e.buttons & 1)) return stopDrag();
+    if (!start.moving) {
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) < DRAG_START) return;
+      start.moving = true;
+      panel.setPointerCapture(e.pointerId);
+    }
+    const box = panel.getBoundingClientRect();
+    // Near an edge, the list scrolls as the pointer moves.
+    if (e.clientY < box.top + SCROLL_EDGE) panel.scrollTop -= SCROLL_EDGE / 2;
+    else if (e.clientY > box.bottom - SCROLL_EDGE) panel.scrollTop += SCROLL_EDGE / 2;
+    const outside = e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom;
+    setDropSlot(outside ? null : slotAt(e.clientY));
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const start = press.current;
+    if (!start || e.pointerId !== start.pointer) return;
+    if (start.moving) {
+      // The click that follows this release belongs to the drag; it comes at once or not at all.
+      dragged.current = true;
+      setTimeout(() => (dragged.current = false));
+      if (dropSlot !== null) onMove(start.pages, dropSlot);
+    }
+    stopDrag();
+  };
+
+  // A file dragged in from outside, in a browser.
   const onDragOver = (e: React.DragEvent) => {
-    const fromFile = e.dataTransfer.types.includes("Files");
-    if (!dragging.current && !fromFile) return;
+    if (!e.dataTransfer.types.includes("Files")) return;
     e.preventDefault();
     e.stopPropagation();
-    e.dataTransfer.dropEffect = dragging.current ? "move" : "copy";
+    e.dataTransfer.dropEffect = "copy";
     setDropSlot(slotAt(e.clientY));
   };
 
@@ -117,11 +160,8 @@ export function Thumbnails({ engine, pages, revision, width, current, selection,
     e.preventDefault();
     e.stopPropagation();
     const slot = slotAt(e.clientY);
-    const moved = dragging.current;
-    dragging.current = null;
     setDropSlot(null);
-    if (moved) onMove(moved, slot);
-    else if (e.dataTransfer.files[0]) onDropFile(readFile(e.dataTransfer.files[0]), slot);
+    if (e.dataTransfer.files[0]) onDropFile(readFile(e.dataTransfer.files[0]), slot);
   };
 
   return (
@@ -133,6 +173,15 @@ export function Thumbnails({ engine, pages, revision, width, current, selection,
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDropSlot(null);
       }}
       onDrop={onDrop}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={stopDrag}
+      onKeyDown={(e) => {
+        if (e.key === "Escape" && press.current?.moving) {
+          e.stopPropagation();
+          stopDrag();
+        }
+      }}
     >
       <div className="thumb-list" style={{ height: last ? last.top + last.height + MARGIN : 0 }}>
         {range(first, lastShown - first + 1).map((i) => {
@@ -152,17 +201,17 @@ export function Thumbnails({ engine, pages, revision, width, current, selection,
                 .filter(Boolean)
                 .join(" ")}
               aria-pressed={selection.has(i)}
-              draggable
-              onClick={(e) => onClick(i, e)}
-              onDragStart={(e) => {
-                dragging.current = selection.has(i) ? sorted(selection) : [i];
-                e.dataTransfer.effectAllowed = "move";
-                e.dataTransfer.setData("text/plain", `Page ${i + 1}`);
+              onClick={(e) => {
+                // Not every web view gives a button the keyboard when it is clicked, and the keys that act on pages go to the panel that has it.
+                e.currentTarget.focus();
+                onClick(i, e);
               }}
-              onDragEnd={() => {
-                dragging.current = null;
-                setDropSlot(null);
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                press.current = { pointer: e.pointerId, x: e.clientX, y: e.clientY, pages: selection.has(i) ? sorted(selection) : [i], moving: false };
               }}
+              // The picture would otherwise be dragged off as an image.
+              onDragStart={(e) => e.preventDefault()}
             >
               <PageCanvas engine={engine} index={i} page={page} cssScale={width / page.width} revision={revision} root={panel} />
               <span>{i + 1}</span>

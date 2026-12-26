@@ -195,7 +195,10 @@ export function createTextEditor(mupdf: Lib) {
   }
 
   /** Offer a font (TrueType or OpenType data) for characters nothing else has. */
-  function addFallbackFont(name: string, bytes: Uint8Array, index: number) {
+  function addFallbackFont(given: string, bytes: Uint8Array, index: number) {
+    // The name is written into page content as it stands, where a space or a
+    // letter outside ASCII would cut it short: font files on some systems have both.
+    const name = given.replace(/[^A-Za-z0-9._-]/g, (c) => "_" + c.codePointAt(0)!.toString(16));
     if (fallbacks.some((f) => f.name === name)) return;
     fallbacks.push({ name, font: new mupdf.Font(name, bytes, index) });
   }

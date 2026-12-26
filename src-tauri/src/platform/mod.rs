@@ -9,9 +9,14 @@ mod windows;
 #[cfg(target_os = "windows")]
 pub use windows::Windows as Current;
 
-#[cfg(not(target_os = "windows"))]
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(target_os = "macos")]
+pub use macos::MacOs as Current;
+
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 mod unsupported;
-#[cfg(not(target_os = "windows"))]
+#[cfg(not(any(target_os = "windows", target_os = "macos")))]
 pub use unsupported::Unsupported as Current;
 
 use std::path::PathBuf;
@@ -27,6 +32,13 @@ pub struct SystemChain {
   /// In words, what was found and how it was looked for.
   pub detail: String,
 }
+
+/// Menu entries the app answers itself. Quitting closes the window, so that
+/// unsaved changes are asked about first.
+pub const MENU_QUIT: &str = "quit";
+/// Undo and redo belong to the document, or to a text box while one is being typed in: the page knows which.
+pub const MENU_UNDO: &str = "undo";
+pub const MENU_REDO: &str = "redo";
 
 pub trait Platform {
   /// The certificates in the user's own certificate store that have a
@@ -53,6 +65,22 @@ pub trait Platform {
       trust: Trust::Unknown,
       detail: "Whether this computer trusts the signer's certificate could not be checked: asking the system for its trusted authorities is not available on this system.".into(),
     }
+  }
+
+  /// Have the app's windows asked about unsaved changes when the system is
+  /// told to end the app by a way that passes the windows by (on macOS: Quit
+  /// in the Dock, logging out, shutting down). Called once, as the app starts.
+  /// Nothing to do where ending the app always means closing its windows.
+  fn ask_before_quitting(_app: &tauri::AppHandle) {}
+
+  /// The menu bar as the app starts, on a system that gives every app one
+  /// of its own outside the window: what such a system expects of any app.
+  /// The page puts the app's own menus there once it is up, with entries of
+  /// the same names (src/platform/menu.ts). An entry made with one of the
+  /// `MENU_` names is answered by the shell when chosen: see `menu_chosen`
+  /// in lib.rs.
+  fn menu(_app: &tauri::AppHandle) -> tauri::Result<Option<tauri::menu::Menu<tauri::Wry>>> {
+    Ok(None)
   }
 
   /// Folders that hold the system's installed fonts, most likely first.

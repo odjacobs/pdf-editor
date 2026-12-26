@@ -50,7 +50,7 @@ export function useViewport(pages: PageInfo[] | undefined) {
   const [current, setCurrent] = useState(0);
   const [viewer, setViewer] = useState<HTMLElement | null>(null);
   /** Where to restore the scroll position to after the layout changes. */
-  const anchor = useRef<{ row: number; fraction: number } | null>(null);
+  const anchor = useRef<{ row: number; fraction: number; y: number; across?: { from: number; x: number; inner: number } } | null>(null);
   /** Page to scroll to once the next layout is in place. */
   const pendingScroll = useRef<number | null>(null);
   /** When one row shows at a time: show the end of the row arrived at, not its start. */
@@ -119,13 +119,21 @@ export function useViewport(pages: PageInfo[] | undefined) {
     if (row >= 0 && row < rows.length) goToPage(row * across, atEnd);
   };
 
-  /** Note which part of which row is at the top of the view, to put it back there after a change. */
-  const keepPlace = () => {
+  /**
+   * Note which part of which row is at the top of the view, to put it back
+   * there after a change. Given a point of the viewer (from its top-left
+   * corner), what is under that point is kept under it instead, sideways too.
+   */
+  const keepPlace = (point?: { x: number; y: number }) => {
     if (!viewer || !slots.length) return;
-    const at = continuous ? slotAt(slots, scroll.offset()) : 0;
+    const y = point?.y ?? 0;
+    const at = continuous ? slotAt(slots, scroll.offset() + y) : 0;
     anchor.current = {
       row: continuous ? at : currentRow,
-      fraction: (scroll.offset() - slots[at].top) / slots[at].height,
+      fraction: (scroll.offset() + y - slots[at].top) / slots[at].height,
+      y,
+      // Rows sit in the middle of the viewer, or of everything it scrolls over when that is wider.
+      across: point && { from: viewer.scrollLeft + point.x - Math.max(size.width, viewer.clientWidth) / 2, x: point.x, inner: size.width - PAGE_GAP * 2 },
     };
   };
 
@@ -141,8 +149,9 @@ export function useViewport(pages: PageInfo[] | undefined) {
     return clampZoom(kind === "width" ? byWidth : Math.min(byWidth, (viewer.clientHeight - PAGE_GAP * 2) / height));
   };
 
-  const changeZoom = (next: number | ((z: number) => number)) => {
-    keepPlace();
+  /** Change the zoom. With `around`, a point of the viewer, the document stays put under that point. */
+  const changeZoom = (next: number | ((z: number) => number), around?: { x: number; y: number }) => {
+    keepPlace(around);
     setFit("none");
     setZoom((z) => clampZoom(typeof next === "function" ? next(z) : next));
   };
@@ -178,7 +187,12 @@ export function useViewport(pages: PageInfo[] | undefined) {
     anchor.current = null;
     if (kept) {
       const slot = continuous ? slots[kept.row] : slots[0];
-      if (slot) scroll.scrollTo(slot.top + kept.fraction * slot.height);
+      if (slot) scroll.scrollTo(slot.top + kept.fraction * slot.height - kept.y);
+      const across = kept.across;
+      if (across && across.inner > 0) {
+        const from = (across.from * (size.width - PAGE_GAP * 2)) / across.inner;
+        viewer.scrollLeft = Math.max(size.width, viewer.clientWidth) / 2 + from - across.x;
+      }
     }
     const target = pendingScroll.current;
     pendingScroll.current = null;
@@ -200,10 +214,15 @@ export function useViewport(pages: PageInfo[] | undefined) {
     let turnedAt = 0;
     const wheel = (e: WheelEvent) => {
       const now = latest.current;
-      if (e.ctrlKey) {
-        // Ctrl+wheel zooms.
+      if (e.ctrlKey || e.metaKey) {
+        // Ctrl+wheel zooms: a step for each notch of a wheel. Pinching on a trackpad arrives the
+        // same way, as a stream of small movements, and zooms by as much as the fingers moved.
         e.preventDefault();
-        return now.changeZoom((z) => z * (e.deltaY < 0 ? 1.1 : 1 / 1.1));
+        const notch = Math.abs(e.deltaY) >= 50 || e.deltaMode !== WheelEvent.DOM_DELTA_PIXEL;
+        const by = notch ? (e.deltaY < 0 ? 1.1 : 1 / 1.1) : Math.exp(-e.deltaY / 100);
+        // What is under the pointer stays under it.
+        const box = viewer.getBoundingClientRect();
+        return now.changeZoom((z) => z * by, { x: e.clientX - box.left, y: e.clientY - box.top });
       }
       if (now.continuous || !e.deltaY || e.shiftKey) return;
       // One row at a time: the wheel moves on to the next row at the end of this one.

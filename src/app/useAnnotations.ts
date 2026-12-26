@@ -22,6 +22,7 @@ import {
   type TextPart,
 } from "../engine/types";
 import { findSystemFont, isDesktop, readClipboard } from "../platform/desktop";
+import { shortcut } from "../platform/keys";
 
 /** Tools that stay active after use, because they are usually used repeatedly. */
 const STICKY_TOOLS: Tool[] = ["highlight", "underline", "strikeout", "squiggly", "ink", "check", "cross"];
@@ -143,7 +144,7 @@ export function useAnnotations({
     try {
       content = await readClipboard();
     } catch {
-      return setError("The clipboard could not be read. Press Ctrl+V instead.");
+      return setError(`The clipboard could not be read. Press ${shortcut("Ctrl+V")} instead.`);
     }
     if (!content) return setError("There is no text or picture on the clipboard to paste");
     await ("text" in content ? pasteText(content.text) : pasteImage(content.image));

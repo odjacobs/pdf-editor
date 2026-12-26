@@ -15,6 +15,20 @@ fn system_font(name: String) -> Result<tauri::ipc::Response, String> {
   platform::Current::system_font(&name).map(tauri::ipc::Response::new)
 }
 
+/// An entry of the system's menu bar was chosen (see `Platform::menu`).
+fn menu_chosen(app: &tauri::AppHandle, id: &str) {
+  use tauri::{Emitter, Manager};
+  if id == platform::MENU_QUIT {
+    // Each window asks about its unsaved changes as it is closed; the app ends with its last window.
+    for window in app.webview_windows().values() {
+      let _ = window.close();
+    }
+  } else if id == platform::MENU_UNDO || id == platform::MENU_REDO {
+    let _ = app.emit("menu-chosen", id);
+  }
+  // Any other entry is one the page put there, and it hears of it itself.
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
@@ -56,7 +70,12 @@ pub fn run() {
         files::dropped(window, paths, position.x, position.y);
       }
     })
+    .on_menu_event(|app, event| menu_chosen(app, event.id().as_ref()))
     .setup(|app| {
+      if let Some(menu) = platform::Current::menu(app.handle())? {
+        app.set_menu(menu)?;
+      }
+      platform::Current::ask_before_quitting(app.handle());
       if cfg!(debug_assertions) {
         app.handle().plugin(
           tauri_plugin_log::Builder::default()

@@ -23,7 +23,7 @@ import {
 } from "./components/SignatureDialog";
 import type { EngineClient } from "./engine/client";
 import type { AnnotInfo, DocInfo, PageLink, Quad } from "./engine/types";
-import { canOpen, isDesktop, onFullScreenLeft, openExternal, showFullScreen } from "./platform/desktop";
+import { canOpen, isDesktop, onFullScreenLeft, onMenuChosen, openExternal, showFullScreen } from "./platform/desktop";
 import { LinkLayer } from "./components/LinkLayer";
 import { PageLinks, PageObjects } from "./components/edit/PageEdit";
 import { ReplaceFields } from "./components/edit/ReplaceFields";
@@ -51,6 +51,7 @@ import { useOrganize } from "./app/useOrganize";
 import { reason } from "./app/reason";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
 import { chooseSaveTarget, onFileDropped, openPath, folderNextTo, pickPdf, readFile, saveNextTo, writePdf, type OpenedFile } from "./platform/files";
+import { isDeleteKey } from "./platform/keys";
 
 /** What a workspace asks of the window around it. */
 export interface Shell {
@@ -384,7 +385,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
       e.preventDefault();
       return void copy();
     }
-    if (e.key === "Delete" && inThumbs && pageCount > targets.length) {
+    if (isDeleteKey(e) && inThumbs && pageCount > targets.length) {
       e.preventDefault();
       return void remove();
     }
@@ -471,8 +472,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     else shell.openFile(file);
   };
 
-  const handlers = useRef({ onKey, onPaste, load, save, confirmDiscard, onDropped });
-  handlers.current = { onKey, onPaste, load, save, confirmDiscard, onDropped };
+  const handlers = useRef({ onKey, onPaste, load, save, confirmDiscard, onDropped, undo, redo });
+  handlers.current = { onKey, onPaste, load, save, confirmDiscard, onDropped, undo, redo };
 
   useEffect(() => {
     // Only the tab in front answers the keyboard.
@@ -501,6 +502,18 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     if (active) return onFileDropped((file, at) => void handlers.current.onDropped(file, at));
   }, [active]);
 
+  // Undo and Redo chosen in the system's menu bar: a text box being typed in takes them as its own, as it does the keys.
+  useEffect(() => {
+    if (!active) return;
+    return onMenuChosen((command) => {
+      const at = document.activeElement;
+      const typing = at instanceof HTMLInputElement || at instanceof HTMLTextAreaElement || (at instanceof HTMLElement && at.isContentEditable);
+      if (typing) document.execCommand(command);
+      else if (command === "undo") void handlers.current.undo();
+      else if (command === "redo") void handlers.current.redo();
+    });
+  }, [active]);
+
   useEffect(() => {
     // For the browser tests, which cannot work a file picker: open a file handle directly, in the tab in front.
     if (import.meta.env.DEV && active) {
@@ -521,10 +534,17 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     }
   }, [active]);
 
-  // Development aid: ?open=/dev/sample.pdf loads a file served by the dev server.
+  // Development aid: ?open=/dev/sample.pdf loads a file served by the dev server,
+  // and ?open=file:<path> has the desktop app open a file on disk as if it had been picked.
   useEffect(() => {
     const url = startUrl;
     if (!url) return;
+    if (url.startsWith("file:")) {
+      openPath(url.slice(5))
+        .then((file) => handlers.current.load(file))
+        .catch((err) => setError(`Could not open ${url.slice(5)}: ${reason(err)}`));
+      return;
+    }
     fetch(url)
       .then(async (res) => {
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
@@ -607,6 +627,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
         }
         topNav={
           <TopBar
+            active={active}
             doc={doc}
             busy={busy}
             unsaved={unsaved}

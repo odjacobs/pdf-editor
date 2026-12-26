@@ -5,6 +5,7 @@ import { FIELD_ICONS, FIELD_NAMES } from "./FieldLayer";
 import { dropIndex, fieldKey, moveItem, panelRows, toggled, typeAhead, type PanelRow } from "./layout";
 import "../panels/panels.css";
 import "./forms.css";
+import { isDeleteKey } from "../../platform/keys";
 
 /** Height of every row, matching .panel-row. */
 const ROW = 28;
@@ -395,7 +396,7 @@ export function FieldsPanel(props: FieldsPanelProps) {
       if (!busy && !e.repeat) props.onEdit(r.page, r.field.id);
     } else if (e.key === "F2") {
       if (!busy) setRenaming({ key: r.key, page: r.page, id: r.field.id, name: r.field.name });
-    } else if (e.key === "Delete") {
+    } else if (isDeleteKey(e)) {
       if (!busy && !e.repeat) props.onDelete(r.page, acted(r));
       focusList();
     } else return false;

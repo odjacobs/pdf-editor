@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createEngine } from "../src/engine/engine";
 import { PASSWORD_REQUIRED, type AnnotSpec, type Quad } from "../src/engine/types";
@@ -190,6 +191,17 @@ describe("page text", () => {
     expect(text).not.toContain("quick brown fox");
     expect(engine.undo().canRedo).toBe(true);
     expect(engine.selectText(0, [0, 0], [612, 792]).text).toContain("quick brown fox");
+  });
+
+  // A font the system supplies, under whatever name its file has: on some systems that has spaces and letters outside ASCII.
+  const systemFont = ["C:\\Windows\\Fonts\\arial.ttf", "/System/Library/Fonts/Supplemental/Arial.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"].find((file) => fs.existsSync(file));
+  it.skipIf(!systemFont)("sets text in a supplied font whose file name has spaces", () => {
+    const { engine } = openFixture("sample.pdf");
+    const line = engine.getTextLines(0).find((l) => l.text.includes("quick brown fox"))!;
+    engine.addFallbackFont("Some Font ゴシック W3.ttf", new Uint8Array(fs.readFileSync(systemFont!)), 0);
+    // Signs the standard fonts lack, so that the supplied font is the one used.
+    engine.replaceTextLine(0, line, [{ text: "₪₫ ₪₫", run: 0 }]);
+    expect(validatePdf(engine.save().bytes!).text[0]).toContain("₪₫ ₪₫");
   });
 
   it("rewrites a paragraph", () => {

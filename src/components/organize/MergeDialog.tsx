@@ -3,6 +3,7 @@ import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { formatSize } from "../panels/format";
 import { Frame } from "./fields";
+import { shortcut } from "../../platform/keys";
 
 export interface MergeFile {
   name: string;
@@ -66,7 +67,7 @@ export function MergeDialog({ files, onAdd, onRemove, onMove, onDone }: MergeDia
       extra={<Button label="Add files…" onClick={onAdd} />}
     >
       <p id="organize-merge-help">
-        The files are combined from top to bottom. Drag a file to move it, or select it and press Alt+Up or Alt+Down.
+        The files are combined from top to bottom. Drag a file to move it, or select it and press {shortcut("Alt+Up")} or {shortcut("Alt+Down")}.
       </p>
       {files.length > 0 && (
         <ol ref={list} className="organize-files" aria-label="Files to combine" aria-describedby="organize-merge-help">

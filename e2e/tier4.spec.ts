@@ -143,7 +143,8 @@ test("a link is drawn, pointed at a page, moved and removed", async ({ page }) =
   await tool(page, "Select");
   await page.mouse.click(...(await at(page, 0.6, 0.625)));
   await expect(page.locator(".page-nav input")).toHaveValue("5");
-  await page.keyboard.press("Control+Home");
+  // Back to the top; Home alone does it on every system, Ctrl+Home only on some.
+  await page.keyboard.press("Home");
 
   await tool(page, "Links");
   await page.mouse.click(...(await at(page, 0.6, 0.625)));

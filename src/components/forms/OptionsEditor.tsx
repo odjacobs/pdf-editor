@@ -5,6 +5,7 @@ import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import type { FieldOption } from "../../engine/form-types";
 import { sortOptions } from "./props";
 import "./properties.css";
+import { shortcut } from "../../platform/keys";
 
 interface Row {
   id: number;
@@ -125,10 +126,10 @@ export function OptionsEditor({ options, defaultValue, sort, onChange, error }: 
                     />
                   </td>
                   <td className="fp-actions">
-                    <button type="button" className="fp-button" aria-label={`Move ${name} up`} title="Move up (Alt+Up)" disabled={sort || i === 0} onClick={() => move(i, -1)}>
+                    <button type="button" className="fp-button" aria-label={`Move ${name} up`} title={`Move up (${shortcut("Alt+Up")})`} disabled={sort || i === 0} onClick={() => move(i, -1)}>
                       <ArrowUp size={14} />
                     </button>
-                    <button type="button" className="fp-button" aria-label={`Move ${name} down`} title="Move down (Alt+Down)" disabled={sort || i === rows.length - 1} onClick={() => move(i, 1)}>
+                    <button type="button" className="fp-button" aria-label={`Move ${name} down`} title={`Move down (${shortcut("Alt+Down")})`} disabled={sort || i === rows.length - 1} onClick={() => move(i, 1)}>
                       <ArrowDown size={14} />
                     </button>
                     <button
@@ -158,7 +159,7 @@ export function OptionsEditor({ options, defaultValue, sort, onChange, error }: 
         </p>
       )}
       <p id={`${id}-help`} className="fp-note">
-        An empty export value is the same as the label. Alt+Up and Alt+Down move an item.
+        An empty export value is the same as the label. {shortcut("Alt+Up")} and {shortcut("Alt+Down")} move an item.
       </p>
       <div className="fp-row">
         <Button label="Add item" onClick={add} />

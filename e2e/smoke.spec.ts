@@ -224,3 +224,43 @@ test.describe("large files", () => {
     expect(errors).toEqual([]);
   });
 });
+
+test("zooming with the wheel keeps what is under the pointer under it", async ({ page }) => {
+  await open(page, "/dev/sample.pdf", 6);
+  // Scroll down a little first, so that the place kept is not simply the top of the document.
+  await page.locator(".viewer").hover();
+  await page.mouse.wheel(0, 500);
+  const viewer = (await page.locator(".viewer").boundingBox())!;
+  /** The place on its page, as fractions of the page, of what is under a point of the window. */
+  const under = (x: number, y: number) =>
+    page.evaluate(
+      ([px, py]) => {
+        const el = document.elementFromPoint(px, py)?.closest(".page");
+        if (!el) return null;
+        const box = el.getBoundingClientRect();
+        return [(px - box.left) / box.width, (py - box.top) / box.height];
+      },
+      [x, y],
+    );
+  // Off to one side and low down: far from the corner the view used to be kept by.
+  const at = { x: viewer.x + viewer.width * 0.62, y: viewer.y + viewer.height * 0.7 };
+  await page.mouse.move(at.x, at.y);
+  await page.keyboard.down("Control");
+  // First until the page is wider than the viewer: while it fits it stays in the middle, and cannot follow the pointer sideways.
+  for (let i = 0; i < 6; i++) await page.mouse.wheel(0, -100);
+  await expect(page.locator(".zoom-label")).toHaveText("177%");
+  const before = (await under(at.x, at.y))!;
+  expect(before).not.toBeNull();
+  // Three notches of a wheel in; then pinched out a little, as a trackpad sends it.
+  for (let i = 0; i < 3; i++) await page.mouse.wheel(0, -100);
+  await expect(page.locator(".zoom-label")).toHaveText("236%");
+  const zoomedIn = (await under(at.x, at.y))!;
+  expect(Math.abs(zoomedIn[0] - before[0])).toBeLessThan(0.005);
+  expect(Math.abs(zoomedIn[1] - before[1])).toBeLessThan(0.005);
+  for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 4);
+  await page.keyboard.up("Control");
+  await expect(page.locator(".zoom-label")).not.toHaveText("236%");
+  const after = (await under(at.x, at.y))!;
+  expect(Math.abs(after[0] - before[0])).toBeLessThan(0.005);
+  expect(Math.abs(after[1] - before[1])).toBeLessThan(0.005);
+});

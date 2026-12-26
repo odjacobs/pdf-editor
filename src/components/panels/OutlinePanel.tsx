@@ -34,6 +34,7 @@ import {
 import { useVisibleRange } from "../virtual";
 import { useLoaded } from "./useLoaded";
 import "./panels.css";
+import { shortcut } from "../../platform/keys";
 
 /** Height of every row, matching .panel-row: the list's layout is computed, not measured. */
 const ROW = 28;
@@ -458,7 +459,7 @@ export function OutlinePanel({ engine, revision, current, onGoTo, onOpenUri, edi
       variant="ghost"
       size="sm"
       label={label}
-      tooltip={keys ? `${label} (${keys})` : label}
+      tooltip={keys ? `${label} (${shortcut(keys)})` : label}
       icon={icon}
       isIconOnly
       isDisabled={locked || !enabled}

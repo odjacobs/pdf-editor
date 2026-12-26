@@ -3,6 +3,7 @@ import { EngineClient } from "./engine/client";
 import { guardWindowClose } from "./platform/desktop";
 import type { OpenedFile } from "./platform/files";
 import { Workspace, type Shell, type WorkspaceHandle } from "./Workspace";
+import { shortcut } from "./platform/keys";
 
 /** One open document's tab: its own engines, so that one document's work never waits on another's. */
 interface Tab {
@@ -93,7 +94,7 @@ export function App() {
                 {tab.unsaved && <span className="tab-unsaved" aria-label="Unsaved changes">•</span>}
                 <span>{tab.name ?? "New tab"}</span>
               </button>
-              <button type="button" className="tab-close" aria-label={`Close ${tab.name ?? "tab"}`} title="Close (Ctrl+W)" onClick={() => void close(tab.id)}>
+              <button type="button" className="tab-close" aria-label={`Close ${tab.name ?? "tab"}`} title={`Close (${shortcut("Ctrl+W")})`} onClick={() => void close(tab.id)}>
                 ×
               </button>
             </div>
