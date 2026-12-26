@@ -174,3 +174,35 @@ it("does not sign a protected document that forbids it", () => {
   expect(() => reader.prepareSignature(request)).toThrow(/protected.*signing/);
   void fixture;
 });
+
+it("holds exporting, a smaller copy and a standards copy to the document's protection", () => {
+  const { engine } = openFixture("sample.pdf");
+  // A change of protection that is not saved yet would not be in a copy written now.
+  engine.setSecurity({ permissionsPassword: "owner", permissions: { ...ALL_PERMISSIONS, copy: false, edit: false }, method: "aes-256" });
+  expect(() => engine.optimize({ removeUnused: true })).toThrow(/Save the document before/);
+  expect(() => engine.convertToStandard({ standard: "PDF/A-2b" })).toThrow(/Save the document before/);
+  const reader = reopen(engine.save().bytes!).engine;
+  expect(reader.security()).toMatchObject({ encrypted: true, fullAccess: false, permissions: { copy: false } });
+
+  for (const take of [
+    () => reader.exportText([0], { between: "nothing" }),
+    () => reader.exportWord([0], { layout: "flow" }),
+    () => reader.exportExcel([0], { sheets: "pages" }),
+    () => reader.exportPowerPoint([0], { slides: "pictures" }),
+    () => reader.exportImage(0, { format: "png", dpi: 72 }),
+    () => reader.pagePictures(0),
+    () => reader.pageLayout(0),
+  ]) {
+    expect(take).toThrow(/protected, and copying from it is not allowed/);
+  }
+  expect(() => reader.optimize({ removeUnused: true })).toThrow(/protected, and changing its content is not allowed/);
+  // PDF/A allows no protection: a copy without it is not for a reader to make.
+  expect(() => reader.convertToStandard({ standard: "PDF/A-2b", allowLoss: true })).toThrow(/only be made with its permissions password/);
+
+  reader.unlock("owner");
+  expect(reader.exportText([0], { between: "nothing" }).length).toBeGreaterThan(10);
+  const smaller = reader.optimize({ removeUnused: true });
+  // The smaller copy is protected as the file is.
+  expect(reopen(smaller.bytes).engine.security()).toMatchObject({ encrypted: true, fullAccess: false, permissions: { copy: false } });
+  expect(reader.convertToStandard({ standard: "PDF/A-2b", allowLoss: true }).bytes).toBeDefined();
+});

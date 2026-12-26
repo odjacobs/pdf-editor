@@ -66,6 +66,20 @@ function report(): Uint8Array {
     link.put("A", action);
     const annots = doc.newArray();
     annots.push(doc.addObject(link));
+    // Links that are not web or mail addresses: these must not reach an exported file.
+    for (const [at, address] of [[600, "javascript:alert(1)"], [560, "file:///etc/passwd"], [520, "https://example.com/\u0001x"]] as const) {
+      const bad = doc.newDictionary();
+      bad.put("Type", doc.newName("Annot"));
+      bad.put("Subtype", doc.newName("Link"));
+      const area = doc.newArray();
+      for (const v of [72, at, 400, at + 16]) area.push(v);
+      bad.put("Rect", area);
+      const run = doc.newDictionary();
+      run.put("S", doc.newName("URI"));
+      run.put("URI", doc.newString(address));
+      bad.put("A", run);
+      annots.push(doc.addObject(bad));
+    }
     page.put("Annots", annots);
   });
   return pdf;
@@ -120,6 +134,9 @@ describe("Word", () => {
     expect(document).toContain('<wp:extent cx="2286000" cy="1524000"/>');
     const rels = parts.get("word/_rels/document.xml.rels")!;
     expect(rels).toContain('Target="https://example.com/a?b=1&amp;c=2" TargetMode="External"');
+    // Scripts, files and addresses with control characters are left behind.
+    expect(rels.match(/TargetMode="External"/g)).toHaveLength(1);
+    for (const part of parts.values()) if (typeof part === "string") expect(part).not.toMatch(/javascript:|file:\/\//);
     expect(rels).toContain('Target="media/image1.png"');
     // Running heads go to the header and footer, the page number as a field.
     expect(shown(document)).not.toContain("Acme Storage");

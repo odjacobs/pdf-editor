@@ -994,34 +994,48 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     },
 
     exportImage(page, options) {
+      // Taking the content out, in any form, is copying it.
+      checkAllowed("copy");
       const d = requireDoc();
       return convert.exportImage(d, checkIndices([page], d.countPages())[0], options);
     },
     pagePictures(page) {
+      // Taking the content out, in any form, is copying it.
+      checkAllowed("copy");
       const d = requireDoc();
       return convert.pagePictures(d, checkIndices([page], d.countPages())[0]);
     },
     exportText(pages, options) {
+      // Taking the content out, in any form, is copying it.
+      checkAllowed("copy");
       const d = requireDoc();
       return convert.exportText(d, checkIndices(pages, d.countPages()), options);
     },
     pageLayout(page) {
+      // Taking the content out, in any form, is copying it.
+      checkAllowed("copy");
       const d = requireDoc();
       return layout.pageLayout(d, checkIndices([page], d.countPages())[0]);
     },
     exportWord(pages, options) {
+      // Taking the content out, in any form, is copying it.
+      checkAllowed("copy");
       const d = requireDoc();
       const numbers = checkIndices(pages, d.countPages());
       const body = layout.bodySize(d, numbers);
       return wordDocument(numbers.map((n) => layout.pageLayout(d, n, body)), numbers, options, body);
     },
     exportExcel(pages, options) {
+      // Taking the content out, in any form, is copying it.
+      checkAllowed("copy");
       const d = requireDoc();
       const numbers = checkIndices(pages, d.countPages());
       const body = layout.bodySize(d, numbers);
       return excelWorkbook(numbers.map((n) => layout.pageLayout(d, n, body)), numbers, options);
     },
     exportPowerPoint(pages, options) {
+      // Taking the content out, in any form, is copying it.
+      checkAllowed("copy");
       const d = requireDoc();
       const numbers = checkIndices(pages, d.countPages());
       if (options.slides === "pictures") {
@@ -1064,6 +1078,9 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     },
     optimize(options) {
       requireDoc();
+      // The smaller copy is a changed copy, and it would be written with the protection the file has now, not one still waiting to be saved.
+      checkAllowed("content");
+      if (pendingSecurity !== undefined) throw new Error("Save the document before making a smaller copy of it: its protection has been changed and not yet saved");
       const measure = (bytes: Uint8Array) => {
         const d = mupdf.Document.openDocument(bytes, "application/pdf").asPDF()!;
         try {
@@ -1099,6 +1116,10 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     },
     convertToStandard(options) {
       requireDoc();
+      // These standards allow no protection, so the copy has none: that is for whoever may take the protection off.
+      const now = securityNow();
+      if (now.encrypted && !now.fullAccess) throw new Error("This document is protected, and a copy without its protection can only be made with its permissions password (Protect, Protect with a password)");
+      if (pendingSecurity !== undefined) throw new Error("Save the document before converting it: its protection has been changed and not yet saved");
       const copy = openAt(position);
       try {
         return standards.convertToStandard(copy, options, (bytes) => mupdf.Document.openDocument(bytes, "application/pdf").asPDF()!);

@@ -104,6 +104,8 @@ function readLines(doc: Doc, page: MuPDF.PDFPage): Line[] {
     try {
       const uri = link.getURI();
       const to = link.isExternal() ? uri : `#${doc.resolveLink(link) + 1}`;
+      // Only web and mail addresses are carried into an exported file, as everywhere else in the app: not scripts, files or programs.
+      if (link.isExternal() && (!/^(?:https?:\/\/[^/?#]|mailto:.)/i.test(uri) || /\p{Cc}/u.test(uri))) continue;
       if (to && to !== "#0") links.push({ box: link.getBounds() as Rect, to });
     } catch {
       // A link that leads nowhere is left off.
