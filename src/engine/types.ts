@@ -13,6 +13,7 @@ export type * from "./organize-types";
 export type * from "./edit-types";
 export type * from "./form-types";
 export type * from "./protect-types";
+export type * from "./convert-types";
 export { INVALID_VALUE } from "./form-types";
 
 /** Page size in PDF points (1/72 inch), after the page's rotation is applied. */
@@ -297,7 +298,9 @@ export type DocSource = Uint8Array | Blob | RemoteFile | RandomAccess;
  * Page indices are zero-based. Methods that edit the document return the new
  * DocInfo, and every edit is one undo step.
  */
-export interface EngineApi {
+/** The parts of making and converting files that are built so far. */
+type Converting = import("./convert-types").ConvertApi;
+export interface EngineApi extends Converting {
   /** `measure` false skips finding the page sizes (the result's `pages` is then empty): for engines that only draw. */
   open(source: DocSource, password?: string, measure?: boolean): DocInfo;
   close(): void;
