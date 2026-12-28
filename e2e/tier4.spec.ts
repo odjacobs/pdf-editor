@@ -84,7 +84,7 @@ test("new text is typed onto the page in the look chosen, and can be found", asy
   await unsaved(page);
   await expect.poll(() => found(page, "night shift crew")).toBe("1 result on 1 page");
   await undo(page);
-  await expect.poll(() => found(page, "night shift crew")).toBe("No results");
+  await expect.poll(() => found(page, "night shift crew")).toBe("The program found no results");
   expect(errors).toEqual([]);
 });
 
@@ -119,7 +119,7 @@ test("found text is replaced one at a time and all at once", async ({ page }) =>
   await expect(page.locator(".search-status")).toHaveText("5 results on 5 pages");
   await page.getByRole("button", { name: /^Replace all/ }).click();
   await expect(page.getByText("Replaced: 5.")).toBeVisible();
-  await expect(page.locator(".search-status")).toHaveText("No results");
+  await expect(page.locator(".search-status")).toHaveText("The program found no results");
   expect(await found(page, "depot handbook")).toBe("6 results on 6 pages");
   // Each of the two runs is one step back.
   await undo(page);
@@ -129,7 +129,7 @@ test("found text is replaced one at a time and all at once", async ({ page }) =>
 
 test("a link is drawn, pointed at a page, moved and removed", async ({ page }) => {
   const errors = await open(page);
-  await tool(page, "Pictures and drawings", "Links");
+  await tool(page, "Images and drawings", "Links");
   const links = first(page).locator("[aria-label^='Link']");
   await expect(links).toHaveCount(2);
   await drag(page, await at(page, 0.5, 0.6), await at(page, 0.7, 0.65));
@@ -203,7 +203,7 @@ const objects = (page: Page) => first(page).locator("button[aria-label='Drawing'
 
 test("a drawing is moved and deleted", async ({ page }) => {
   const errors = await open(page);
-  await tool(page, "Pictures and drawings");
+  await tool(page, "Images and drawings");
   await expect(objects(page)).toHaveCount(2);
   // The red block under the text, dragged down the page.
   expect(await whiteness(page, 0.13, 0.48, 0.3, 0.03)).toBe(0);
@@ -224,7 +224,7 @@ test("a drawing is moved and deleted", async ({ page }) => {
 
 test("a picture is added, resized, cropped and replaced", async ({ page }) => {
   const errors = await open(page);
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), tool(page, "Pictures and drawings", "Add picture")]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), tool(page, "Images and drawings", "Add image")]);
   await chooser.setFiles({ name: "blue.png", mimeType: "image/png", buffer: await picture(page, 300, 180) });
   // 300 by 180 pixels at 96 to the inch, in the middle of the page.
   const added = first(page).getByRole("button", { name: "Image, 225 by 135 points" });

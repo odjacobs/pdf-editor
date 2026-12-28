@@ -130,9 +130,9 @@ test("makes fields, moves, copies, renames and deletes them", async ({ page }) =
 
   await tool(page, "Text field", "Check box");
   await page.mouse.click(...(await at(page, 0.2, 0.4)));
-  await tool(page, "Check box", "Drop-down");
+  await tool(page, "Check box", "Drop-down list");
   await page.mouse.click(...(await at(page, 0.5, 0.45)));
-  await tool(page, "Drop-down", "Button");
+  await tool(page, "Drop-down list", "Button");
   await page.mouse.click(...(await at(page, 0.2, 0.5)));
   await expect(boxes(page)).toHaveCount(5);
 

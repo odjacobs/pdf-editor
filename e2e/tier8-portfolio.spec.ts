@@ -271,7 +271,7 @@ test("falls back to Save As when the member cannot go back", async ({ page }) =>
 
   // The portfolio's tab closed: Save As, after which it is a file like any other.
   await page.getByRole("button", { name: "Close Site files.pdf" }).click();
-  await dialog(page).getByRole("button", { name: "Don't save" }).click();
+  await dialog(page).getByRole("button", { name: "Do not save" }).click();
   await saveHere(page);
   await expect(dialog(page)).toContainText("The portfolio that contained this file is closed.");
   await downloaded(page, () => dialog(page).getByRole("button", { name: "Save As…" }).click());

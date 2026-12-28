@@ -84,7 +84,7 @@ test("a header and footer with page and Bates numbers is put on, changed and tak
 
   await pagesMenu(page, /Header and footer/);
   await act(page, "Remove header and footer");
-  await expect.poll(() => found(page, "Checked copy")).toBe("No results");
+  await expect.poll(() => found(page, "Checked copy")).toBe("The program found no results");
   expect(errors).toEqual([]);
 });
 
@@ -98,7 +98,7 @@ test("a text watermark goes on the pages chosen", async ({ page }) => {
   await act(page, "Apply");
   expect(await found(page, "SPECIMEN")).toBe("3 results on 3 pages");
   await undo(page);
-  await expect.poll(() => found(page, "SPECIMEN")).toBe("No results");
+  await expect.poll(() => found(page, "SPECIMEN")).toBe("The program found no results");
   expect(errors).toEqual([]);
 });
 

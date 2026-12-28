@@ -127,7 +127,7 @@ test("makes a PDF of a picture, reads its text, and makes it smaller", async ({ 
     return route.abort();
   });
   await page.goto("/");
-  await menu(page, /^Create PDF from pictures…/);
+  await menu(page, /^Create PDF from images…/);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Select images…" }).click()]);
   await chooser.setFiles([{ name: "delivery note.png", mimeType: "image/png", buffer: scan }]);
   await expect(dialog(page).getByRole("list", { name: "Images" })).toContainText("delivery note.png");
@@ -155,7 +155,7 @@ test("makes a PDF of a picture, reads its text, and makes it smaller", async ({ 
   expect(saved.loadPage(0).toStructuredText("").asText().replace(/\s+/g, " ")).toContain("Every pallet is counted twice. Walk only on the marked paths.");
 
   // Smaller: the picture has 200 pixels to the inch, and 96 are asked for.
-  await menu(page, /^Reduce file size…/);
+  await menu(page, /^Decrease file size…/);
   await expect(dialog(page).getByRole("table")).toContainText("Images");
   await dialog(page).getByRole("combobox", { name: "Images" }).click();
   await page.getByRole("option", { name: /Smallest readable/ }).click();
