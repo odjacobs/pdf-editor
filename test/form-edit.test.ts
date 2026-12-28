@@ -418,9 +418,9 @@ describe("adding fields", () => {
     expect(() => addFields(doc, 0, [{ type: "text", bounds: box(5), props: { name: "address.billing" } }])).toThrow(/group of fields/);
     expect(() => addFields(doc, 0, [{ type: "text", bounds: box(5), props: { name: "a" } }, { type: "text", bounds: box(6), props: { name: "a.b" } }])).toThrow(/"a" is a field/);
     expect(() => addFields(doc, 0, [{ type: "text", bounds: box(5), props: { name: "bad..name" } }])).toThrow(/field name/);
-    expect(() => addFields(doc, 0, [{ type: "text", bounds: [10, 10, 10, 40] }])).toThrow(/needs an area/);
+    expect(() => addFields(doc, 0, [{ type: "text", bounds: [10, 10, 10, 40] }])).toThrow(/must have a width and a height/);
     expect(() => addFields(doc, 3, [{ type: "text", bounds: box(5) }])).toThrow(/out of range/);
-    expect(() => addFields(doc, 0, [{ type: "button", bounds: box(5), props: { caption: "中" } }])).toThrow(/cannot be written/);
+    expect(() => addFields(doc, 0, [{ type: "button", bounds: box(5), props: { caption: "中" } }])).toThrow(/cannot write/);
     // Nothing of a refused call is left behind.
     expect(names(doc).length).toBe(4);
     checkTree(doc);
@@ -497,7 +497,7 @@ describe("adding fields", () => {
     expect(() => addFields(doc, 0, [{ type: "combo", bounds: [40, 120, 240, 144], props: { name: "total" } }])).toThrow(/another kind/);
     const [sign] = addFields(doc, 0, [{ type: "signature", bounds: [40, 200, 240, 250], props: { name: "sig" } }]);
     expect(() => addFields(doc, 1, [{ type: "signature", bounds: [40, 200, 240, 250], props: { name: "sig" } }])).toThrow(/one place only/);
-    expect(() => duplicateField(doc, 0, sign, [1])).toThrow(/cannot be copied/);
+    expect(() => duplicateField(doc, 0, sign, [1])).toThrow(/cannot copy/);
     checkTree(saved(doc));
   });
 });
@@ -639,9 +639,9 @@ describe("changing fields", () => {
 
     const before = formFields(doc, 0);
     expect(() => updateField(doc, 0, t, { tooltip: "changed", textSize: -1 })).toThrow(/text size/);
-    expect(() => updateField(doc, 0, t, { tooltip: "changed", borderColor: [2, 0, 0] })).toThrow(/Colour/);
-    expect(() => updateField(doc, 0, t, { rotation: 45 as never })).toThrow(/turned/);
-    expect(() => updateField(doc, 0, t, { bounds: [0, 0, 0, 0] })).toThrow(/area/);
+    expect(() => updateField(doc, 0, t, { tooltip: "changed", borderColor: [2, 0, 0] })).toThrow(/Color/);
+    expect(() => updateField(doc, 0, t, { rotation: 45 as never })).toThrow(/rotate/);
+    expect(() => updateField(doc, 0, t, { bounds: [0, 0, 0, 0] })).toThrow(/width and a height/);
     expect(() => updateField(doc, 0, c, { exportValue: "Off" })).toThrow(/export value/);
     expect(() => updateField(doc, 0, b, { action: { kind: "uri", uri: "javascript:alert(1)" } })).toThrow(/web and mail/);
     expect(() => updateField(doc, 0, b, { action: { kind: "page", page: 9 } })).toThrow(/out of range/);
@@ -866,9 +866,9 @@ describe("tab order", () => {
       setTabOrder(doc, 0, "manual");
       expect(tabOrder(doc, 0)).toEqual({ order: "manual", ids: [c, d, a, b] });
 
-      expect(() => setTabOrder(doc, 0, "manual", [a, a])).toThrow(/only once/);
+      expect(() => setTabOrder(doc, 0, "manual", [a, a])).toThrow(/only one time/);
       expect(() => setTabOrder(doc, 0, "manual", [a, 99999])).toThrow(/no longer exists/);
-      expect(() => setTabOrder(doc, 0, "diagonal" as never)).toThrow(/Choose/);
+      expect(() => setTabOrder(doc, 0, "diagonal" as never)).toThrow(/Select rows/);
       expect(annots()).toEqual([c, d, link.asIndirect(), a, b]);
       checkTree(doc);
       const again = saved(doc);

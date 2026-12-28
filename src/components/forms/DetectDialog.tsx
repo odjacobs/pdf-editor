@@ -62,7 +62,7 @@ function Detect({ pages, proposals, progress, onAccept, onClose }: DetectDialogP
     >
       {!proposals ? (
         <ProgressBar
-          label={`Looking at ${looked}…`}
+          label={`The program examines ${looked}.`}
           isIndeterminate={!progress}
           value={progress?.done}
           max={progress?.total}
@@ -71,16 +71,18 @@ function Detect({ pages, proposals, progress, onAccept, onClose }: DetectDialogP
       ) : (
         <>
           <p role="status">
-            Looked at {looked}: {summarizeProposals(proposals)}
+            The program examined {looked}. {proposals.some((p) => p.items.length) && "It found "}
+            {summarizeProposals(proposals)}
+            {proposals.some((p) => p.items.length) && "."}
           </p>
           {proposals.some((p) => p.items.length) && (
             <>
               <div className="fp-row">
                 <Selector
-                  label="Least confidence"
+                  label="Minimum confidence"
                   options={[
-                    { value: "Low", label: "Low and up" },
-                    { value: "Medium", label: "Medium and up" },
+                    { value: "Low", label: "Low or higher" },
+                    { value: "Medium", label: "Medium or higher" },
                     { value: "High", label: "High only" },
                   ]}
                   value={least}
@@ -100,7 +102,7 @@ function Detect({ pages, proposals, progress, onAccept, onClose }: DetectDialogP
                         return (
                           <CheckboxInput
                             key={key}
-                            label={`${TYPE_NAMES[item.type]}: ${item.props?.name ?? "(name chosen when added)"}`}
+                            label={`${TYPE_NAMES[item.type]}: ${item.props?.name ?? "(automatic name)"}`}
                             description={`${confidenceLevel(item.confidence)} confidence, ${item.why}`}
                             value={keys.has(key)}
                             onChange={(on) => {

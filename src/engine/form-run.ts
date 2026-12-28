@@ -161,7 +161,7 @@ function actionScript(action: Obj): string | undefined {
     if (next.isArray()) todo.unshift(...items(next));
     else if (next.isDictionary()) {
       const more = str(next.get("S")) === "JavaScript" ? next.get("JS") : undefined;
-      text += "\n" + (more?.isStream() ? streamText(more) : more?.isString() ? more.asString() : "/* followed by an action that is not JavaScript */");
+      text += "\n" + (more?.isStream() ? streamText(more) : more?.isString() ? more.asString() : "/* An action that is not JavaScript comes after this script. */");
       todo.unshift(next.get("Next"));
     }
   }

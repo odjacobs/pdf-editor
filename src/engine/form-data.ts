@@ -29,7 +29,7 @@ const MULTI_SELECT = 1 << 21;
 const JOIN = "; ";
 /** Larger CSV, text, JSON or XFDF than this (in bytes) is refused unread. */
 const MAX_TEXT = 40 * 1024 * 1024;
-const UNREADABLE = "That file is not form data this editor can read: ";
+const UNREADABLE = "The program cannot read form data from this file: ";
 const BOM = "\u{feff}";
 
 const holdsData = (f: Field) => f.type !== "Sig" && !(f.type === "Btn" && f.flags & PUSHBUTTON);
@@ -105,7 +105,7 @@ function parseCsv(text: string): string[][] {
       at++;
       for (;;) {
         const quote = text.indexOf('"', at);
-        if (quote < 0) throw new Error("a quotation mark is never closed");
+        if (quote < 0) throw new Error("a quotation mark is not closed");
         cell += text.slice(at, quote);
         at = quote + 1;
         if (text[at] !== '"') break;
@@ -149,17 +149,17 @@ function readTable(text: string, extension: string, skipped: string[]): Wanted[]
   const names = rows[0] ?? [];
   // With several columns a blank line says nothing; with one it is an empty value.
   if (names.length > 1) rows = rows.filter((r) => r.length > 1 || r[0] !== "");
-  if (rows.length < 2) throw new Error("it needs a row of field names and a row of values");
+  if (rows.length < 2) throw new Error("it must have a row of field names and a row of values");
   const values = rows[1];
   const further = rows.length - 2;
-  if (further) skipped.push("Only the first row of values was used; " + further + (further === 1 ? " further row was" : " further rows were") + " ignored");
-  if (values.length > names.length) skipped.push("The row of values is longer than the row of names; the extra values were ignored");
+  if (further) skipped.push("The program used only the first row of values. It ignored " + further + (further === 1 ? " more row." : " more rows."));
+  if (values.length > names.length) skipped.push("The row of values is longer than the row of names. The program ignored the extra values.");
 
   const seen = new Set<string>();
   const out: Wanted[] = [];
   names.forEach((name, i) => {
     const value = values[i];
-    if (seen.has(name)) skipped.push("Field " + JSON.stringify(name) + ": it is named twice in the file; the first value was used");
+    if (seen.has(name)) skipped.push("Field " + JSON.stringify(name) + ": the file names it two times. The program used the first value.");
     else if (value === undefined) skipped.push("Field " + JSON.stringify(name) + ": the file has no value for it");
     else if (name !== "" || value !== "") out.push({ name, values: [value] });
     seen.add(name);
@@ -205,7 +205,7 @@ function fill(doc: Doc, wanted: Wanted[], joined: boolean, skipped: string[]): n
       // A choice that itself contains "; " is taken whole.
       if (joined && !choices(field).includes(values[0])) values = values[0].split(JOIN);
     } else if (field && holdsData(field) && values.length > 1) {
-      skipped.push("Field " + JSON.stringify(name) + ": it takes one value, not " + values.length);
+      skipped.push("Field " + JSON.stringify(name) + ": it can have only one value, but the file gives " + values.length);
       return [];
     }
     return [{ name, values }];
@@ -258,7 +258,7 @@ function read(doc: Doc, bytes: Uint8Array, extension: string): FormImportResult 
     }
   }
 
-  if (!unicode) skipped.push("The file is not in UTF-8; it was read as Western European (Windows) text");
+  if (!unicode) skipped.push("The file is not in UTF-8. The program read it as Western European (Windows) text.");
   const wanted = readTable(text, extension, skipped);
   return { set: fill(doc, wanted, true, skipped), skipped };
 }
@@ -285,7 +285,7 @@ export function importFormData(doc: Doc, bytes: Uint8Array, fileName?: string): 
     throw new Error(UNREADABLE + (err as Error).message);
   }
   for (const [name, value] of lockedValues()) {
-    if (before.get(name) !== value) result.skipped.push("Field " + JSON.stringify(name) + ": it is read-only; it was filled in all the same");
+    if (before.get(name) !== value) result.skipped.push("Field " + JSON.stringify(name) + ": it is read-only, but the program filled it.");
   }
   return result;
 }

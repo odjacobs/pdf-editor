@@ -9,10 +9,10 @@ import "./properties.css";
 
 const FORMATS: { value: FormDataFormat; label: string; about: string }[] = [
   { value: "fdf", label: "FDF", about: "Acrobat's form data format." },
-  { value: "xfdf", label: "XFDF", about: "Acrobat's form data format, written as XML." },
+  { value: "xfdf", label: "XFDF", about: "Acrobat's form data format, as XML." },
   { value: "csv", label: "CSV", about: "One row for a spreadsheet." },
   { value: "txt", label: "Text", about: "Tab-separated text." },
-  { value: "json", label: "JSON", about: "For programs." },
+  { value: "json", label: "JSON", about: "For other programs." },
 ];
 
 export interface FormDataDialogProps {
@@ -42,7 +42,7 @@ function Export({ summary = [], onExport, onClose }: FormDataDialogProps) {
         ))}
       </RadioList>
       <p>
-        {plural(filled, "field has a value", "fields have values")}, of {summary.length}.
+        Fields with a value: {filled} of {summary.length}.
       </p>
       <div className="fp-preview" role="region" aria-label="Names and values" tabIndex={0}>
         <table className="fp-table">
@@ -73,7 +73,7 @@ function ImportResult({ result, onClose }: FormDataDialogProps) {
     <Dialog isOpen purpose="form" width={480} maxHeight="90vh" onOpenChange={(open) => !open && onClose()}>
       <div className="modal-body">
         <DialogHeader title="Import form data" />
-        <p role="status">{plural(set, "field")} filled in.</p>
+        <p role="status">The program filled {plural(set, "field")}.</p>
         {skipped.length > 0 && (
           <>
             <p>Skipped:</p>

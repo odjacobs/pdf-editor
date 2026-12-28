@@ -34,7 +34,7 @@ export function ValidationEditor({ value, initial, numeric, onChange, error }: V
         onChange={(kind) => onChange(kind === "range" ? range.current : kind === "custom" ? initial : { kind: "none" })}
       />
       {!numeric && (
-        <p className="fp-note">A number range can be checked only when the Format is Number or Percentage.</p>
+        <p className="fp-note">To use a number range, set the format to Number or Percentage.</p>
       )}
       {value.kind === "range" && (
         <div className="fp-pair">

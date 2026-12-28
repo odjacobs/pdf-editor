@@ -159,7 +159,7 @@ function Properties({ field, fieldNames, preview, onApply, onClose, busy }: Fiel
               onClick={() => setTab(t.id)}
             >
               {t.label}
-              {broken.has(t.id) && <span className="fp-hidden"> (has a problem)</span>}
+              {broken.has(t.id) && <span className="fp-hidden"> (has an error)</span>}
             </button>
           ))}
         </div>
@@ -179,7 +179,7 @@ function Properties({ field, fieldNames, preview, onApply, onClose, busy }: Fiel
         <div className="modal-buttons">
           {broken.size > 0 && (
             <span className="fp-error push-right" role="status">
-              Fix the problem on: {tabs.filter((t) => broken.has(t.id)).map((t) => t.label).join(", ")}
+              Correct the errors on these tabs: {tabs.filter((t) => broken.has(t.id)).map((t) => t.label).join(", ")}
             </span>
           )}
           <Button type="submit" variant="primary" label="Apply" isDisabled={!canApply} />
@@ -205,7 +205,7 @@ function General({ type, draft, change, errors, before, fieldNames }: PanelProps
       />
       <TextInput
         label="Tooltip"
-        description="Shown when the pointer rests on the field, and read out by screen readers."
+        description="The program shows this text when the pointer is on the field. Screen readers speak it."
         value={draft.tooltip}
         autoComplete="off"
         onChange={(tooltip) => change({ tooltip })}
@@ -237,7 +237,7 @@ function General({ type, draft, change, errors, before, fieldNames }: PanelProps
           description={
             type === "radio"
               ? "Radio buttons with the same name and different export values form one group."
-              : "What is stored when the box is checked."
+              : "The value of the field when the check box is selected."
           }
           value={draft.exportValue ?? ""}
           autoComplete="off"
@@ -257,7 +257,7 @@ const WIDTHS = [
   { value: "other", label: "Other" },
 ];
 const MARKS: { value: NonNullable<FieldProps["checkStyle"]>; label: string; glyph: string }[] = [
-  { value: "check", label: "Check", glyph: "✓" },
+  { value: "check", label: "Check mark", glyph: "✓" },
   { value: "circle", label: "Circle", glyph: "●" },
   { value: "cross", label: "Cross", glyph: "✕" },
   { value: "diamond", label: "Diamond", glyph: "◆" },
@@ -414,19 +414,19 @@ function Options({ type, draft, change, errors, before }: PanelProps & { before:
   const id = useId();
   // Turning multi-line or password on, or the limit off, ends a comb.
   const combBlocked = !draft.maxLength
-    ? "Comb needs a limit of characters."
+    ? "To use Comb, set a character limit."
     : draft.multiline
-      ? "Comb cannot be used with Multi-line."
+      ? "You cannot use Comb with Multi-line."
       : draft.password
-        ? "Comb cannot be used with Password."
+        ? "You cannot use Comb with Password."
         : null;
 
   if (type === "signature") {
-    return <p className="fp-note">Signing comes in a later tier. There are no options for this field yet.</p>;
+    return <p className="fp-note">This field has no options.</p>;
   }
   if (type === "checkbox" || type === "radio") {
     return (
-      <CheckboxInput label="Checked by default" value={!!draft.checkedByDefault} onChange={(checkedByDefault) => change({ checkedByDefault })} />
+      <CheckboxInput label="Selected by default" value={!!draft.checkedByDefault} onChange={(checkedByDefault) => change({ checkedByDefault })} />
     );
   }
   if (type === "combo" || type === "list") {
@@ -440,9 +440,9 @@ function Options({ type, draft, change, errors, before }: PanelProps & { before:
           error={errors.options}
         />
         {type === "combo" ? (
-          <CheckboxInput label="Allow typing other text" value={!!draft.editable} onChange={(editable) => change({ editable })} />
+          <CheckboxInput label="Let users type other text" value={!!draft.editable} onChange={(editable) => change({ editable })} />
         ) : (
-          <CheckboxInput label="Allow several choices" value={!!draft.multiSelect} onChange={(multiSelect) => change({ multiSelect })} />
+          <CheckboxInput label="Let users select several items" value={!!draft.multiSelect} onChange={(multiSelect) => change({ multiSelect })} />
         )}
       </div>
     );
@@ -472,16 +472,16 @@ function Options({ type, draft, change, errors, before }: PanelProps & { before:
       <CheckboxInput label="Password" value={!!draft.password} onChange={(password) => change({ password })} />
       <CheckboxInput label="Scroll long text" value={!!draft.scroll} onChange={(scroll) => change({ scroll })} />
       <CheckboxInput
-        label="Limit of characters"
+        label="Character limit"
         value={draft.maxLength !== 0}
         onChange={(on) => change({ maxLength: on ? before.maxLength || 10 : 0 })}
       />
       {draft.maxLength !== 0 && (
-        <NumberField label="Most characters" value={draft.maxLength ?? NaN} error={errors.maxLength} onChange={(maxLength) => change({ maxLength })} />
+        <NumberField label="Maximum characters" value={draft.maxLength ?? NaN} error={errors.maxLength} onChange={(maxLength) => change({ maxLength })} />
       )}
       <CheckboxInput
         label="Comb of characters"
-        description={combBlocked ?? "Spread the characters evenly over one box each."}
+        description={combBlocked ?? "Give each character its own box. All boxes have the same width."}
         isDisabled={!!combBlocked}
         value={!combBlocked && !!draft.comb}
         onChange={(comb) => change({ comb })}

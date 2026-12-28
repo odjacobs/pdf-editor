@@ -100,7 +100,7 @@ export function OptionsEditor({ options, defaultValue, sort, onChange, error }: 
                     <input
                       type="radio"
                       name={`${id}-default`}
-                      aria-label={`Make ${name} the default`}
+                      aria-label={`Set ${name} as the default`}
                       checked={chosen === row.id}
                       onChange={() => commit(rows, row.id)}
                     />
@@ -159,7 +159,7 @@ export function OptionsEditor({ options, defaultValue, sort, onChange, error }: 
         </p>
       )}
       <p id={`${id}-help`} className="fp-note">
-        An empty export value is the same as the label. {shortcut("Alt+Up")} and {shortcut("Alt+Down")} move an item.
+        An empty export value is the same as the label. To move an item, press {shortcut("Alt+Up")} or {shortcut("Alt+Down")}.
       </p>
       <div className="fp-row">
         <Button label="Add item" onClick={add} />

@@ -179,7 +179,7 @@ export function useForms({ engine, doc, run, applyInfo, current, selection, tool
       setShown((s) => (s?.kind === "detect" ? { kind: "detect", proposals: found, done: pageCount } : s));
     } catch (err) {
       setShown(null);
-      void run(() => Promise.reject(new Error(`Looking for fields failed: ${reason(err)}`)));
+      void run(() => Promise.reject(new Error(`The program cannot find the fields. ${reason(err)}`)));
     }
   };
 

@@ -1242,10 +1242,10 @@ function find(seen: Seen): Candidate[] {
     if (c.label) {
       const said = WHERE[c.label.side] + " " + quote(c.label.text);
       c.confidence = continued ? 0.6 : line.leader ? (line.leader.dots ? 0.7 : 0.9) : c.label.side === "left" ? 0.85 : 0.7;
-      c.why = continued ? what + " going on from the one above, " + said : what + " " + said;
+      c.why = continued ? what + " that continues from the line above, " + said : what + " " + said;
     } else {
       c.confidence = line.leader ? (line.leader.dots ? 0.5 : 0.7) : 0.4;
-      c.why = what + " with nothing printed above it";
+      c.why = what + " with no text above it";
     }
   });
 
@@ -1304,7 +1304,7 @@ function inReadingOrder(list: Candidate[]): Candidate[] {
  * and are left out when there are none.
  */
 export function detectFields(doc: MuPDF.PDFDocument, page: number): FieldProposal[] {
-  if (!mupdf) throw new Error("detect-fields: useMupdf has not been called");
+  if (!mupdf) throw new Error("detect-fields: useMupdf was not called");
   const loaded = doc.loadPage(page);
   let seen: Seen | null;
   try {

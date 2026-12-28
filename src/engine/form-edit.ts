@@ -235,7 +235,7 @@ function geometryOf(page: Obj): Geometry {
 function checkBounds(bounds: Rect): void {
   need(
     Array.isArray(bounds) && bounds.length === 4 && bounds.every(Number.isFinite) && bounds[2] - bounds[0] >= 1 && bounds[3] - bounds[1] >= 1,
-    "A field needs an area on the page, at least one point each way.",
+    "A field must have a width and a height of 1 pt or more.",
   );
 }
 
@@ -374,7 +374,7 @@ function namesIn(doc: Doc): Map<string, Node> {
 function cleanName(name: string): string {
   need(typeof name === "string", "A field name must be text.");
   const parts = name.split(".").map((p) => p.trim());
-  need(parts.every((p) => p !== "" && !/\p{Cc}/u.test(p)), "A field name cannot be empty, nor start or end with a dot.");
+  need(parts.every((p) => p !== "" && !/\p{Cc}/u.test(p)), "A field name cannot be empty. It cannot start or end with a dot.");
   return parts.join(".");
 }
 
@@ -405,7 +405,7 @@ function attach(doc: Doc, name: string, node: Obj): void {
   let list = acroForm(doc, true).get("Fields");
   for (const part of parts) {
     let next = items(list).find((n) => n.isDictionary() && text(n.get("T")) === part);
-    if (next) need(isGroup(next), JSON.stringify(part) + " is a field, and cannot hold other fields.");
+    if (next) need(isGroup(next), JSON.stringify(part) + " is a field. It cannot contain other fields.");
     else {
       const made = doc.newDictionary();
       made.put("T", doc.newString(part));
@@ -489,7 +489,7 @@ function scriptsFor(spec: ScriptSpec): ScriptChanges {
   const plain = (part: { kind: string; script?: string } | undefined): string | null | undefined => {
     if (!part) return undefined;
     if (part.kind === "none") return null;
-    need(part.kind === "custom" && typeof part.script === "string", "Formats, validations and calculations other than custom scripts are not available here.");
+    need(part.kind === "custom" && typeof part.script === "string", "You can set only custom scripts here, not other formats, validations or calculations.");
     return part.script;
   };
   if (spec.format) {
@@ -543,7 +543,7 @@ export function setCalculationOrder(doc: Doc, names: string[]): void {
   const byName = new Map(now.map((f) => [nameOf(f), f]));
   need(
     names.length === now.length && new Set(names).size === names.length && names.every((n) => byName.has(n)),
-    "The calculation order must list the same fields as before, each once.",
+    "The calculation order must contain the same fields as before, each one time.",
   );
   if (!form || !now.length) return;
   const order = doc.newArray();
@@ -565,7 +565,7 @@ const REACH: Record<string, [number, number]> = { Helv: [0.718, 0.207], TiRo: [0
 
 /** A line as a hex string of WinAnsi codes, and its width in ems. Throws, naming the character, when the standard fonts cannot write one. */
 function encode(line: string, fontKey: string): { hex: string; width: number } {
-  if (!mupdf) throw new Error("The form editor has not been given MuPDF (useMupdf).");
+  if (!mupdf) throw new Error("The form editor did not receive MuPDF (useMupdf).");
   let font = metrics.get(fontKey);
   if (!font) metrics.set(fontKey, (font = new mupdf.Font(FONTS[fontKey])));
   let hex = "";
@@ -575,7 +575,7 @@ function encode(line: string, fontKey: string): { hex: string; width: number } {
     let code = (uni >= 0x20 && uni <= 0x7e) || (uni >= 0xa0 && uni <= 0xff) ? uni : 0;
     const high = WIN_ANSI_HIGH.indexOf(uni);
     if (!code && uni && high >= 0) code = 0x80 + high;
-    need(code !== 0, "The character \"" + ch + "\" (U+" + uni.toString(16).toUpperCase().padStart(4, "0") + ") cannot be written with the standard fonts");
+    need(code !== 0, "The standard fonts cannot write the character \"" + ch + "\" (U+" + uni.toString(16).toUpperCase().padStart(4, "0") + ")");
     hex += code.toString(16).padStart(2, "0");
     width += font.advanceGlyph(font.encodeCharacter(uni));
   }
@@ -927,7 +927,7 @@ function drawByMupdf(doc: Doc, pageIndex: number, widgets: Obj[]): void {
     for (const live of loaded) live.destroy();
     page.destroy();
   }
-  need(wanted.size === 0, "The page's fields could not be drawn; close and reopen the page.");
+  need(wanted.size === 0, "The program cannot show the fields on this page. Close the page and open it again.");
 }
 
 /** A default appearance string with its colour changed to red. */
@@ -1224,27 +1224,27 @@ function checkAddress(uri: string): string {
 /** Throws unless everything asked can be set on a field of this type. */
 function checkProps(doc: Doc, type: FieldType, p: Partial<FieldProps>): void {
   if (p.tooltip !== undefined) need(typeof p.tooltip === "string", "A tooltip must be text.");
-  if (p.visibility !== undefined) need(oneOf(p.visibility, ["visible", "hidden", "no-print", "print-only"]), "Choose whether the field is shown and printed.");
-  if (p.rotation !== undefined) need(oneOf(p.rotation, [0, 90, 180, 270]), "A field can be turned by 0, 90, 180 or 270 degrees.");
-  if (p.borderColor !== undefined) need(p.borderColor === null || isColor(p.borderColor), "Colour values must be between 0 and 1");
-  if (p.fillColor !== undefined) need(p.fillColor === null || isColor(p.fillColor), "Colour values must be between 0 and 1");
-  if (p.textColor !== undefined) need(isColor(p.textColor), "Colour values must be between 0 and 1");
-  if (p.borderWidth !== undefined) need(typeof p.borderWidth === "number" && p.borderWidth >= 0 && p.borderWidth <= 50, "The border width must be between 0 and 50 points");
-  if (p.borderStyle !== undefined) need(Object.hasOwn(STYLE_NAME, p.borderStyle), "Choose a solid, dashed, beveled, inset or underline border");
-  if (p.textFont !== undefined) need(Object.hasOwn(FONT_KEY, p.textFont), "Choose a sans, serif or mono font");
-  if (p.textSize !== undefined) need(typeof p.textSize === "number" && p.textSize >= 0 && p.textSize <= 300, "The text size must be between 0 (to fit) and 300 points");
+  if (p.visibility !== undefined) need(oneOf(p.visibility, ["visible", "hidden", "no-print", "print-only"]), "Select if the program shows and prints the field.");
+  if (p.rotation !== undefined) need(oneOf(p.rotation, [0, 90, 180, 270]), "You can rotate a field by 0, 90, 180 or 270 degrees.");
+  if (p.borderColor !== undefined) need(p.borderColor === null || isColor(p.borderColor), "Color values must be between 0 and 1");
+  if (p.fillColor !== undefined) need(p.fillColor === null || isColor(p.fillColor), "Color values must be between 0 and 1");
+  if (p.textColor !== undefined) need(isColor(p.textColor), "Color values must be between 0 and 1");
+  if (p.borderWidth !== undefined) need(typeof p.borderWidth === "number" && p.borderWidth >= 0 && p.borderWidth <= 50, "The border width must be between 0 and 50 pt");
+  if (p.borderStyle !== undefined) need(Object.hasOwn(STYLE_NAME, p.borderStyle), "Select a solid, dashed, beveled, inset or underline border");
+  if (p.textFont !== undefined) need(Object.hasOwn(FONT_KEY, p.textFont), "Select a sans, serif or mono font");
+  if (p.textSize !== undefined) need(typeof p.textSize === "number" && p.textSize >= 0 && p.textSize <= 300, "The text size must be from 0 to 300 pt. The value 0 fits the text to the field.");
   if (type === "text") {
-    if (p.align !== undefined) need(oneOf(p.align, ["left", "center", "right"]), "Choose left, center or right");
-    if (p.maxLength !== undefined) need(Number.isInteger(p.maxLength) && p.maxLength >= 0, "The longest text allowed must be a whole number, 0 for no limit");
+    if (p.align !== undefined) need(oneOf(p.align, ["left", "center", "right"]), "Select left, center or right");
+    if (p.maxLength !== undefined) need(Number.isInteger(p.maxLength) && p.maxLength >= 0, "The character limit must be a whole number. The value 0 means no limit.");
   }
   if (type === "text" || type === "combo" || type === "list") {
     if (p.defaultValue !== undefined) need(typeof p.defaultValue === "string", "A default value must be text.");
   }
   if ((type === "combo" || type === "list") && p.options !== undefined) {
-    need(Array.isArray(p.options) && p.options.every((o) => o && typeof o.label === "string" && typeof o.value === "string"), "Each choice needs a label and a value.");
+    need(Array.isArray(p.options) && p.options.every((o) => o && typeof o.label === "string" && typeof o.value === "string"), "Each item must have a label and a value.");
   }
   if (type === "checkbox" || type === "radio") {
-    if (p.checkStyle !== undefined) need(Object.hasOwn(MARKS, p.checkStyle), "Choose a check, circle, cross, diamond, square or star");
+    if (p.checkStyle !== undefined) need(Object.hasOwn(MARKS, p.checkStyle), "Select a check mark, circle, cross, diamond, square or star");
     if (p.exportValue !== undefined) checkExport(p.exportValue);
   }
   if (type === "button") {
@@ -1254,7 +1254,7 @@ function checkProps(doc: Doc, type: FieldType, p: Partial<FieldProps>): void {
     }
     const action = p.action;
     if (action !== undefined) {
-      need(oneOf(action?.kind, ["none", "reset", "print", "uri", "page", "custom"]), "Choose what the button does.");
+      need(oneOf(action?.kind, ["none", "reset", "print", "uri", "page", "custom"]), "Select an action for the button.");
       if (action.kind === "uri") checkAddress(action.uri);
       if (action.kind === "page") need(Number.isInteger(action.page) && action.page >= 0 && action.page < doc.countPages(), "Page " + action.page + " is out of range");
       if (action.kind === "custom") need(typeof action.script === "string", "A script must be text.");
@@ -1509,13 +1509,13 @@ export function addFields(doc: Doc, page: number, newFields: NewField[]): number
     }
     const existing = names.get(name);
     const quoted = JSON.stringify(name);
-    need(!existing?.group && !comingGroups.has(name), quoted + " is a group of fields, so a field cannot have that name.");
+    need(!existing?.group && !comingGroups.has(name), quoted + " is a group of fields. A field cannot have that name.");
     const type = existing ? existing.type : coming.get(name);
     need(type === undefined || type === item.type, "There is already a field named " + quoted + " of another kind.");
-    need(type === undefined || item.type !== "signature", "A signature field can be in one place only: " + quoted + " is already there.");
+    need(type === undefined || item.type !== "signature", "A signature field can be in one place only. " + quoted + " is already on a page.");
     for (const prefix of prefixes(name)) {
       const above = names.get(prefix);
-      need((!above || above.group) && !coming.has(prefix), JSON.stringify(prefix) + " is a field, and cannot hold other fields.");
+      need((!above || above.group) && !coming.has(prefix), JSON.stringify(prefix) + " is a field. It cannot contain other fields.");
     }
     const joins = type !== undefined;
     coming.set(name, item.type);
@@ -1620,7 +1620,7 @@ export function updateField(doc: Doc, page: number, id: number, patch: Partial<F
   const { pageObject, widget } = findWidget(doc, page, id);
   const field = fieldOf(widget);
   const type = typeOf(field);
-  need(type !== null, "That kind of field cannot be changed.");
+  need(type !== null, "You cannot change that kind of field.");
   const geo = geometryOf(pageObject);
   if (patch.bounds !== undefined) checkBounds(patch.bounds);
   checkProps(doc, type, patch);
@@ -1633,7 +1633,7 @@ export function updateField(doc: Doc, page: number, id: number, patch: Partial<F
       need(!names.has(name), "There is already a field named " + JSON.stringify(name) + ".");
       for (const prefix of prefixes(name)) {
         const above = names.get(prefix);
-        need(!above || above.group || sameObject(above.node, field), JSON.stringify(prefix) + " is a field, and cannot hold other fields.");
+        need(!above || above.group || sameObject(above.node, field), JSON.stringify(prefix) + " is a field. It cannot contain other fields.");
       }
       rename = name;
     }
@@ -1706,8 +1706,8 @@ export function deleteFields(doc: Doc, page: number, ids: number[]): void {
 export function duplicateField(doc: Doc, page: number, id: number, toPages: number[], options: { sameName?: boolean } = {}): number[] {
   const { pageObject, widget } = findWidget(doc, page, id);
   const source = readField(doc, geometryOf(pageObject), widget, 0, pageNumbers(doc));
-  need(source !== null, "That kind of field cannot be copied.");
-  need(source.type !== "signature", "A signature field cannot be copied.");
+  need(source !== null, "You cannot copy that kind of field.");
+  need(source.type !== "signature", "You cannot copy a signature field.");
   const pages = [...new Set(toPages)];
   for (const to of pages) {
     checkPage(doc, to);
@@ -1753,7 +1753,7 @@ export function tabOrder(doc: Doc, page: number): { order: TabOrder; ids: number
  */
 export function setTabOrder(doc: Doc, page: number, order: TabOrder, ids?: number[]): void {
   const pageObject = checkPage(doc, page);
-  need(oneOf(order, ["rows", "columns", "manual"]), "Choose rows, columns or an order of your own.");
+  need(oneOf(order, ["rows", "columns", "manual"]), "Select rows, columns or a manual order.");
   if (order !== "manual") {
     pageObject.put("Tabs", doc.newName(order === "rows" ? "R" : "C"));
     return;
@@ -1761,7 +1761,7 @@ export function setTabOrder(doc: Doc, page: number, order: TabOrder, ids?: numbe
   const annots = pageObject.get("Annots");
   const widgets = widgetsOn(pageObject);
   if (ids) {
-    need(new Set(ids).size === ids.length, "A field can be in the order only once.");
+    need(new Set(ids).size === ids.length, "A field can be in the order only one time.");
     const first = ids.map((id) => {
       const widget = widgets.find((w) => numberOf(w) === id);
       if (!widget) throw new Error(GONE);
