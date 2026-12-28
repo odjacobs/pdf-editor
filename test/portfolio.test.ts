@@ -482,7 +482,7 @@ describe("making portfolios", () => {
     const locked = source.saveToBuffer("encrypt=aes-256,owner-password=o,permissions=-3904").asUint8Array().slice();
     const engine = opened(locked);
     expect(engine.portfolio().files).toHaveLength(4);
-    expect(() => engine.portfolioFileBytes([engine.portfolio().files[0].id])).toThrow("protected");
-    expect(() => engine.portfolioAddFiles([{ name: "a", bytes: bytes("a") }], null)).toThrow("protected");
+    expect(() => engine.portfolioFileBytes([engine.portfolio().files[0].id])).toThrow("has protection");
+    expect(() => engine.portfolioAddFiles([{ name: "a", bytes: bytes("a") }], null)).toThrow("has protection");
   });
 });

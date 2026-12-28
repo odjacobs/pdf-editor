@@ -220,12 +220,12 @@ describe("what is left out", () => {
     expect(out.set).toBe(0);
     const notes = out.skipped.join("\n");
     for (const line of [
-      '"gone": there is no such field',
-      '"size": it has no choice "huge"',
-      '"colour": it has no choice "mauve"',
-      '"days": it has no choice "x"',
-      '"send": this kind of field holds no data',
-      '"signature": this kind of field holds no data',
+      '"gone": the form has no field with this name',
+      '"size": the field has no choice "huge"',
+      '"colour": the field has no choice "mauve"',
+      '"days": the field has no choice "x"',
+      '"send": this kind of field has no data',
+      '"signature": this kind of field has no data',
       '"agree": it can have only one value, but the file gives 2',
       '"person.full.last": its value is not text',
     ]) expect(notes).toContain(line);
@@ -288,7 +288,7 @@ describe("telling the format", () => {
     ["hello", "row of field names"],
     ["%PDF-1.7\n", "is a PDF"],
     ["%FDF-1.2\nrubbish", ""],
-    ["<xfdf><fields>", "Invalid XML"],
+    ["<xfdf><fields>", "The XML is not correct"],
     ["<?xml version='1.0'?><html/>", "not an XFDF"],
     ["<html></html>", "not an XFDF"],
     ["<!DOCTYPE xfdf><xfdf/>", "DOCTYPE"],

@@ -1701,7 +1701,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
           // Nothing changed: no undo step for it.
           if (!result.replaced) {
             const first = result.skipped[0];
-            throw new Error(first ? `The program replaced nothing: “${first.match}” on page ${first.page + 1} ${first.reason}` : "The program found no text to replace");
+            throw new Error(first ? `The program replaced no text. Page ${first.page + 1}: “${first.match}”. ${first.reason}` : "The program found no text to replace");
           }
         },
         false,

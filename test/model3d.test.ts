@@ -150,9 +150,9 @@ describe("reading 3D models", () => {
     const reader = open(engine.save().bytes!);
     const [model] = reader.pageModels(0);
     expect(model.views).toHaveLength(2);
-    expect(() => reader.modelData(0, model.id)).toThrow(/protected/);
-    expect(() => reader.modelScene(0, model.id)).toThrow(/protected/);
-    expect(() => reader.addModelView(0, model.id, viewOfBox(null))).toThrow(/protected/);
+    expect(() => reader.modelData(0, model.id)).toThrow(/has protection/);
+    expect(() => reader.modelScene(0, model.id)).toThrow(/has protection/);
+    expect(() => reader.addModelView(0, model.id, viewOfBox(null))).toThrow(/has protection/);
     reader.unlock("owner");
     expect(reader.modelData(0, model.id).bytes.length).toBe(cubeFile().length);
   });

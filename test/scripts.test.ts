@@ -565,8 +565,8 @@ describe("a protected document", () => {
     const run = engine.runOpenScripts();
     expect(run.info).toBeNull();
     expect(run.effects).toEqual([{ kind: "refused", name: "a change to a protected document" }, { kind: "alert", message: "ran", title: "" }]);
-    expect(() => engine.scriptInventory()).toThrow(/protected/);
-    expect(() => engine.addDocumentScript("x", "1")).toThrow(/protected/);
+    expect(() => engine.scriptInventory()).toThrow(/has protection/);
+    expect(() => engine.addDocumentScript("x", "1")).toThrow(/has protection/);
   });
 });
 

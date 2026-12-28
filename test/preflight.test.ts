@@ -367,7 +367,7 @@ describe("checks", () => {
     engine.setSecurity({ permissionsPassword: "b", permissions: { ...ALL_PERMISSIONS, copy: false }, method: "aes-256" });
     const opened = createEngine(mupdf);
     opened.open(engine.save().bytes!);
-    expect(() => opened.preflight(everything)).toThrow(/copying/);
+    expect(() => opened.preflight(everything)).toThrow(/cannot copy its content/);
   });
 });
 

@@ -381,7 +381,7 @@ describe("putting clips in", () => {
     d.destroy();
     const reader = open(locked);
     const found = only(reader.mediaClips(0, 1));
-    expect(() => reader.mediaData(0, found.id, 0, true)).toThrow("copying");
+    expect(() => reader.mediaData(0, found.id, 0, true)).toThrow("You cannot copy its content");
     // Playing it in place is reading the document, which its protection allows.
     expect(reader.mediaData(0, found.id, 0).bytes.length).toBeGreaterThan(0);
   });

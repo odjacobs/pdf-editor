@@ -178,7 +178,7 @@ export const STEPS: StepKind[] = [
   },
   {
     type: "resize",
-    label: "Resize pages",
+    label: "Change page size",
     group: "Pages",
     fields: [
       { key: "size", label: "Paper size", kind: "choice", initial: "Letter", options: [...Object.keys(STANDARD_SIZES).map((v) => ({ value: v, label: v })), { value: "custom", label: "Custom" }] },

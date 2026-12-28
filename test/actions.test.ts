@@ -252,7 +252,7 @@ describe("each step", () => {
     const table = await one([step("export", { format: "excel" })], fixture("tier1.pdf"));
     // Excel needs tables; either a workbook is made or the step says why not.
     if (table.log.status === "done") officeParts(table.files.get("doc.xlsx")!);
-    else expect(table.log.error).toContain("No tables");
+    else expect(table.log.error).toContain("The program found no tables");
   });
 
   it("splits into files", async () => {

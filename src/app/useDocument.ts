@@ -231,7 +231,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     if (!count) return true;
     const choice = await dialogs.choose({
       title: "This document is signed",
-      message: `${what}: the program writes the whole file again when you save it. ${count === 1 ? "The signature" : `The ${count} signatures`} will then not be valid.`,
+      message: `${what} makes the program write the whole file again when you save it. ${count === 1 ? "The signature" : `The ${count} signatures`} will then not be valid.`,
       buttons: [
         { id: "go", label: "Continue", kind: "primary" },
         { id: "cancel", label: "Cancel" },
@@ -244,7 +244,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
   const save = async (saveAs = false, optimize = false): Promise<boolean> => {
     let written = false;
     const ok = await run(async () => {
-      if (optimize && !(await confirmRewrite("Optimized save"))) return;
+      if (optimize && !(await confirmRewrite("An optimized save"))) return;
       written = !!(await store(saveAs, optimize));
       if (written) await on.trigger("DS");
     }, true);

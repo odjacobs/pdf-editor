@@ -32,8 +32,8 @@ it("protects a document with passwords at the next save, and holds a reader to w
 
   const reader = reopen(bytes, "open sesame").engine;
   expect(reader.security()).toMatchObject({ fullAccess: false, permissions: { edit: false, print: true, copy: true } });
-  expect(() => reader.addAnnotation(0, { type: "Square", rect: [50, 50, 90, 90], color: [1, 0, 0], width: 1 })).toThrow(/protected.*commenting/);
-  expect(() => reader.rotatePages([0], 90)).toThrow(/protected.*pages/);
+  expect(() => reader.addAnnotation(0, { type: "Square", rect: [50, 50, 90, 90], color: [1, 0, 0], width: 1 })).toThrow(/has protection.*add or change comments/);
+  expect(() => reader.rotatePages([0], 90)).toThrow(/has protection.*change its pages/);
   expect(() => reader.setSecurity(null)).toThrow(/permissions password/);
   expect(() => reader.unlock("nope")).toThrow(/not the document's permissions password/);
   expect(() => reader.unlock("open sesame")).toThrow(/not the document's permissions password/);
@@ -56,7 +56,7 @@ it("lets a reader comment where only commenting is allowed", () => {
   const reader = reopen(bytes).engine;
   expect(reader.security()).toMatchObject({ encrypted: true, openPassword: false, fullAccess: false });
   reader.addAnnotation(0, { type: "Square", rect: [50, 50, 90, 90], color: [1, 0, 0], width: 1 });
-  expect(() => reader.deletePages([1])).toThrow(/protected/);
+  expect(() => reader.deletePages([1])).toThrow(/has protection/);
   // Saved again, it is still protected as before.
   const again = reader.save().bytes!;
   expect(reopen(again).engine.security()).toMatchObject({ encrypted: true, fullAccess: false, permissions: { edit: false } });
@@ -74,7 +74,7 @@ it("redacts what is marked, so that it is gone from the saved file", () => {
   const result = engine.applyRedactions();
   expect(result).toMatchObject({ applied: 5, pages: [0, 1, 2, 3, 4], leftBehind: [] });
   expect(engine.redactMarks()).toHaveLength(0);
-  expect(() => engine.applyRedactions()).toThrow(/Nothing is marked/);
+  expect(() => engine.applyRedactions()).toThrow(/no redaction marks/);
   const bytes = engine.save().bytes!;
   const { text } = validatePdf(bytes);
   expect(text[0]).not.toContain("quick brown fox");
@@ -93,7 +93,7 @@ it("finds and removes hidden information, and the save after it is a fresh file"
   const { removed, info } = engine.removeHidden(["metadata", "attachments", "bookmarks", "hiddenLayers"]);
   expect(removed.attachments).toBe(1);
   expect(info.dirty).toBe(true);
-  expect(() => engine.removeHidden(["attachments"])).toThrow(/Nothing/);
+  expect(() => engine.removeHidden(["attachments"])).toThrow(/found no data of that kind/);
   const bytes = engine.save().bytes!;
   validatePdf(bytes);
   const after = reopen(bytes).engine.inspectHidden().map((item) => item.kind);
@@ -150,7 +150,7 @@ it("takes back a signature that could not be made, leaving the file as it was", 
   const { engine } = openFixture("sample.pdf");
   engine.addAnnotation(0, { type: "Square", rect: [50, 50, 90, 90], color: [1, 0, 0], width: 1 });
   engine.save();
-  expect(() => engine.abandonSignature()).toThrow(/no unfinished signature/);
+  expect(() => engine.abandonSignature()).toThrow(/no incomplete signature/);
   const prepared = engine.prepareSignature(request);
   const before = prepared.tail.subarray(0, prepared.byteRange[1] - 2000);
   const back = engine.abandonSignature();
@@ -171,7 +171,7 @@ it("does not sign a protected document that forbids it", () => {
   const { engine } = openFixture("sample.pdf");
   engine.setSecurity({ permissionsPassword: "owner", permissions: { ...ALL_PERMISSIONS, edit: false, annotate: false, fillForms: false }, method: "aes-256" });
   const reader = reopen(engine.save().bytes!).engine;
-  expect(() => reader.prepareSignature(request)).toThrow(/protected.*signing/);
+  expect(() => reader.prepareSignature(request)).toThrow(/has protection.*sign it/);
   void fixture;
 });
 
@@ -179,8 +179,8 @@ it("holds exporting, a smaller copy and a standards copy to the document's prote
   const { engine } = openFixture("sample.pdf");
   // A change of protection that is not saved yet would not be in a copy written now.
   engine.setSecurity({ permissionsPassword: "owner", permissions: { ...ALL_PERMISSIONS, copy: false, edit: false }, method: "aes-256" });
-  expect(() => engine.optimize({ removeUnused: true })).toThrow(/Save the document before/);
-  expect(() => engine.convertToStandard({ standard: "PDF/A-2b" })).toThrow(/Save the document before/);
+  expect(() => engine.optimize({ removeUnused: true })).toThrow(/Save the document first/);
+  expect(() => engine.convertToStandard({ standard: "PDF/A-2b" })).toThrow(/Save the document first/);
   const reader = reopen(engine.save().bytes!).engine;
   expect(reader.security()).toMatchObject({ encrypted: true, fullAccess: false, permissions: { copy: false } });
 
@@ -193,11 +193,11 @@ it("holds exporting, a smaller copy and a standards copy to the document's prote
     () => reader.pagePictures(0),
     () => reader.pageLayout(0),
   ]) {
-    expect(take).toThrow(/protected, and copying from it is not allowed/);
+    expect(take).toThrow(/has protection. You cannot copy its content/);
   }
-  expect(() => reader.optimize({ removeUnused: true })).toThrow(/protected, and changing its content is not allowed/);
+  expect(() => reader.optimize({ removeUnused: true })).toThrow(/has protection. You cannot change its content/);
   // PDF/A allows no protection: a copy without it is not for a reader to make.
-  expect(() => reader.convertToStandard({ standard: "PDF/A-2b", allowLoss: true })).toThrow(/only be made with its permissions password/);
+  expect(() => reader.convertToStandard({ standard: "PDF/A-2b", allowLoss: true })).toThrow(/To create a copy without protection, type the permissions password/);
 
   reader.unlock("owner");
   expect(reader.exportText([0], { between: "nothing" }).length).toBeGreaterThan(10);

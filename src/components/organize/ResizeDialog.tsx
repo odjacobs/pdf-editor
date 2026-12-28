@@ -55,7 +55,7 @@ export function ResizeDialog({ pages, current, onDone }: ResizeDialogProps) {
 
   return (
     <Frame
-      title="Resize pages"
+      title="Change page size"
       width={440}
       action="Resize"
       valid={valid}
