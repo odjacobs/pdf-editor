@@ -76,8 +76,13 @@ export interface MediaData {
 export interface MediaApi {
   /** The clips on `count` pages from page `from`. */
   mediaClips(from: number, count: number): MediaClipInfo[];
-  /** An embedded clip's bytes. A sound object comes as a WAV file. */
-  mediaData(page: number, id: number, source: number): MediaData;
+  /**
+   * An embedded clip's bytes. A sound object comes as a WAV file. `toKeep`
+   * says the bytes are to leave the app (saved, or handed to another
+   * program), which a document that forbids copying does not allow; playing
+   * a clip in place is reading the document, and is always allowed.
+   */
+  mediaData(page: number, id: number, source: number, toKeep?: boolean): MediaData;
   /** Put a clip on a page as a Screen annotation. `poster` is a PNG or JPEG shown until it plays. */
   insertMedia(page: number, bounds: Rect, clip: NewClip, options: MediaOptions, poster?: Uint8Array | null): DocInfo;
   setMediaOptions(page: number, id: number, options: MediaOptions): DocInfo;

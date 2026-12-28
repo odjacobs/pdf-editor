@@ -175,8 +175,8 @@ export function mediaApi(ctx: EngineContext): MediaApi {
       return found;
     },
 
-    mediaData(page, id, source) {
-      ctx.checkAllowed("copy");
+    mediaData(page, id, source, toKeep) {
+      if (toKeep) ctx.checkAllowed("copy");
       const d = ctx.doc();
       ctx.checkIndices([page], d.countPages());
       const wanted = pageClips(d, page).find((c) => c.id === id)?.sources[source];

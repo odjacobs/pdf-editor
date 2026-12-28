@@ -84,10 +84,10 @@ export function useMedia({ engine, dialogs, doc, busy, run, applyInfo, current, 
     };
   }, [engine, autoPlay, active, current, doc?.revision]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const bytesOf = async (clip: MediaClipInfo, index: number) => {
+  const bytesOf = async (clip: MediaClipInfo, index: number, toKeep = false) => {
     const source = clip.sources[index];
     if (source.where === "file") return readBeside(doc?.handle, source.link!);
-    return (await engine.call("mediaData", clip.page, clip.id, index)).bytes;
+    return (await engine.call("mediaData", clip.page, clip.id, index, toKeep)).bytes;
   };
 
   const save = (clip: MediaClipInfo, index = 0) =>
@@ -96,7 +96,7 @@ export function useMedia({ engine, dialogs, doc, busy, run, applyInfo, current, 
       // Where to save is asked first: a browser lets a page ask only straight after a click.
       const target = await chooseSaveTarget(safeClipName(source.name, source.type), true);
       if (!target) return;
-      const bytes = await bytesOf(clip, index);
+      const bytes = await bytesOf(clip, index, true);
       await writePdf(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: source.type }), source.name, target);
     });
 
@@ -119,7 +119,7 @@ export function useMedia({ engine, dialogs, doc, busy, run, applyInfo, current, 
     openInSystem: (clip, index) =>
       void run(async () => {
         const source = clip.sources[index];
-        await openClipInSystem(await bytesOf(clip, index), safeClipName(source.name, source.type), source.type);
+        await openClipInSystem(await bytesOf(clip, index, true), safeClipName(source.name, source.type), source.type);
       }),
     save,
     openAddress: (address) => void run(async () => openExternal(address)),
