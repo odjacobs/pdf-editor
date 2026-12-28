@@ -17,9 +17,9 @@ function read(bytes: Uint8Array) {
   return { ...out, at: (x: number, y: number) => [...out.pixels.subarray((y * out.width + x) * 4, (y * out.width + x) * 4 + 4)] };
 }
 
-/** An uncompressed TIFF holding one small gray picture for each shade given. */
-function tiff(shades: number[], width = 20, height = 10): Uint8Array {
-  const entries = 9;
+/** An uncompressed TIFF holding one small gray picture for each shade given, each stating `orientation` when one is given. */
+function tiff(shades: number[], width = 20, height = 10, orientation = 0): Uint8Array {
+  const entries = orientation ? 10 : 9;
   const each = 2 + entries * 12 + 4 + width * height;
   const out = new Uint8Array(8 + each * shades.length);
   const view = new DataView(out.buffer);
@@ -30,7 +30,7 @@ function tiff(shades: number[], width = 20, height = 10): Uint8Array {
     const data = at + 2 + entries * 12 + 4;
     view.setUint16(at, entries, true);
     const tags: [number, number, number][] = [
-      [256, 4, width], [257, 4, height], [258, 3, 8], [259, 3, 1], [262, 3, 1], [273, 4, data], [277, 3, 1], [278, 4, height], [279, 4, width * height],
+      [256, 4, width], [257, 4, height], [258, 3, 8], [259, 3, 1], [262, 3, 1], [273, 4, data], ...(orientation ? [[274, 3, orientation] as [number, number, number]] : []), [277, 3, 1], [278, 4, height], [279, 4, width * height],
     ];
     tags.forEach(([tag, type, value], i) => {
       const e = at + 2 + i * 12;
@@ -147,6 +147,70 @@ describe("a document from pictures", () => {
     expect(info.pages).toHaveLength(3);
     const shades = [0, 1, 2].map((page) => read(made.exportImage(page, { format: "png", dpi: 72 })).at(3, 3)[0]);
     expect(shades).toEqual([0, 128, 255]);
+  });
+
+  it("puts a picture upright when its file says how it is to be turned", () => {
+    // Stored 40 wide and 20 tall: red in its top left quarter, blue in its top right, white below.
+    const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceRGB, [0, 0, 40, 20], false);
+    pixmap.clear(255);
+    const pixels = pixmap.getPixels();
+    for (let y = 0; y < 10; y++) for (let x = 0; x < 40; x++) pixels.set(x < 20 ? [255, 0, 0] : [0, 0, 255], (y * 40 + x) * 3);
+    pixmap.setResolution(72, 72);
+    const jpeg = pixmap.asJPEG(95, false);
+    const png = pixmap.asPNG();
+    /** An EXIF block that states an orientation and nothing else. */
+    const exif = (orientation: number) => [0x4d, 0x4d, 0, 42, 0, 0, 0, 8, 0, 1, 0x01, 0x12, 0, 3, 0, 0, 0, 1, 0, orientation, 0, 0, 0, 0, 0, 0];
+    const inJpeg = (orientation: number) => {
+      const block = [0x45, 0x78, 0x69, 0x66, 0, 0, ...exif(orientation)];
+      return new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0, block.length + 2, ...block, ...jpeg.subarray(2)]);
+    };
+    const inPng = (orientation: number) => {
+      // Straight after the header chunk, which ends 33 bytes in. Nothing reads the checksum.
+      const block = exif(orientation);
+      return new Uint8Array([...png.subarray(0, 33), 0, 0, 0, block.length, 0x65, 0x58, 0x49, 0x66, ...block, 0, 0, 0, 0, ...png.subarray(33)]);
+    };
+    // Where the red and the blue quarter are seen, for each orientation.
+    const seen: Record<number, [string, string]> = {
+      1: ["top left", "top right"], 2: ["top right", "top left"], 3: ["bottom right", "bottom left"], 4: ["bottom left", "bottom right"],
+      5: ["top left", "bottom left"], 6: ["top right", "bottom right"], 7: ["bottom right", "top right"], 8: ["bottom left", "top left"],
+    };
+    const made = createEngine(mupdf);
+    const colour = ([r, , b]: number[]) => (r > 200 && b < 80 ? "red" : b > 200 && r < 80 ? "blue" : "other");
+    for (const [name, wrap] of [["JPEG", inJpeg], ["PNG", inPng], ["TIFF", (o: number) => tiff([90], 40, 20, o)]] as const) {
+      for (let orientation = 1; orientation <= 8; orientation++) {
+        const info = made.open(made.pdfFromImages([{ bytes: wrap(orientation) }], { page: "image", dpi: 72 }));
+        const [width, height] = orientation >= 5 ? [20, 40] : [40, 20];
+        // A TIFF that states no resolution is taken at 96 to the inch.
+        const points = name === "TIFF" ? 0.75 : 1;
+        expect([info.pages[0].width, info.pages[0].height], `${name} ${orientation}`).toEqual([width * points, height * points]);
+        if (name === "TIFF") continue;
+        const page = read(made.exportImage(0, { format: "png", dpi: 72 }));
+        const at = (corner: string) => page.at(corner.endsWith("left") ? width / 4 : (width * 3) / 4, corner.startsWith("top") ? height / 4 : (height * 3) / 4);
+        expect([colour(at(seen[orientation][0])), colour(at(seen[orientation][1]))], `${name} ${orientation}`).toEqual(["red", "blue"]);
+      }
+    }
+    // A page of a set size is turned for how the picture is seen, not how it is stored.
+    const fitted = made.open(made.pdfFromImages([{ bytes: inJpeg(6) }], { page: { width: 400, height: 600 }, turn: true }));
+    expect([fitted.pages[0].width, fitted.pages[0].height]).toEqual([400, 600]);
+    expect(made.pagePictures(0)[0].box.map(Math.round)).toEqual([50, 0, 350, 600]);
+  });
+
+  it("gives each picture in a TIFF its own orientation, and ignores one that makes no sense", () => {
+    const made = createEngine(mupdf);
+    const sizes = (bytes: Uint8Array) => made.open(made.pdfFromImages([{ bytes }], { page: "image", dpi: 72 })).pages.map((p) => [p.width, p.height]);
+    // Two pictures in one file: the first upright, the second on its side.
+    const [upright, turned] = [tiff([0], 40, 20, 1), tiff([0], 40, 20, 6)];
+    const both = new Uint8Array(upright.length + turned.length - 8);
+    both.set(upright);
+    both.set(turned.subarray(8), upright.length);
+    const view = new DataView(both.buffer);
+    const shift = upright.length - 8;
+    // The first directory points on to the second, whose own picture data has moved by the first's length.
+    view.setUint32(8 + 2 + 10 * 12, upright.length, true);
+    for (let i = 0; i < 10; i++) if (view.getUint16(upright.length + 2 + i * 12, true) === 273) view.setUint32(upright.length + 2 + i * 12 + 8, view.getUint32(upright.length + 2 + i * 12 + 8, true) + shift, true);
+    // 40 by 20 pixels at the 96 to the inch a TIFF is taken at when it states none.
+    expect(sizes(both)).toEqual([[30, 15], [15, 30]]);
+    expect(sizes(tiff([0], 40, 20, 9))).toEqual([[30, 15]]);
   });
 
   it("says which picture could not be read", () => {

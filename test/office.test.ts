@@ -114,6 +114,8 @@ describe("Word", () => {
     await expect(document).toMatchFileSnapshot(golden("office-flow.document.xml"));
     // A heading by style; the words mended across the line and across the page.
     expect(document).toMatch(/<w:pStyle w:val="Heading1"\/>.*?Annual Report/);
+    // The heading styles add no weight of their own: a heading set light on the page would come out bold in Word.
+    expect(parts.get("word/styles.xml")!).not.toContain("<w:b/>");
     expect(shown(document)).toContain("pallets in the first quarter, of which");
     expect(shown(document)).toContain("the book is kept by the door so that anyone may read it.");
     expect(shown(document)).toContain("Counts are checked weekly & <signed>.");

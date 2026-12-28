@@ -117,9 +117,92 @@ export function exportText(doc: Doc, pages: number[], options: TextExport): stri
 }
 
 /** The pictures in a file: one, but for a TIFF, which can hold many. */
-function readImages(bytes: Uint8Array): MuPDF.Image[] {
+/** A picture as its file holds it, and how the file says it is to be turned to be seen upright (EXIF's orientation, 1 to 8). */
+interface Read {
+  image: MuPDF.Image;
+  orientation: number;
+}
+
+/**
+ * The orientation stated in each directory of a TIFF structure that starts
+ * at `start`: a TIFF file has one for each picture, and the EXIF block of a
+ * JPEG or PNG is a TIFF structure with one. 1 (upright) where none is stated.
+ */
+function tiffOrientations(bytes: Uint8Array, start: number): number[] {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const found: number[] = [];
+  try {
+    const little = bytes[start] === 0x49;
+    if (bytes[start] !== bytes[start + 1] || (!little && bytes[start] !== 0x4d) || view.getUint16(start + 2, little) !== 42) return found;
+    const seen = new Set<number>();
+    for (let at = view.getUint32(start + 4, little); at && !seen.has(at) && found.length < 10_000; ) {
+      seen.add(at);
+      const dir = start + at;
+      const entries = view.getUint16(dir, little);
+      let orientation = 1;
+      for (let i = 0; i < entries; i++) {
+        const entry = dir + 2 + i * 12;
+        if (view.getUint16(entry, little) !== 0x0112) continue;
+        const value = view.getUint16(entry + 2, little) === 3 ? view.getUint16(entry + 8, little) : view.getUint32(entry + 8, little);
+        if (value >= 1 && value <= 8) orientation = value;
+      }
+      found.push(orientation);
+      at = view.getUint32(dir + 2 + entries * 12, little);
+    }
+  } catch {
+    // A structure that runs off the end of the file: what was read so far stands.
+  }
+  return found;
+}
+
+/** How a picture file says its picture is to be turned: from a JPEG's or PNG's EXIF block. 1 when it says nothing. */
+function exifOrientation(bytes: Uint8Array): number {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  try {
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+      // JPEG: the segments before the picture's own data.
+      for (let at = 2; at + 4 <= bytes.length && bytes[at] === 0xff; ) {
+        const marker = bytes[at + 1];
+        if (marker === 0xda || marker === 0xd9) break;
+        const length = view.getUint16(at + 2);
+        // "Exif", two zero bytes, then the TIFF structure.
+        if (marker === 0xe1 && view.getUint32(at + 4) === 0x45786966 && view.getUint16(at + 8) === 0) return tiffOrientations(bytes, at + 10)[0] ?? 1;
+        at += 2 + length;
+      }
+    } else if (view.getUint32(0) === 0x89504e47) {
+      // PNG: the chunks before the picture's own data.
+      for (let at = 8; at + 12 <= bytes.length; ) {
+        const [length, type] = [view.getUint32(at), view.getUint32(at + 4)];
+        if (type === 0x65584966) return tiffOrientations(bytes, at + 8)[0] ?? 1; // eXIf
+        if (type === 0x49444154) break; // IDAT
+        at += 12 + length;
+      }
+    }
+  } catch {
+    // Cut short: it says nothing we can read.
+  }
+  return 1;
+}
+
+/**
+ * What draws a picture upright, for each orientation a file can state: a
+ * matrix from the square the picture is drawn in to the same square, turned
+ * or mirrored. From 5 on the picture lies on its side, and is as wide as it is stored tall.
+ */
+const UPRIGHT: Record<number, string> = {
+  2: "-1 0 0 1 1 0",
+  3: "-1 0 0 -1 1 1",
+  4: "1 0 0 -1 0 1",
+  5: "0 -1 -1 0 1 1",
+  6: "0 -1 1 0 0 1",
+  7: "0 1 1 0 0 0",
+  8: "0 1 -1 0 1 0",
+};
+
+function readImages(bytes: Uint8Array): Read[] {
   const tiff = bytes.length > 4 && ((bytes[0] === 0x49 && bytes[1] === 0x49 && bytes[2] === 42) || (bytes[0] === 0x4d && bytes[1] === 0x4d && bytes[3] === 42));
   if (tiff) {
+    const orientations = tiffOrientations(bytes, 0);
     const file = mupdf.Document.openDocument(bytes, "image/tiff");
     try {
       const count = file.countPages();
@@ -140,13 +223,15 @@ function readImages(bytes: Uint8Array): MuPDF.Image[] {
             page.destroy();
           }
         }
-        if (images.length === count) return images;
+        // The directories are trusted to be the pictures, in order, only when there is one for each.
+        if (images.length === count) return images.map((image, i) => ({ image, orientation: orientations.length === count ? orientations[i] : 1 }));
       }
     } finally {
       file.destroy();
     }
+    return [{ image: new mupdf.Image(bytes), orientation: orientations[0] ?? 1 }];
   }
-  return [new mupdf.Image(bytes)];
+  return [{ image: new mupdf.Image(bytes), orientation: exifOrientation(bytes) }];
 }
 
 const number = (n: number) => String(Math.round(n * 1000) / 1000);
@@ -158,17 +243,18 @@ export function pdfFromImages(sources: SourceImage[], options: FromImages): Uint
   const out = new mupdf.PDFDocument();
   try {
     sources.forEach((source, n) => {
-      let images: MuPDF.Image[];
+      let images: Read[];
       try {
         images = readImages(source.bytes);
       } catch {
         throw new Error(`Picture ${n + 1} is not a picture this app can read`);
       }
-      for (const image of images) {
+      for (const { image, orientation } of images) {
         const [pw, ph] = [image.getWidth(), image.getHeight()];
         const stated = (res: number) => (res > 0 ? res : (options.dpi ?? 96));
-        // Its size in points at its own resolution.
-        const [iw, ih] = [(pw * 72) / stated(image.getXResolution()), (ph * 72) / stated(image.getYResolution())];
+        // Its size in points at its own resolution, as it is seen once turned the way its file says.
+        const stored = [(pw * 72) / stated(image.getXResolution()), (ph * 72) / stated(image.getYResolution())];
+        const [iw, ih] = orientation >= 5 ? [stored[1], stored[0]] : stored;
         let [width, height, x, y, w, h] = [iw, ih, 0, 0, iw, ih];
         if (options.page !== "image") {
           ({ width, height } = options.page);
@@ -182,7 +268,8 @@ export function pdfFromImages(sources: SourceImage[], options: FromImages): Uint
         const pictures = out.newDictionary();
         pictures.put("Im0", out.addImage(image));
         resources.put("XObject", pictures);
-        const content = `q ${number(w)} 0 0 ${number(h)} ${number(x)} ${number(y)} cm /Im0 Do Q\n`;
+        const upright = UPRIGHT[orientation] ? `${UPRIGHT[orientation]} cm ` : "";
+        const content = `q ${number(w)} 0 0 ${number(h)} ${number(x)} ${number(y)} cm ${upright}/Im0 Do Q\n`;
         out.insertPage(-1, out.addPage([0, 0, width, height], 0, resources, content));
       }
     });

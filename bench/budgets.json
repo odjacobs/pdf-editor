@@ -1,5 +1,5 @@
 {
-  "note": "The most each measurement may be, in milliseconds (peakRssMb in megabytes). 'files' overrides the defaults for one file, matched by the start of its name. npm run bench fails when a budget is exceeded.",
+  "note": "The most each measurement may be, in milliseconds (peakRssMb, convertPeakRssMb and optimizedMb in megabytes). 'files' overrides the defaults for one file, matched by the start of its name. npm run bench fails when a budget is exceeded. The budgets from toText100 on are for creating and converting; they were set on 2026-12-28 at about twice what was then measured, to catch a step getting slower, and are not targets taken from Acrobat.",
   "defaults": {
     "open": 400,
     "firstPage": 250,
@@ -9,17 +9,47 @@
     "annotate": 100,
     "save": 300,
     "undo": 200,
-    "peakRssMb": 500
+    "peakRssMb": 500,
+    "toText100": 400,
+    "toWord100": 2000,
+    "toExcel100": 2000,
+    "toPowerPoint100": 2000,
+    "toPicture": 150,
+    "fromPicture": 150,
+    "ocrPlan100": 500,
+    "ocrInput": 150,
+    "spaceUsed": 700,
+    "optimize": 3000,
+    "checkStandard": 2500,
+    "toStandard": 7500,
+    "convertPeakRssMb": 1200
   },
   "files": {
     "scan-": {
-      "save": 50
+      "save": 50,
+      "toText100": 2500,
+      "toWord100": 70000,
+      "toExcel100": 70000,
+      "toPowerPoint100": 70000,
+      "toPicture": 1100,
+      "fromPicture": 1200,
+      "ocrInput": 200,
+      "spaceUsed": 5000,
+      "optimize": 85000,
+      "convertPeakRssMb": 3000
     },
     "vector-": {
       "firstPage": 6500,
       "lastPage": 6500,
       "jumpToPage": 6500,
-      "zoom": 6500
+      "zoom": 6500,
+      "toWord100": 3500,
+      "toExcel100": 3500,
+      "toPowerPoint100": 3500,
+      "toPicture": 24000,
+      "fromPicture": 9000,
+      "ocrInput": 15000,
+      "convertPeakRssMb": 2000
     }
   }
 }

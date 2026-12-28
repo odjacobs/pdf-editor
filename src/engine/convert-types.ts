@@ -21,7 +21,12 @@ export interface ImageExport {
   contentOnly?: boolean;
 }
 
-/** A picture to make a page of: PNG, JPEG, GIF, BMP, TIFF or JPEG 2000. A TIFF with several pictures gives a page for each. */
+/**
+ * A picture to make a page of: PNG, JPEG, GIF, BMP, TIFF or JPEG 2000. A TIFF
+ * with several pictures gives a page for each. A picture whose file says it
+ * is to be turned or mirrored to be seen upright (EXIF's orientation, as a
+ * camera or phone held on its side writes) is put on its page that way.
+ */
 export interface SourceImage {
   bytes: Uint8Array;
 }
