@@ -1,0 +1,33 @@
+/* Comparing two files: the dialogs, the list of differences and the marks on pages. Colors are the ones styles.css takes from the theme. */
+.compare-file { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+.compare-note { color: var(--muted); margin: 0; }
+.compare-warning { color: var(--color-warning, #d99a00); margin: 0; }
+.compare-panel { display: flex; flex-direction: column; gap: 8px; height: 100%; min-height: 0; padding: 8px 8px 0; box-sizing: border-box; color: var(--text); }
+.compare-summary { margin: 0; font-weight: 600; }
+/* The filter has a row of its own, and the arrows the next, at its end. */
+.compare-controls { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
+.compare-controls > :first-child { flex-basis: 100%; min-width: 0; }
+.compare-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.compare-list { flex: 1; min-height: 0; overflow: auto; }
+.compare-list h3 { margin: 8px 0 4px; font-size: var(--font-size-sm, 13px); color: var(--muted); }
+.compare-list ul { margin: 0; padding: 0; list-style: none; }
+.compare-list button { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 5px 6px; border: 1px solid transparent; border-radius: 6px; background: none; color: inherit; font: inherit; font-size: var(--font-size-sm, 13px); text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.compare-list button:hover:enabled { background: var(--color-overlay-hover); }
+.compare-list button[aria-current="true"] { border-color: var(--accent); background: #4c8dff2e; }
+.compare-list button:disabled { cursor: default; opacity: 0.6; }
+.compare-dot { flex: none; width: 9px; height: 9px; border-radius: 2px; }
+
+.compare-marks { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.compare-mark.filled polygon { fill-opacity: 0.3; stroke: none; }
+.compare-mark.boxed polygon, .compare-mark .compare-whole { fill: none; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.compare-mark .compare-whole { stroke-width: 4; }
+.compare-mark.selected polygon { fill-opacity: 0.45; stroke: #111; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.compare-mark.boxed.selected polygon { fill: none; stroke-width: 3; }
+.compare-mark.selected .compare-caret { stroke: #111; stroke-width: 1; }
+
+.compare-sides { display: flex; flex-direction: column; gap: 10px; }
+.compare-pages { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.compare-side { margin: 0; min-width: 0; }
+.compare-side figcaption { margin-bottom: 4px; color: var(--muted); }
+.compare-sheet { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; box-shadow: 0 1px 6px #0005; }
+.compare-sheet canvas { display: block; max-width: 100%; max-height: 66vh; }
