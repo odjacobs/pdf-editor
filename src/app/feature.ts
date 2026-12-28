@@ -33,6 +33,8 @@ export interface FeatureArgs {
   /** The side panel on show, by id, and a way to show another (a feature's own are named by its `panels`). */
   panel: string;
   showPanel: (id: string) => void;
+  /** Open a web or mail address from the document, once the user has seen it and agreed. */
+  openLink: (address: string) => Promise<void>;
   /** Whether this is the tab in front. */
   active: boolean;
 }

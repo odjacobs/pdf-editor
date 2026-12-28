@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { reason } from "./reason";
+import { asking } from "./scriptAsk";
 import type { ApplyInfo } from "./usePageTools";
 import type { OpenDoc, useDocument } from "./useDocument";
 import { isParagraph, FREE_TEXT_SIZE, type Tool } from "../components/AnnotationLayer";
@@ -220,10 +221,11 @@ export function useAnnotations({
 
   const resizeAnnotation = (page: number, id: number, sx: number, sy: number) =>
     editInPlace(() => engine.call("resizeAnnotation", page, id, sx, sy));
+  // A field's scripts may ask a question on the way (see scriptAsk.ts).
   const setField = (page: number, id: number, value: string) =>
-    editInPlace(() => engine.call("setFieldValue", page, id, value));
+    editInPlace(() => asking(engine, dialogs, () => engine.call("setFieldValue", page, id, value)));
   const toggleField = (page: number, id: number) =>
-    editInPlace(() => engine.call("toggleField", page, id));
+    editInPlace(() => asking(engine, dialogs, () => engine.call("toggleField", page, id)));
   /**
    * Set text, and when no font in hand has some character, look for an
    * installed font that does, hand it to the engine and try again.

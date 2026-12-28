@@ -44,11 +44,11 @@ import { compareApi } from "./compare";
 import { tagsApi } from "./tags";
 import { preflightApi } from "./preflight";
 import { actionsApi } from "./actions";
-import { documentOpened, duringEdit, scriptsApi } from "./scripts";
+import { afterToggle, documentOpened, duringEdit, scriptsApi } from "./scripts";
 import { portfolioApi } from "./portfolio";
 import { changeScreenRect, mediaApi } from "./media";
 import { model3dApi } from "./model3d";
-import type { EngineContext } from "./context";
+import { UNCHANGED, type EngineContext } from "./context";
 import type * as MuPDF from "mupdf";
 import {
   PASSWORD_REQUIRED,
@@ -404,8 +404,9 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       duringEdit(context, d, () => run(d));
       commit(name, leavesTraces);
     } catch (err) {
-      // Back to the document as it was before the edit began.
-      reload();
+      // Back to the document as it was before the edit began; one that changed nothing has it still.
+      if (err === UNCHANGED) pageCache = pages;
+      else reload();
       throw err;
     }
     pageCache = pages;
@@ -546,6 +547,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       password: kind === "text" && widget.isPassword(),
       maxLength: kind === "text" ? widget.getMaxLen() : 0,
       options: kind === "combo" || kind === "list" ? widget.getOptions() : [],
+      // Bit 19 of a combo box's flags: Edit.
+      ...(kind === "combo" && widget.getObject().getInheritable("Ff").isNumber() && widget.getObject().getInheritable("Ff").asNumber() & (1 << 18) && { editable: true }),
     };
   }
 
@@ -580,7 +583,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     );
   }
 
-  function editField(name: string, index: number, id: number, run: (widget: MuPDF.PDFWidget) => void) {
+  function editField(name: string, index: number, id: number, run: (widget: MuPDF.PDFWidget) => void, after?: () => void) {
     return edit(
       name,
       (d) => {
@@ -593,6 +596,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
           for (const w of widgets) w.update();
           return widget.getName();
         });
+        after?.();
         // The fields worked out from this one; then each drawn in its own style, showing its value as its format has it.
         const { recalculated } = formRun.afterChange(d, [field]);
         formEdit.redrawValues(d, [field, ...recalculated]);
@@ -1524,12 +1528,19 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     },
 
     toggleField(index, id) {
-      return editField("Check field", index, id, (widget) => {
-        if (!widget.isCheckbox() && !widget.isRadioButton()) {
-          throw new Error("This kind of form field cannot be checked");
-        }
-        widget.toggle();
-      });
+      return editField(
+        "Check field",
+        index,
+        id,
+        (widget) => {
+          if (!widget.isCheckbox() && !widget.isRadioButton()) {
+            throw new Error("This kind of form field cannot be checked");
+          }
+          widget.toggle();
+        },
+        // The click's own script is part of the same step.
+        () => afterToggle(context, index, id),
+      );
     },
 
     flatten() {

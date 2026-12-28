@@ -58,6 +58,8 @@ interface Events {
   opened: () => void;
   /** The engine reported the document's state during a save. */
   saved: (info: DocInfo) => void;
+  /** The document is about to be saved or closed, or has been saved: true when its own script for that changed it. */
+  trigger: (trigger: "WC" | "WS" | "DS") => Promise<boolean>;
 }
 
 /**
@@ -101,6 +103,8 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
 
   const load = (file: OpenedFile) =>
     run(async () => {
+      // The document this one takes the place of is closed first.
+      if (doc) await on.trigger("WC");
       const info = await withPassword(dialogs, file.name, (password) => engine.call("open", file.data, password));
       if (!info) return;
       setDoc({
@@ -122,7 +126,10 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
    * changes first. Resolves to false if the user wants to stay.
    */
   const confirmDiscard = async (): Promise<boolean> => {
-    if (!doc || !unsaved) return true;
+    if (!doc) return true;
+    // The document's own script for closing runs first; what it changes is asked about like any other change.
+    const changed = await on.trigger("WC");
+    if (!unsaved && !changed) return true;
     const choice = await dialogs.choose({
       title: "Unsaved changes",
       message: `Save changes to ${doc.name}?`,
@@ -154,12 +161,14 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     }
     if (!target) return null;
     const name = target === "download" ? doc.name : target.name;
+    // What the will-save script changes goes into the file being saved.
+    await on.trigger("WS");
     const result = await engine.call("save", { optimize });
     on.saved(result.info);
     // No page is drawn from the file while it is written and taken up again.
     // A document held in memory is not drawn from its file, and need not wait.
     const still = result.reread === "none" ? <T,>(work: () => Promise<T>) => work() : engine.whileStill.bind(engine);
-    return still(async () => {
+    const written = await still(async () => {
       let onDisk: FileData | null;
       try {
         onDisk = await writeSave(result, name, target, doc.data, doc.handle);
@@ -176,6 +185,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
       if (onDisk && result.reread === "replaced") on.saved(await engine.call("rebase", onDisk, true));
       return { handle, data, name };
     });
+    return written;
   };
 
   /**
@@ -203,6 +213,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     const ok = await run(async () => {
       if (optimize && !(await confirmRewrite("Saving it optimized"))) return;
       written = !!(await store(saveAs, optimize));
+      if (written) await on.trigger("DS");
     }, true);
     return ok && written;
   };
@@ -217,7 +228,9 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
   const sign = async (request: SignRequest, identity: string, tsaUrl: string | null): Promise<Signed | null> => {
     if (!doc) return null;
     let at: { handle?: FileHandle; data: FileData; name: string } = doc;
+    let storedFirst = false;
     if (unsaved || !isSignable(doc.handle)) {
+      storedFirst = true;
       const stored = await store(false, false);
       if (!stored) return null;
       at = stored;
@@ -245,6 +258,10 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
       const onDisk = (await opened(file)).data;
       setDoc((d) => d && { ...d, data: onDisk, unwritten: false });
       on.saved(await engine.call("rebase", onDisk, true));
+      return signed;
+    }).then(async (signed) => {
+      // After the signing, not between the save and it: a did-save script's change would leave the file to be saved again first.
+      if (storedFirst) await on.trigger("DS");
       return signed;
     });
   };

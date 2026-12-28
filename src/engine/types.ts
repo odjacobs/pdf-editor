@@ -185,6 +185,8 @@ export interface FieldInfo {
   /** 0 means no limit. */
   maxLength: number;
   options: string[];
+  /** A combo box that takes text of one's own as well as its options. */
+  editable?: boolean;
 }
 
 export interface AnnotPatch {

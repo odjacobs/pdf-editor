@@ -146,12 +146,14 @@ interface Props {
   onGoTo: (page: number, at: Point | null) => void;
   /** A bookmark leading outside the document. The address is as the file gives it: check it before opening. */
   onOpenUri: (uri: string) => void;
+  /** A bookmark was chosen, wherever it leads: for one that runs a script. */
+  onActivate?: (path: BookmarkPath) => void;
   /** Given when the bookmarks may be changed. */
   edit?: OutlineEdit;
 }
 
 /** The document's bookmarks, as a tree that can be worked by mouse or keyboard. */
-export function OutlinePanel({ engine, revision, current, onGoTo, onOpenUri, edit }: Props) {
+export function OutlinePanel({ engine, revision, current, onGoTo, onOpenUri, onActivate, edit }: Props) {
   const { data, error } = useLoaded(engine, (e) => e.call("outline"), revision);
   const entries = useMemo(() => flatten(data ?? []), [data]);
   const id = useId();
@@ -246,7 +248,8 @@ export function OutlinePanel({ engine, revision, current, onGoTo, onOpenUri, edi
     });
   };
 
-  const activate = ({ node }: Entry) => {
+  const activate = ({ node, path }: Entry) => {
+    onActivate?.(path);
     if (node.page !== null) onGoTo(node.page, node.at);
     else if (node.uri !== null) onOpenUri(node.uri);
   };

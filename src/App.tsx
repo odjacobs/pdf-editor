@@ -74,7 +74,8 @@ export function App() {
   useEffect(
     () =>
       guardWindowClose(async () => {
-        for (const tab of latest.current.tabs.filter((t) => t.unsaved)) {
+        // Every open document is closing: each runs its own script for that and is asked about if it has changes.
+        for (const tab of latest.current.tabs.filter((t) => t.name !== null)) {
           setFront(tab.id);
           if (!(await handles.current.get(tab.id)?.confirmDiscard())) return false;
         }

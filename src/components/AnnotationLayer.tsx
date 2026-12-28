@@ -22,7 +22,9 @@ import type {
   TextPart,
   TextSelection,
   TextStyle,
+  ScriptedTrigger,
 } from "../engine/types";
+import type { FieldScripting } from "./scripts/fieldScripting";
 
 export type Tool =
   | "select"
@@ -203,6 +205,8 @@ interface Props {
   onEditText: (id: number, text: string) => void;
   onSetField: (id: number, value: string) => void;
   onToggleField: (id: number) => void;
+  /** Given while the document's scripts run: what fields are pointed at, focused and typed into. */
+  scripting?: FieldScripting;
   onReplaceText: (line: TextLine | TextParagraph, parts: TextPart[]) => void;
   onAddText: (box: TextBox, text: string, style: TextStyle) => void;
   /** Text dragged over with the tool for marking text to redact. */
@@ -221,6 +225,9 @@ export function AnnotationLayer(props: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [annots, setAnnots] = useState<AnnotInfo[]>([]);
   const [fields, setFields] = useState<FieldInfo[]>([]);
+  /** What the fields that have scripts have them for. */
+  const [scripted, setScripted] = useState<ReadonlyMap<number, ScriptedTrigger[]>>(new Map());
+  const { scripting } = props;
   /** The page's own text, read only while the Edit text tool is in use. */
   const [lines, setLines] = useState<(TextLine | TextParagraph)[]>([]);
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -254,9 +261,10 @@ export function AnnotationLayer(props: Props) {
   useEffect(() => {
     if (!visible) return;
     let stale = false;
-    Promise.all([engine.call("getAnnotations", index), engine.call("getFields", index)])
-      .then(([annotList, fieldList]) => {
+    Promise.all([engine.call("getAnnotations", index), engine.call("getFields", index), scripting ? engine.call("scriptFields", index) : []])
+      .then(([annotList, fieldList, scriptedList]) => {
         if (stale) return;
+        setScripted(new Map(scriptedList.map((f) => [f.id, f.triggers])));
         setAnnots(annotList);
         setFields(fieldList);
       })
@@ -264,7 +272,10 @@ export function AnnotationLayer(props: Props) {
     return () => {
       stale = true;
     };
-  }, [engine, index, revision, visible]);
+  }, [engine, index, revision, visible, !!scripting]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Run a field's script for a mouse event, when it has one. */
+  const mouse = (id: number, trigger: "D" | "E" | "X" | "U") => (scripted.get(id)?.includes(trigger) ? scripting?.event(index, id, trigger) : undefined);
 
   const editingText = tool === "edittext" || tool === "editpara";
   useEffect(() => {
@@ -278,6 +289,54 @@ export function AnnotationLayer(props: Props) {
       stale = true;
     };
   }, [engine, index, revision, visible, editingText, tool]);
+
+  /** Changes typed into a field with a keystroke script, one after another: each is asked about before it is made. */
+  const typing = useRef({ pending: 0, done: Promise.resolve() });
+  /** Once every change typed so far has been made or refused. */
+  const afterTyping = (then: () => void) => (typing.current.pending ? void typing.current.done.then(then) : then());
+
+  // The field being edited has the keyboard, for its focus and blur scripts.
+  const editedField = editor && "field" in editor.target ? editor.target.field.id : null;
+  useEffect(() => {
+    if (editedField === null || !scripting) return;
+    void scripting.focus(index, editedField, scripted.get(editedField) ?? []);
+    return () => void afterTyping(() => void scripting.blur(editedField));
+  }, [editedField]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Typing into a field with a keystroke script. The listener is the browser's own: React's onBeforeInput cannot be refused.
+  useEffect(() => {
+    const el = editorEl.current as HTMLInputElement | HTMLTextAreaElement | null;
+    if (editedField === null || !el || !scripting || !scripted.get(editedField)?.includes("K")) return;
+    const make = async (kind: string, data: string) => {
+      const value = el.value;
+      let selStart = el.selectionStart ?? value.length;
+      let selEnd = el.selectionEnd ?? value.length;
+      if (kind === "insertReplacementText") [selStart, selEnd] = [0, value.length];
+      if (kind.startsWith("delete") && selStart === selEnd) {
+        // What the key would take out: a character, a word, or all to one side.
+        const before = value.slice(0, selStart);
+        const after = value.slice(selEnd);
+        if (kind.endsWith("Backward")) selStart -= kind.includes("Word") ? /\S*\s*$/.exec(before)![0].length : kind.includes("Line") ? before.length : Math.min(1, before.length);
+        else selEnd += kind.includes("Word") ? /^\s*\S*/.exec(after)![0].length : kind.includes("Line") ? after.length : Math.min(1, after.length);
+      }
+      const change = kind.startsWith("delete") ? "" : data;
+      const result = await scripting.keystroke(index, editedField, { value, change, selStart, selEnd });
+      if (result && !result.rc) return;
+      el.setRangeText(result?.change ?? change, result?.selStart ?? selStart, result?.selEnd ?? selEnd, "end");
+    };
+    const before = (event: Event) => {
+      const e = event as InputEvent;
+      // Text still being composed, and undoing within the box, are the browser's own; the value is checked again when it is committed.
+      if (!e.cancelable || !/^(insert|delete)/.test(e.inputType) || e.inputType.includes("Composition")) return;
+      e.preventDefault();
+      const data = e.data ?? e.dataTransfer?.getData("text/plain") ?? (e.inputType === "insertLineBreak" ? "\n" : "");
+      const queue = typing.current;
+      queue.pending++;
+      queue.done = queue.done.then(() => make(e.inputType, data)).catch((err) => console.error("A keystroke was lost", err)).finally(() => void queue.pending--);
+    };
+    el.addEventListener("beforeinput", before);
+    return () => el.removeEventListener("beforeinput", before);
+  }, [editedField, scripted, scripting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openEditor = (next: Editor) => {
     editorDone.current = false;
@@ -430,9 +489,12 @@ export function AnnotationLayer(props: Props) {
         return;
       }
       const field = fields.find((f) => f.id === idAttr(e, "data-field"));
+      // A click elsewhere takes the keyboard from a check box.
+      if (!field) void scripting?.blur();
       if (field) {
         props.onSelect(null);
         drag.current = { mode: "field", field };
+        void mouse(field.id, "D");
         return;
       }
       const hit = annots.find((a) => a.id === idAttr(e, "data-annot"));
@@ -519,9 +581,20 @@ export function AnnotationLayer(props: Props) {
     }
   };
 
-  const activateField = (field: FieldInfo) => {
-    if (field.kind === "checkbox" || field.kind === "radio") props.onToggleField(field.id);
-    else openEditor({ rect: field.bounds, text: field.value, target: { field } });
+  const activateField = async (field: FieldInfo) => {
+    const triggers = scripted.get(field.id) ?? [];
+    if (field.kind === "checkbox" || field.kind === "radio") {
+      // A click on a check box gives it the keyboard; its mouse-up script runs as part of the toggle.
+      void scripting?.focus(index, field.id, triggers);
+      return props.onToggleField(field.id);
+    }
+    let now = field;
+    if (scripting && (triggers.includes("Fo") || triggers.includes("U"))) {
+      // These run before anything is typed, and may change what there is to type into.
+      await Promise.all([scripting.focus(index, field.id, triggers), mouse(field.id, "U")]);
+      now = (await engine.call("getFields", index)).find((f) => f.id === field.id) ?? field;
+    }
+    openEditor({ rect: now.bounds, text: now.value, target: { field: now } });
   };
 
   const onPointerUp = async (e: React.PointerEvent) => {
@@ -546,7 +619,7 @@ export function AnnotationLayer(props: Props) {
         break;
       }
       case "field":
-        activateField(d.field);
+        void activateField(d.field);
         break;
       case "textline":
         if (finished?.kind === "para" && isParagraph(d.line)) {
@@ -777,10 +850,11 @@ export function AnnotationLayer(props: Props) {
       closeEditor("", 0, true);
     } else if (e.key === "Enter" && (singleLine || e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      closeEditor(el.value, el.scrollHeight);
+      afterTyping(() => closeEditor(el.value, el.scrollHeight));
     } else if (e.key === "Tab" && editorField) {
       e.preventDefault();
-      closeEditor(el.value, el.scrollHeight, false, nextTextField(editorField, e.shiftKey));
+      const next = nextTextField(editorField, e.shiftKey);
+      afterTyping(() => closeEditor(el.value, el.scrollHeight, false, next));
     }
   };
 
@@ -809,6 +883,8 @@ export function AnnotationLayer(props: Props) {
             <rect
               key={f.id}
               data-field={f.id}
+              onPointerEnter={() => void mouse(f.id, "E")}
+              onPointerLeave={() => void mouse(f.id, "X")}
               className={`field-hit ${f.kind}`}
               x={f.bounds[0]}
               y={f.bounds[1]}
@@ -949,7 +1025,7 @@ export function AnnotationLayer(props: Props) {
           })()}
       </svg>
 
-      {editor && editorStyle && editorField?.options.length ? (
+      {editor && editorStyle && editorField?.options.length && !editorField.editable ? (
         // Combo and list boxes: pick one of the field's options.
         <select
           key={editorField.id}
@@ -964,7 +1040,14 @@ export function AnnotationLayer(props: Props) {
             e.stopPropagation();
             if (e.key === "Escape") closeEditor("", 0, true);
           }}
-          onChange={(e) => closeEditor(e.currentTarget.value, 0)}
+          onChange={async (e) => {
+            const chosen = e.currentTarget.value;
+            // Choosing is a keystroke to a field's script, which may refuse it.
+            const result = scripted.get(editorField.id)?.includes("K")
+              ? await scripting?.keystroke(index, editorField.id, { value: editor.text, change: chosen, selStart: 0, selEnd: editor.text.length })
+              : null;
+            closeEditor(chosen, 0, result?.rc === false);
+          }}
           onBlur={() => closeEditor("", 0, true)}
         >
           {editorField.options.map((option) => (
@@ -1060,10 +1143,17 @@ export function AnnotationLayer(props: Props) {
           autoComplete="off"
           maxLength={editorField.maxLength || undefined}
           defaultValue={editor.text}
+          list={editorField.editable ? `options-${index}-${editorField.id}` : undefined}
+          ref={(el) => {
+            editorEl.current = el;
+          }}
           style={editorStyle}
           onPointerDown={(e) => e.stopPropagation()}
           onKeyDown={(e) => onEditorKeyDown(e, true)}
-          onBlur={(e) => closeEditor(e.currentTarget.value, 0)}
+          onBlur={(e) => {
+            const el = e.currentTarget;
+            afterTyping(() => closeEditor(el.value, 0));
+          }}
         />
       ) : editor && editorStyle ? (
         <textarea
@@ -1109,10 +1199,18 @@ export function AnnotationLayer(props: Props) {
             onEditorKeyDown(e, false);
           }}
           onBlur={(e) => {
-            if (!inFormatBar(e.relatedTarget)) closeEditor(e.currentTarget.value, e.currentTarget.scrollHeight);
+            const el = e.currentTarget;
+            if (!inFormatBar(e.relatedTarget)) afterTyping(() => closeEditor(el.value, el.scrollHeight));
           }}
         />
       ) : null}
+      {editorField?.editable && (
+        <datalist id={`options-${index}-${editorField.id}`}>
+          {editorField.options.map((option) => (
+            <option key={option} value={option} />
+          ))}
+        </datalist>
+      )}
       {editor && (editorLine || editingPageText) && (
         // The look of the text being typed. It sits above the text, or below it at the top of the page.
         <div

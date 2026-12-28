@@ -1,15 +1,16 @@
 import { useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
-import { Selector } from "@astryxdesign/core/Selector";
 import { TextInput } from "@astryxdesign/core/TextInput";
-import type { ScriptEntry, ScriptTarget } from "../../engine/types";
+import type { ScriptEntry, ScriptPlaces, ScriptTarget } from "../../engine/types";
+import { AddScript } from "./AddScript";
 import { CodeEditor } from "./CodeEditor";
 import "./scripts.css";
 
 export interface ScriptsDialogProps {
   /** Null while the document is being read. */
   entries: ScriptEntry[] | null;
+  places: ScriptPlaces | null;
   /** The page being looked at, counted from 0: where a page script would be added. */
   current: number;
   onSave: (target: ScriptTarget, script: string) => Promise<boolean>;
@@ -31,26 +32,11 @@ const GROUPS: [ScriptEntry["group"], string][] = [
 
 const keyOf = (target: ScriptTarget) => JSON.stringify(target);
 
-/** The scripts that can be added where there is none yet. */
-const NEW: { value: string; label: string; target?: (page: number) => ScriptTarget }[] = [
-  { value: "document", label: "A document-level script" },
-  { value: "open", label: "When the document is opened", target: () => ({ kind: "open" }) },
-  { value: "WC", label: "Before the document is closed", target: () => ({ kind: "docAction", trigger: "WC" }) },
-  { value: "WS", label: "Before the document is saved", target: () => ({ kind: "docAction", trigger: "WS" }) },
-  { value: "DS", label: "After the document is saved", target: () => ({ kind: "docAction", trigger: "DS" }) },
-  { value: "WP", label: "Before the document is printed", target: () => ({ kind: "docAction", trigger: "WP" }) },
-  { value: "DP", label: "After the document is printed", target: () => ({ kind: "docAction", trigger: "DP" }) },
-  { value: "O", label: "When this page is opened", target: (page) => ({ kind: "pageAction", page, trigger: "O" }) },
-  { value: "C", label: "When this page is left", target: (page) => ({ kind: "pageAction", page, trigger: "C" }) },
-];
-
 /** The scripts the document carries, by where they are, with an editor for each. */
-export function ScriptsDialog({ entries, current, onSave, onRemove, onAdd, onRename, onRemoveAll, onClose }: ScriptsDialogProps) {
+export function ScriptsDialog({ entries, places, current, onSave, onRemove, onAdd, onRename, onRemoveAll, onClose }: ScriptsDialogProps) {
   const [selected, setSelected] = useState<string | null>(null);
   /** Edited text not yet saved, by place. */
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [adding, setAdding] = useState("document");
-  const [newName, setNewName] = useState("");
   const [rename, setRename] = useState<{ of: string; to: string } | null>(null);
 
   const entry = entries?.find((e) => keyOf(e.target) === selected) ?? entries?.[0];
@@ -58,18 +44,13 @@ export function ScriptsDialog({ entries, current, onSave, onRemove, onAdd, onRen
   const draft = entry && key ? (drafts[key] ?? entry.script) : "";
   const forget = (k: string) => setDrafts(({ [k]: _, ...rest }) => rest);
 
-  const add = async () => {
-    const choice = NEW.find((n) => n.value === adding)!;
-    if (!choice.target) {
-      const name = newName.trim();
-      if (name && (await onAdd(name, ""))) {
-        setSelected(keyOf({ kind: "document", name }));
-        setNewName("");
-      }
-      return;
-    }
-    const target = choice.target(current);
-    const found = entries?.find((e) => keyOf({ ...e.target, part: undefined } as ScriptTarget) === keyOf(target));
+  /** Whether two targets name the same place and trigger. */
+  const same = (a: ScriptTarget, b: ScriptTarget) => keyOf({ ...a, part: undefined } as ScriptTarget) === keyOf({ ...b, part: undefined } as ScriptTarget);
+  const addLibrary = async (name: string) => {
+    if (await onAdd(name, "")) setSelected(keyOf({ kind: "document", name }));
+  };
+  const addAt = async (target: ScriptTarget) => {
+    const found = entries?.find((e) => same(e.target, target));
     if (found) setSelected(keyOf(found.target));
     else if (await onSave(target, "")) setSelected(keyOf({ ...target, part: 0 } as ScriptTarget));
   };
@@ -146,11 +127,7 @@ export function ScriptsDialog({ entries, current, onSave, onRemove, onAdd, onRen
             )}
           </div>
         </div>
-        <div className="scripts-add">
-          <Selector label="Add a script" options={NEW.map(({ value, label }) => ({ value, label }))} value={adding} onChange={(v) => v && setAdding(v)} />
-          {adding === "document" && <TextInput label="Name" value={newName} onChange={setNewName} />}
-          <Button label="Add" isDisabled={entries === null || (adding === "document" && !newName.trim())} onClick={() => void add()} />
-        </div>
+        <AddScript places={places} current={current} onLibrary={addLibrary} onPlace={addAt} />
         <div className="modal-buttons">
           <span className="push-right">
             <Button label="Remove all scripts" variant="destructive" isDisabled={!entries?.length} onClick={onRemoveAll} />

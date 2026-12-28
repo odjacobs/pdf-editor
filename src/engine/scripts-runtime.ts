@@ -60,6 +60,8 @@ export interface Sandbox {
   run(code: string, name: string, milliseconds: number): Outcome;
   /** Call one of the functions the setup code gave back, with text arguments; its result as text. */
   call(name: string, ...args: string[]): string;
+  /** Interrupt the script that is running, as running out of time would; it cannot catch this. */
+  stop(): void;
   dispose(): void;
   /** Set once the sandbox can no longer be used. */
   readonly broken: boolean;
@@ -122,7 +124,7 @@ export function newSandbox(setup: string, host: (op: string, args: string) => st
   });
   const made = vm.unwrapResult(vm.evalCode(setup, "setup.js"));
   const object = vm.unwrapResult(vm.callFunction(made, vm.undefined, hostHandle));
-  for (const name of ["begin", "end", "show"]) handles.set(name, vm.getProp(object, name));
+  for (const name of ["begin", "end", "show", "snapshot", "restore"]) handles.set(name, vm.getProp(object, name));
   object.dispose();
   made.dispose();
   hostHandle.dispose();
@@ -151,6 +153,9 @@ export function newSandbox(setup: string, host: (op: string, args: string) => st
       } finally {
         if (!broken) for (const handle of given) handle.dispose();
       }
+    },
+    stop() {
+      deadline = 0;
     },
     dispose() {
       // A broken sandbox is left to go with its module: freeing it would abort.

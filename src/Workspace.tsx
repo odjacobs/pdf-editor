@@ -52,7 +52,7 @@ import { useCompare } from "./app/useCompare";
 import { useAccessibility } from "./app/useAccessibility";
 import { usePreflight } from "./app/usePreflight";
 import { useActions } from "./app/useActions";
-import { useScripts } from "./app/useScripts";
+import { useScripts, type ScriptTriggers } from "./app/useScripts";
 import { usePortfolio } from "./app/usePortfolio";
 import { useMedia } from "./app/useMedia";
 import { useModels } from "./app/useModels";
@@ -110,6 +110,8 @@ const sorted = (pages: Iterable<number>) => [...pages].sort((a, b) => a - b);
 /** One open document and everything for working on it: the bars, the panels and the pages. */
 export function Workspace({ engine, active, shell, initial, startUrl, ref }: Props) {
   const dialogs = useDialogs();
+  /** Told of saving, printing and closing, for the document's scripts; set once the scripts feature is made. */
+  const scriptTriggers = useRef<ScriptTriggers | null>(null);
   /** The open document, and opening and saving it. */
   const { doc, unsaved, error, setError, busy, run, applyDoc, load, save, sign, confirmDiscard, confirmRewrite } = useDocument(engine, dialogs, {
     opened: () => {
@@ -119,6 +121,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
       view.reset();
     },
     saved: (info) => applyInfo(info, { select: [...selection], keepAnnotation: true }),
+    trigger: (trigger) => scriptTriggers.current?.document(trigger) ?? Promise.resolve(false),
   });
   /** Zoom, scrolling and which pages are on screen. */
   const view = useViewport(doc?.pages);
@@ -302,13 +305,15 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   const protect = useProtect({ engine, doc, run, applyInfo, askPassword: dialogs.askPassword, confirmRewrite, current, selection, tool, setTool });
   const convert = useConvert({ engine, dialogs, doc, run, applyInfo, current, selection, openFile: shell.openFile });
   // The Tier 8 features: each gives rows for the Tools menu, its dialogs, and where it has them a side panel and a layer over the pages.
-  const featureArgs: FeatureArgs = { engine, dialogs, doc, busy, run, applyInfo, current, selection, openFile: shell.openFile, goTo: view.goTo, panel, showPanel: (id) => showPanel(id), active };
+  const featureArgs: FeatureArgs = { engine, dialogs, doc, busy, run, applyInfo, current, selection, openFile: shell.openFile, goTo: view.goTo, panel, showPanel: (id) => showPanel(id), openLink: (address) => openLink(address), active };
+  const scripts = useScripts(featureArgs);
+  scriptTriggers.current = scripts.triggers;
   const features: Feature[] = [
     useCompare(featureArgs),
     useAccessibility(featureArgs),
     usePreflight(featureArgs),
     useActions(featureArgs),
-    useScripts(featureArgs),
+    scripts,
     usePortfolio(featureArgs),
     useMedia(featureArgs),
     useModels(featureArgs),
@@ -640,7 +645,15 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
         />
       )}
       {printing && doc && (
-        <PrintDialog engine={engine} pages={doc.pages} current={current} selection={sorted(selection)} onClose={() => setPrinting(false)} />
+        <PrintDialog
+          engine={engine}
+          pages={doc.pages}
+          current={current}
+          selection={sorted(selection)}
+          willPrint={async () => void (await scripts.triggers.document("WP"))}
+          didPrint={async () => void (await scripts.triggers.document("DP"))}
+          onClose={() => setPrinting(false)}
+        />
       )}
       {showProperties && doc && (
         <PropertiesDialog
@@ -762,7 +775,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                   />
                 )}
                 {panel === "bookmarks" && (
-                  <OutlinePanel engine={engine} revision={doc.revision} current={current} onGoTo={view.goTo} onOpenUri={openLink} edit={content.bookmarks} />
+                  <OutlinePanel engine={engine} revision={doc.revision} current={current} onGoTo={view.goTo} onOpenUri={openLink} onActivate={scripts.triggers.bookmark} edit={content.bookmarks} />
                 )}
                 {panel === "search" && <SearchPanel key={searchFocus} search={search} onGoTo={(page, hit) => view.goTo(page, [hit.quads[0][0], hit.quads[0][1]])} autoFocus replace={<ReplaceFields {...content.replaceFields} onShowSkipped={(page) => view.goTo(page, null)} />} />}
                 {panel === "comments" && (
@@ -837,6 +850,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                     onResize={(id, sx, sy) => resizeAnnotation(i, id, sx, sy)}
                     onSetField={(id, value) => setField(i, id, value)}
                     onToggleField={(id) => toggleField(i, id)}
+                    scripting={scripts.fields}
                     onReplaceText={(line, parts) => replaceText(i, line, parts)}
                     onAddText={(box, text, style) => addText(i, box, text, style)}
                     onRedactText={(quads) => void protect.addTextMark(i, quads)}

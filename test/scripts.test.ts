@@ -505,7 +505,7 @@ describe("the sandbox's API", () => {
     const { effects } = shared.runConsole("[app.alert('?', 1, 2), app.response('Name?', 't', 'Bo'), app.viewerType, typeof app.platform]");
     expect(effects.map((e) => e.kind)).toEqual(["alert", "console", "console"]);
     expect(effects[effects.length - 1]).toEqual({ kind: "console", text: '[4,"Bo","Exchange-Pro","string"]' });
-    expect(shared.runConsole("app.setTimeOut('console.println(\"later\")', 5); console.println('now')").effects.map((e) => (e.kind === "console" ? e.text : e.kind))).toEqual(["now", "later", "undefined"]);
+    expect(shared.runConsole("app.setTimeOut('console.println(\"later\")', 5); console.println('now')").effects.map((e) => (e.kind === "console" ? e.text : e.kind))).toEqual(["now", "undefined", "timer"]);
   });
 
   it("does nothing that would reach outside, and says what was refused", () => {

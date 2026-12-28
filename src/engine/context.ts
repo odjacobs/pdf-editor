@@ -5,6 +5,9 @@ import type * as MuPDF from "mupdf";
 import type { EditKind } from "./security";
 import type { DocInfo, PageInfo, SecurityInfo } from "./types";
 
+/** Thrown by an edit's changes to say that nothing was changed: no undo step is made, and the document is not loaded afresh. */
+export const UNCHANGED = new Error("Nothing was changed");
+
 export interface EngineContext {
   mupdf: typeof MuPDF;
   /** The open document; throws when there is none. Never keep it, or anything got from it, between calls: an edit, undo or redo loads it afresh. */

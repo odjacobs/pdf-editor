@@ -159,21 +159,16 @@ export const PRELUDE = String.raw`
 
   /* ---- app, console, global ---- */
 
-  var queued = [];
   G.app = Object.freeze({
     alert: function (message, icon, type, title) {
       if (message && typeof message === "object" && message.cMsg !== undefined) {
         title = message.cTitle; type = message.nType; message = message.cMsg;
       }
-      call("alert", asText(message), title === undefined ? "" : String(title));
-      /* The default button: OK for the first two kinds, Yes for those that ask. */
-      return type === 2 || type === 3 ? 4 : 1;
+      return call("alert", asText(message), title === undefined ? "" : String(title), Number(type) || 0);
     },
     response: function (question, title, initial) {
       if (question && typeof question === "object") { title = question.cTitle; initial = question.cDefault; question = question.cQuestion; }
-      var answer = initial === undefined ? "" : String(initial);
-      call("console", "app.response: " + asText(question) + " - answered with the default, " + stringify(answer) + ".");
-      return answer;
+      return call("response", asText(question), title === undefined ? "" : String(title), initial === undefined ? "" : String(initial));
     },
     beep: function () {},
     viewerVersion: 24,
@@ -182,10 +177,10 @@ export const PRELUDE = String.raw`
     formsVersion: 24,
     platform: "WIN",
     language: "ENU",
-    setTimeOut: function (code) { if (queued.length < 20) queued.push(String(code)); return queued.length; },
-    setInterval: refuse("app.setInterval"),
-    clearTimeOut: function (id) { if (id) queued[id - 1] = ""; },
-    clearInterval: function () {},
+    setTimeOut: function (code, delay) { return { timer: call("timer", String(code), Number(delay) || 0, false) }; },
+    setInterval: function (code, delay) { return { timer: call("timer", String(code), Number(delay) || 0, true) }; },
+    clearTimeOut: function (t) { if (t && t.timer) call("clearTimer", t.timer); },
+    clearInterval: function (t) { if (t && t.timer) call("clearTimer", t.timer); },
     launchURL: function (u) { call("url", "app.launchURL", String(u && u.cURL !== undefined ? u.cURL : u)); },
     mailMsg: refuse("app.mailMsg"),
     execMenuItem: refuse("app.execMenuItem"),
@@ -212,7 +207,20 @@ export const PRELUDE = String.raw`
     hide: function () {},
     clear: function () { call("consoleClear"); }
   });
-  G["global"] = { setPersistent: function () {}, subscribe: function () {} };
+  G["global"] = { setPersistent: function () { call("persistent"); }, subscribe: function () {} };
+  /* What "global" holds is carried from one run to the next as JSON, dates marked as such. */
+  function snapshot() {
+    var out = {}, g = G["global"];
+    Object.keys(g).forEach(function (k) { if (typeof g[k] !== "function") out[k] = g[k]; });
+    return stringify(out, function (k, v) { var held = this[k]; return held instanceof Date ? { $date: held.getTime() } : v; });
+  }
+  function restore(json) {
+    var kept = parse(json, function (k, v) { return v && typeof v === "object" && typeof v.$date === "number" ? new Date(v.$date) : v; });
+    var g = G["global"];
+    Object.keys(g).forEach(function (k) { if (typeof g[k] !== "function") delete g[k]; });
+    Object.keys(kept).forEach(function (k) { g[k] = kept[k]; });
+    return "";
+  }
 
   /* What would reach outside: nothing is done, and it is noted. */
   G.SOAP = Object.freeze({ request: refuse("SOAP.request"), connect: refuse("SOAP.connect"), response: refuse("SOAP.response") });
@@ -338,7 +346,10 @@ export const PRELUDE = String.raw`
   }
   function keystroke(format) {
     var e = G.event;
-    if (!e.willCommit) return;
+    if (!e.willCommit) {
+      if (!call("typing", format, G.AFMergeChange(e))) e.rc = false;
+      return;
+    }
     var message = call("checkValue", format, { kind: "none" }, asText(e.value));
     if (message !== null) complain(message);
   }
@@ -395,8 +406,9 @@ export const PRELUDE = String.raw`
     begin: function (json) {
       var d = parse(json);
       var e = {
-        name: d.name, type: d.type, value: d.value, change: "", changeEx: "", rc: true, willCommit: d.willCommit, selStart: -1, selEnd: -1,
-        commitKey: d.willCommit ? 2 : 0, modifier: false, shift: false, keyDown: false, fieldFull: false,
+        name: d.name, type: d.type, value: d.value, change: d.change || "", changeEx: d.change || "", rc: true, willCommit: d.willCommit,
+        selStart: d.selStart === undefined ? -1 : d.selStart, selEnd: d.selEnd === undefined ? -1 : d.selEnd,
+        commitKey: d.willCommit ? 2 : 0, modifier: false, shift: false, keyDown: d.willCommit === false, fieldFull: false,
         targetName: d.target || "", target: d.target ? getField(d.target) || { name: d.target } : G, source: d.source ? getField(d.source) : undefined
       };
       current = { event: e, red: false };
@@ -404,11 +416,12 @@ export const PRELUDE = String.raw`
       return "";
     },
     end: function () {
-      var later = queued.splice(0).filter(Boolean);
-      if (!current) return stringify({ later: later });
+      if (!current) return "{}";
       var e = current.event;
-      return stringify({ rc: e.rc !== false, value: asText(e.value), red: current.red, later: later });
+      return stringify({ rc: e.rc !== false, value: asText(e.value), red: current.red, change: asText(e.change), selStart: Number(e.selStart), selEnd: Number(e.selEnd) });
     },
+    snapshot: snapshot,
+    restore: restore,
     show: show
   };
 })
