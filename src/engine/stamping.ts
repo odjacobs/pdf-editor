@@ -75,21 +75,21 @@ const within = (n: unknown, low: number, high: number) => typeof n === "number" 
 function checkRange(range: PageRange, count: number): number[] {
   need(
     Number.isInteger(range.from) && Number.isInteger(range.to) && range.from >= 0 && range.from <= range.to && range.to < count,
-    `The page range must lie within pages 1 to ${count}`,
+    `The page range must be in pages 1 to ${count}.`,
   );
-  need(["all", "odd", "even"].includes(range.subset), "Choose all, odd or even pages");
+  need(["all", "odd", "even"].includes(range.subset), "Select all pages, odd pages or even pages.");
   const pages = pagesOf(range, count);
-  need(pages.length > 0, `There are no ${range.subset} pages in that range`);
+  need(pages.length > 0, `That range has no ${range.subset} pages.`);
   return pages;
 }
 
 function checkColor(color: Rgb) {
-  need(color.length === 3 && color.every((c) => within(c, 0, 1)), "Colour values must be between 0 and 1");
+  need(color.length === 3 && color.every((c) => within(c, 0, 1)), "Color values must be from 0 to 1.");
 }
 
-const checkSize = (size: number) => need(within(size, 1, 1000), "The text size must be between 1 and 1000 points");
-const checkOpacity = (opacity: number) => need(within(opacity, 0, 1), "Opacity must be between 0 and 1");
-const checkScale = (scale: number) => need(scale > 0 && scale <= 10, "The scale must be above 0 and at most 10 page widths");
+const checkSize = (size: number) => need(within(size, 1, 1000), "The text size must be from 1 to 1000 points.");
+const checkOpacity = (opacity: number) => need(within(opacity, 0, 1), "Opacity must be from 0 to 1.");
+const checkScale = (scale: number) => need(scale > 0 && scale <= 10, "The scale must be more than 0 and not more than 10 page widths.");
 
 // ---- Text ------------------------------------------------------------------
 
@@ -118,7 +118,7 @@ interface Typeface {
 }
 
 function typeface(font: StampFont): Typeface {
-  need(Object.hasOwn(BASE_FONT, font), "Choose a sans, serif or mono font");
+  need(Object.hasOwn(BASE_FONT, font), "Select a sans, serif or mono font.");
   const name = BASE_FONT[font];
   const metrics = new mupdf.Font(name);
   // From the fonts' AFM files.
@@ -137,7 +137,7 @@ function typeface(font: StampFont): Typeface {
         if (!code && uni && high >= 0) code = 0x80 + high;
         need(
           code !== 0,
-          `The character "${ch}" (U+${uni.toString(16).toUpperCase().padStart(4, "0")}) cannot be written with the standard fonts`,
+          `The standard fonts cannot write the character "${ch}" (U+${uni.toString(16).toUpperCase().padStart(4, "0")}).`,
         );
         hex += code.toString(16).padStart(2, "0");
         width += metrics.advanceGlyph(metrics.encodeCharacter(uni));
@@ -591,14 +591,14 @@ interface Picture {
 function picture(d: Doc, bytes: Uint8Array): Picture {
   const png = [0x89, 0x50, 0x4e, 0x47].every((b, i) => bytes[i] === b);
   const jpeg = bytes[0] === 0xff && bytes[1] === 0xd8;
-  need(png || jpeg, "The picture must be a PNG or JPEG file");
+  need(png || jpeg, "The image must be a PNG or JPEG file.");
   let image: MuPDF.Image;
   try {
     image = new mupdf.Image(bytes);
     // Decoding now finds damage before anything is changed.
     image.toPixmap().destroy();
   } catch {
-    throw new Error("The picture could not be read; it may be damaged");
+    throw new Error("The program cannot read the image. It is possibly damaged.");
   }
   let ref: Obj | null = null;
   return {
@@ -699,16 +699,16 @@ export function setHeaderFooter(doc: Doc, spec: HeaderFooter | null): void {
   checkSize(spec.size);
   checkColor(spec.color);
   const { left, top, right, bottom } = spec.margins;
-  need([left, top, right, bottom].every((m) => within(m, 0, 14400)), "Margins must be zero or more");
-  need(Number.isSafeInteger(spec.startNumber) && spec.startNumber >= 0, "The first page number must be a whole number, 0 or more");
+  need([left, top, right, bottom].every((m) => within(m, 0, 14400)), "Margins must be 0 or more.");
+  need(Number.isSafeInteger(spec.startNumber) && spec.startNumber >= 0, "The first page number must be a whole number, 0 or more.");
   const slots = Object.entries(spec.slots).filter((entry): entry is [Slot, string] => !!entry[1]);
-  need(slots.length > 0, "Type some text for the header or footer");
+  need(slots.length > 0, "Type text for the header or footer.");
   const bates = spec.bates;
   if (bates) {
-    need(Number.isSafeInteger(bates.start) && bates.start >= 0, "The first Bates number must be a whole number, 0 or more");
-    need(Number.isInteger(bates.digits) && within(bates.digits, 0, 15), "Bates numbers can have up to 15 digits");
+    need(Number.isSafeInteger(bates.start) && bates.start >= 0, "The first Bates number must be a whole number, 0 or more.");
+    need(Number.isInteger(bates.digits) && within(bates.digits, 0, 15), "A Bates number can have 15 digits at most.");
   }
-  need(!!bates || !slots.some(([, text]) => text.includes("<<bates>>")), "Set up Bates numbering to use <<bates>>");
+  need(!!bates || !slots.some(([, text]) => text.includes("<<bates>>")), "Set the Bates numbering before you use <<bates>>.");
 
   const font = fontMaker(doc);
   const resources = () => {
@@ -771,14 +771,14 @@ export function setWatermark(doc: Doc, spec: Watermark | null): void {
   }
   const pages = checkRange(spec.range, doc.countPages());
   checkOpacity(spec.opacity);
-  need(Number.isFinite(spec.rotation), "The rotation must be a number of degrees");
+  need(Number.isFinite(spec.rotation), "The rotation must be a number of degrees.");
   if (spec.scale !== null) checkScale(spec.scale);
   const { position } = spec;
   need(
     ["left", "center", "right"].includes(position.x) && ["top", "center", "bottom"].includes(position.y),
-    "Choose where on the page the watermark goes",
+    "Select a position for the watermark on the page.",
   );
-  need(Number.isFinite(position.dx) && Number.isFinite(position.dy), "The offsets must be numbers");
+  need(Number.isFinite(position.dx) && Number.isFinite(position.dy), "The offsets must be numbers.");
 
   const turn = (spec.rotation * Math.PI) / 180;
   const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
@@ -815,7 +815,7 @@ export function setWatermark(doc: Doc, spec: Watermark | null): void {
     const face = typeface(spec.content.font);
     checkSize(size);
     checkColor(color);
-    need(text.trim() !== "", "Type some text for the watermark");
+    need(text.trim() !== "", "Type text for the watermark.");
     const lines = linesOf(text).map((line) => face.line(line));
     const widest = Math.max(...lines.map((line) => line.width));
     const font = fontMaker(doc);
@@ -863,7 +863,7 @@ export function setBackground(doc: Doc, spec: Background | null): void {
     image = picture(doc, spec.content.image);
   } else {
     checkColor(spec.content.color);
-    need(Number.isFinite(spec.scale), "The scale must be a number");
+    need(Number.isFinite(spec.scale), "The scale must be a number.");
   }
 
   const piece = (view: View): Piece[] => {

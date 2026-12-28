@@ -30,7 +30,7 @@ const ROWS = ["top", "center", "bottom"] as const;
 
 const PLACE_NAMES = {
   top: { left: "Top left", center: "Top", right: "Top right" },
-  center: { left: "Left", center: "Middle of the page", right: "Right" },
+  center: { left: "Left", center: "Center of the page", right: "Right" },
   bottom: { left: "Bottom left", center: "Bottom", right: "Bottom right" },
 };
 
@@ -65,7 +65,7 @@ export function WatermarkDialog({ engine, pages, current, initial, onPickImage, 
   const [size, setSize] = useState(String(wasText?.size ?? 72));
   const [color, setColor] = useState<Rgb>(wasText?.color ?? [0.5, 0.5, 0.5]);
   const [picture, setPicture] = useState<Picture | null>(
-    was && "image" in was ? { name: "Current picture", bytes: was.image } : null,
+    was && "image" in was ? { name: "Current image", bytes: was.image } : null,
   );
   const [ratio, setRatio] = useState(1);
   const [angle, setAngle] = useState(String(initial?.rotation ?? 45));
@@ -150,13 +150,13 @@ export function WatermarkDialog({ engine, pages, current, initial, onPickImage, 
       <div className="organize-split">
         <div className="organize-fields">
           <RadioList
-            label="Watermark with"
+            label="Watermark type"
             orientation="horizontal"
             value={kind}
             onChange={(value) => setKind(value as "text" | "image")}
           >
             <RadioListItem label="Text" value="text" />
-            <RadioListItem label="Picture" value="image" />
+            <RadioListItem label="Image" value="image" />
           </RadioList>
           {kind === "text" ? (
             <>
@@ -164,7 +164,7 @@ export function WatermarkDialog({ engine, pages, current, initial, onPickImage, 
                 label="Text"
                 value={text}
                 onChange={setText}
-                status={text.trim() ? undefined : { type: "error", message: "Type the watermark's text" }}
+                status={text.trim() ? undefined : { type: "error", message: "Type the watermark text." }}
               />
               <div className="organize-pair">
                 <FontSelect value={font} onChange={setFont} />
@@ -173,7 +173,7 @@ export function WatermarkDialog({ engine, pages, current, initial, onPickImage, 
                   value={size}
                   isDisabled={relative}
                   onChange={setSize}
-                  status={relative || sizeOk ? undefined : { type: "error", message: "Enter 1 to 1000" }}
+                  status={relative || sizeOk ? undefined : { type: "error", message: "Type a number from 1 to 1000." }}
                 />
               </div>
               <Swatches label="Text color" colors={INK_COLORS} value={color} onChange={setColor} />
@@ -182,24 +182,24 @@ export function WatermarkDialog({ engine, pages, current, initial, onPickImage, 
           ) : (
             <>
               <PicturePicker picture={picture} onPick={onPickImage} onChange={setPicture} />
-              {!picture && <p className="organize-error">Choose a picture to use.</p>}
+              {!picture && <p className="organize-error">Select an image.</p>}
             </>
           )}
           {scaled && (
             <TextInput
-              label="Width (% of the page's width)"
+              label="Width (% of the page width)"
               value={percent}
               onChange={setPercent}
-              status={shareOk ? undefined : { type: "error", message: "Enter 1 to 500" }}
+              status={shareOk ? undefined : { type: "error", message: "Type a number from 1 to 500." }}
             />
           )}
           <div className="organize-pair">
             <Selector
               label="Rotation"
               options={[
-                { value: "45", label: "45° rising" },
-                { value: "0", label: "Level" },
-                { value: "-45", label: "45° falling" },
+                { value: "45", label: "45° up" },
+                { value: "0", label: "Horizontal" },
+                { value: "-45", label: "45° down" },
                 { value: "custom", label: "Custom" },
               ]}
               value={custom ? "custom" : angle}
@@ -213,15 +213,15 @@ export function WatermarkDialog({ engine, pages, current, initial, onPickImage, 
                 label="Degrees counterclockwise"
                 value={angle}
                 onChange={setAngle}
-                status={rotationOk ? undefined : { type: "error", message: "Enter -360 to 360" }}
+                status={rotationOk ? undefined : { type: "error", message: "Type a number from -360 to 360." }}
               />
             )}
           </div>
           <OpacitySlider value={opacity} onChange={setOpacity} />
           <fieldset className="organize-group">
             <legend>Position</legend>
-            <p>Where the middle of the watermark goes; the offsets move it from there.</p>
-            <div ref={grid} className="organize-positions" role="radiogroup" aria-label="Place on the page" onKeyDown={arrows}>
+            <p>Select the position of the watermark center. Then use the offsets to move it.</p>
+            <div ref={grid} className="organize-positions" role="radiogroup" aria-label="Position on the page" onKeyDown={arrows}>
               {ROWS.flatMap((y) =>
                 COLUMNS.map((x) => {
                   const active = position.x === x && position.y === y;
@@ -246,19 +246,19 @@ export function WatermarkDialog({ engine, pages, current, initial, onPickImage, 
                 label="Move right"
                 unit={unit}
                 points={position.dx}
-                error={Number.isFinite(position.dx) ? undefined : "Enter a number"}
+                error={Number.isFinite(position.dx) ? undefined : "Type a number."}
                 onChange={(dx) => setPosition((p) => ({ ...p, dx }))}
               />
               <LengthField
                 label="Move down"
                 unit={unit}
                 points={position.dy}
-                error={Number.isFinite(position.dy) ? undefined : "Enter a number"}
+                error={Number.isFinite(position.dy) ? undefined : "Type a number."}
                 onChange={(dy) => setPosition((p) => ({ ...p, dy }))}
               />
             </div>
           </fieldset>
-          <CheckboxInput label="Behind the page" value={behind} onChange={setBehind} />
+          <CheckboxInput label="Behind the page content" value={behind} onChange={setBehind} />
           <PageRangeField value={choice} onChange={setChoice} pageCount={pages.length} current={current} single />
         </div>
         <figure className="organize-stage">
@@ -285,8 +285,8 @@ export function WatermarkDialog({ engine, pages, current, initial, onPickImage, 
             </div>
           </PagePicture>
           <figcaption>
-            Preview of page {shown + 1}.{behind && " Behind the page, it shows only where the page lets it through."}
-            {initial && " The picture already includes the watermark the page has now."}
+            Preview of page {shown + 1}.{behind && " Behind the page content, the watermark shows only through transparent areas."}
+            {initial && " The preview includes the current watermark of the page."}
           </figcaption>
         </figure>
       </div>

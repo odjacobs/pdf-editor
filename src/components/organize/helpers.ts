@@ -17,16 +17,16 @@ export function parseRanges(text: string, pageCount: number): PageRange[] | { er
     .replace(/\s*[-–]\s*/g, "-")
     .split(/[,;\s]+/)
     .filter(Boolean);
-  if (!parts.length) return { error: "Enter the pages, for example 1-5, 8" };
+  if (!parts.length) return { error: "Type the page numbers, for example 1-5, 8." };
   const runs: [number, number][] = [];
   for (const part of parts) {
     const match = /^(\d+)(?:-(\d+))?$/.exec(part);
-    if (!match) return { error: `"${part}" is not a page number or a range like 2-5` };
+    if (!match) return { error: `"${part}" is not a page number or a page range such as 2-5.` };
     const from = Number(match[1]);
     const to = Number(match[2] ?? match[1]);
-    if (from > to) return { error: `"${part}" runs backwards; write the smaller page first` };
+    if (from > to) return { error: `In "${part}", the first page is larger than the last page. Type the smaller page first.` };
     if (from < 1 || to > pageCount) {
-      return { error: pageCount === 1 ? "This document has only page 1" : `Pages must be between 1 and ${pageCount}` };
+      return { error: pageCount === 1 ? "This document has only 1 page." : `Page numbers must be from 1 to ${pageCount}.` };
     }
     runs.push([from - 1, to - 1]);
   }
@@ -90,9 +90,9 @@ export function resolveRanges(
       ? [{ from: 0, to: pageCount - 1, subset: "all" as const }]
       : parseRanges(choice.text, pageCount);
   if ("error" in parsed) return parsed;
-  if (single && parsed.length > 1) return { error: "Enter one run of pages, such as 3-10" };
+  if (single && parsed.length > 1) return { error: "Type one page range, for example 3-10." };
   const ranges = parsed.map((r) => ({ ...r, subset: choice.subset })).filter((r) => firstPage(r) !== null);
-  return ranges.length ? ranges : { error: `There are no ${choice.subset} pages in that choice` };
+  return ranges.length ? ranges : { error: `The selected pages include no ${choice.subset} pages.` };
 }
 
 // ---- Lengths ---------------------------------------------------------------
@@ -104,7 +104,7 @@ const POINTS: Record<Unit, number> = { in: 72, mm: 72 / 25.4, pt: 1 };
 
 export const UNIT_OPTIONS: { value: Unit; label: string }[] = [
   { value: "in", label: "Inches" },
-  { value: "mm", label: "Millimetres" },
+  { value: "mm", label: "Millimeters" },
   { value: "pt", label: "Points" },
 ];
 
@@ -202,13 +202,13 @@ export function moveBox(margins: Margins, dx: number, dy: number): Margins {
 export function marginErrors(margins: Margins, media: PageSize): Partial<Record<Edge, string>> {
   const errors: Partial<Record<Edge, string>> = {};
   for (const edge of ["left", "top", "right", "bottom"] as const) {
-    if (!(margins[edge] >= 0)) errors[edge] = "Enter 0 or more";
+    if (!(margins[edge] >= 0)) errors[edge] = "Type 0 or a larger number.";
   }
   if (!errors.left && !errors.right && media.width - margins.left - margins.right < MIN_SIDE) {
-    errors.right = "Left and right leave no page";
+    errors.right = "These margins remove the full width.";
   }
   if (!errors.top && !errors.bottom && media.height - margins.top - margins.bottom < MIN_SIDE) {
-    errors.bottom = "Top and bottom leave no page";
+    errors.bottom = "These margins remove the full height.";
   }
   return errors;
 }

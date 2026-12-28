@@ -91,7 +91,7 @@ export function HeaderFooterDialog({ engine, pages, current, initial, fileName, 
   const digits = parseWhole(bates.digits, 1, 15);
   const resolved = resolveRanges(choice, pages.length, current, true);
   const range = "error" in resolved ? null : resolved[0];
-  const marginError = (value: number) => (value >= 0 ? undefined : "Enter 0 or more");
+  const marginError = (value: number) => (value >= 0 ? undefined : "Type 0 or a larger number.");
 
   const sizeOk = fontSize >= 1 && fontSize <= 200;
   const valid =
@@ -170,8 +170,8 @@ export function HeaderFooterDialog({ engine, pages, current, initial, fileName, 
               <Button key={i.text} label={i.label} size="sm" onClick={() => insert(i.text)} />
             ))}
           </div>
-          <p>Inserts go into: {SLOTS.find((s) => s.slot === last)!.label}.</p>
-          {!used.length && <p className="organize-error">Type or insert some text in at least one box.</p>}
+          <p>Insert location: {SLOTS.find((s) => s.slot === last)!.label}.</p>
+          {!used.length && <p className="organize-error">Type text in at least one of the six fields.</p>}
           {hasBates && (
             <fieldset className="organize-group">
               <legend>Bates number</legend>
@@ -181,13 +181,13 @@ export function HeaderFooterDialog({ engine, pages, current, initial, fileName, 
                   label="Start at"
                   value={bates.start}
                   onChange={(start) => setBates((b) => ({ ...b, start }))}
-                  status={batesStart >= 0 ? undefined : { type: "error", message: "Enter a whole number" }}
+                  status={batesStart >= 0 ? undefined : { type: "error", message: "Type a whole number." }}
                 />
                 <TextInput
                   label="Digits"
                   value={bates.digits}
                   onChange={(value) => setBates((b) => ({ ...b, digits: value }))}
-                  status={digits ? undefined : { type: "error", message: "Enter 1 to 15" }}
+                  status={digits ? undefined : { type: "error", message: "Type a number from 1 to 15." }}
                 />
                 <TextInput label="Suffix" value={bates.suffix} onChange={(suffix) => setBates((b) => ({ ...b, suffix }))} />
               </div>
@@ -199,7 +199,7 @@ export function HeaderFooterDialog({ engine, pages, current, initial, fileName, 
               label="Size (pt)"
               value={size}
               onChange={setSize}
-              status={sizeOk ? undefined : { type: "error", message: "Enter 1 to 200" }}
+              status={sizeOk ? undefined : { type: "error", message: "Type a number from 1 to 200." }}
             />
           </div>
           <Swatches label="Text color" colors={INK_COLORS} value={color} onChange={setColor} />
@@ -223,7 +223,7 @@ export function HeaderFooterDialog({ engine, pages, current, initial, fileName, 
             label="First page number"
             value={startNumber}
             onChange={setStartNumber}
-            status={first >= 0 ? undefined : { type: "error", message: "Enter a whole number" }}
+            status={first >= 0 ? undefined : { type: "error", message: "Type a whole number." }}
           />
           <PageRangeField value={choice} onChange={setChoice} pageCount={pages.length} current={current} single />
         </div>
@@ -241,7 +241,7 @@ export function HeaderFooterDialog({ engine, pages, current, initial, fileName, 
           </PagePicture>
           <figcaption>
             Preview of page {shown + 1}.
-            {initial && " The picture already includes the header and footer the page has now."}
+            {initial && " The preview includes the current header and footer of the page."}
           </figcaption>
         </figure>
       </div>

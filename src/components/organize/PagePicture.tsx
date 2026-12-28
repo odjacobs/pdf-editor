@@ -60,7 +60,7 @@ export function PagePicture({ engine, index, page, scale, children }: Props) {
   return (
     <div className="organize-page" style={{ width: width * scale, height: height * scale }}>
       <canvas ref={canvas} role="img" aria-label={`Page ${index + 1}`} />
-      {state === "failed" && <span className="organize-page-note">The page could not be drawn</span>}
+      {state === "failed" && <span className="organize-page-note">The program cannot draw the page.</span>}
       {children}
     </div>
   );

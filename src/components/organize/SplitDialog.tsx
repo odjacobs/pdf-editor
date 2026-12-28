@@ -71,8 +71,8 @@ export function SplitDialog({ pageCount, fileName, maxBookmarkLevel, plan, onCha
       onCancel={() => onDone(null)}
     >
       <p>
-        {fileName} has {pageCount} {pageCount === 1 ? "page" : "pages"}. The parts are saved as new files; this document
-        is not changed.
+        {fileName} has {pageCount} {pageCount === 1 ? "page" : "pages"}. The program saves the parts as new files. This document
+        does not change.
       </p>
       <RadioList label="Split by" value={kind} onChange={(value) => setKind(value as SplitBy["kind"])}>
         <RadioListItem label="Number of pages" value="count" />
@@ -81,7 +81,7 @@ export function SplitDialog({ pageCount, fileName, maxBookmarkLevel, plan, onCha
           label="Bookmarks"
           value="bookmarks"
           isDisabled={!maxBookmarkLevel}
-          description={maxBookmarkLevel ? undefined : "This document has no bookmarks to split at."}
+          description={maxBookmarkLevel ? undefined : "This document has no bookmarks."}
         />
       </RadioList>
       {kind === "count" && (
@@ -89,22 +89,22 @@ export function SplitDialog({ pageCount, fileName, maxBookmarkLevel, plan, onCha
           label="Pages in each file"
           value={count}
           onChange={setCount}
-          status={pages ? undefined : { type: "error", message: `Enter a whole number from 1 to ${pageCount}` }}
+          status={pages ? undefined : { type: "error", message: `Type a whole number from 1 to ${pageCount}.` }}
         />
       )}
       {kind === "size" && (
         <TextInput
-          label="Largest file size (MB)"
-          description="A single page larger than this gets a file of its own."
+          label="Maximum file size (MB)"
+          description="If one page is larger than this size, it goes into a separate file."
           value={megabytes}
           onChange={setMegabytes}
-          status={bytes > 0 ? undefined : { type: "error", message: "Enter a size above 0, such as 2.5" }}
+          status={bytes > 0 ? undefined : { type: "error", message: "Type a size larger than 0, for example 2.5." }}
         />
       )}
       {kind === "bookmarks" && maxBookmarkLevel > 0 && (
         <Selector
           label="Bookmark level"
-          description="Level 1 is the top. A new file starts at each bookmark of this level or above."
+          description="Level 1 is the top level. A new file starts at each bookmark of this level or a higher level."
           options={Array.from({ length: maxBookmarkLevel }, (_, i) => ({ value: String(i + 1), label: `Level ${i + 1}` }))}
           value={String(Math.min(level, maxBookmarkLevel))}
           onChange={(value) => setLevel(Number(value))}
@@ -113,16 +113,16 @@ export function SplitDialog({ pageCount, fileName, maxBookmarkLevel, plan, onCha
       {by && (
         <div role="status">
           {!current ? (
-            <p>Working out the files…</p>
+            <p>The program calculates the files…</p>
           ) : current.length < 2 ? (
-            <p className="organize-error">This choice would make only one file. Choose a smaller part.</p>
+            <p className="organize-error">These settings give only 1 file. Select a smaller part size.</p>
           ) : (
-            <p>{current.length} files will be made.</p>
+            <p>The program will create {current.length} files.</p>
           )}
         </div>
       )}
       {current && current.length > 0 && (
-        <div className="organize-scroll" tabIndex={0} role="region" aria-label="Files that will be made">
+        <div className="organize-scroll" tabIndex={0} role="region" aria-label="Files to create">
           <table className="organize-table">
             <thead>
               <tr>
@@ -139,7 +139,7 @@ export function SplitDialog({ pageCount, fileName, maxBookmarkLevel, plan, onCha
               ))}
             </tbody>
           </table>
-          {current.length > LISTED && <p>and {current.length - LISTED} more</p>}
+          {current.length > LISTED && <p>and {current.length - LISTED} more files</p>}
         </div>
       )}
     </Frame>

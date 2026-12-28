@@ -169,11 +169,11 @@ test("the document is split into files of two pages", async ({ page }) => {
   await pagesMenu(page, /Split/);
   const dialog = page.getByRole("dialog");
   await dialog.getByLabel("Pages in each file").fill("2");
-  await expect(dialog.getByLabel("Files that will be made").locator("tbody tr")).toHaveCount(3);
+  await expect(dialog.getByLabel("Files to create").locator("tbody tr")).toHaveCount(3);
   const downloads: string[] = [];
   page.on("download", (d) => downloads.push(d.suggestedFilename()));
   await act(page, "Split");
-  await expect(page.getByRole("dialog")).toContainText("3 files saved");
+  await expect(page.getByRole("dialog")).toContainText("saved 3 files");
   expect(downloads).toHaveLength(3);
   expect(new Set(downloads).size).toBe(3);
   await page.getByRole("button", { name: "OK" }).click();

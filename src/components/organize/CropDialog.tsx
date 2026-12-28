@@ -91,7 +91,7 @@ export function CropDialog({ engine, pages, current, boxes, onDone }: CropDialog
       valid={valid}
       onSubmit={() => onDone({ margins, ranges: ranges! })}
       onCancel={() => onDone(null)}
-      extra={<Button label="Remove cropping" isDisabled={!ranges} onClick={() => onDone({ removeCrop: true, ranges: ranges! })} />}
+      extra={<Button label="Remove crop" isDisabled={!ranges} onClick={() => onDone({ removeCrop: true, ranges: ranges! })} />}
     >
       <div className="organize-split">
         <div className="organize-stage">
@@ -109,7 +109,7 @@ export function CropDialog({ engine, pages, current, boxes, onDone }: CropDialog
               }}
               tabIndex={0}
               role="group"
-              aria-label="Crop rectangle. Arrow keys move it; Shift moves 10 points."
+              aria-label="Crop rectangle. Press the arrow keys to move it. Hold Shift to move it 10 points."
               {...grip([])}
             >
               {GRIPS.map((edges) => (
@@ -136,7 +136,7 @@ export function CropDialog({ engine, pages, current, boxes, onDone }: CropDialog
         </div>
         <div className="organize-fields">
           <UnitSelect value={unit} onChange={setUnit} />
-          <p>How much to cut from each edge of the sheet.</p>
+          <p>Type the margin to remove at each edge of the full page.</p>
           <div className="organize-pair">
             {EDGES.map(({ edge, label }) => (
               <LengthField
@@ -149,7 +149,7 @@ export function CropDialog({ engine, pages, current, boxes, onDone }: CropDialog
               />
             ))}
           </div>
-          {cut && <p>The hatched edge is already cropped off, so it cannot be shown here.</p>}
+          {cut && <p>The hatched area is cropped. The preview cannot show it.</p>}
           <PageRangeField value={choice} onChange={setChoice} pageCount={pages.length} current={current} />
         </div>
       </div>

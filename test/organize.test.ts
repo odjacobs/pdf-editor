@@ -401,7 +401,7 @@ describe("cropPages and pageBoxes", () => {
   it("checks every page before changing any", () => {
     const doc = build("A", 1);
     appendDocument(doc, build("B", 1, [0, 0, 100, 100]), 1, { bookmarks: false });
-    expect(() => cropPages(doc, [0, 1], { left: 60, top: 0, right: 60, bottom: 0 })).toThrow("nothing of page 2");
+    expect(() => cropPages(doc, [0, 1], { left: 60, top: 0, right: 60, bottom: 0 })).toThrow("all of page 2");
     expect(() => cropPages(doc, [0], { left: -1, top: 0, right: 0, bottom: 0 })).toThrow("negative");
     expect(() => cropPages(doc, [2], margins)).toThrow("out of range");
     expect(() => pageBoxes(doc, -1)).toThrow("out of range");
@@ -572,7 +572,7 @@ describe("splitting", () => {
     expect(top.map((p) => [p.from, p.count])).toEqual([[0, 1], [1, 2], [3, 1], [4, 1], [5, 1]]);
     expect(top.map((p) => p.name)).toEqual(["Part", "One two", "one two 2", "x".repeat(80), "x".repeat(78) + " 2"]);
     expect(splitPlan(doc, { kind: "bookmarks", level: 2 }).map((p) => p.from)).toEqual([0, 1, 2, 3, 4, 5]);
-    expect(() => splitPlan(build("B", 1), { kind: "bookmarks", level: 1 })).toThrow("No bookmarks");
+    expect(() => splitPlan(build("B", 1), { kind: "bookmarks", level: 1 })).toThrow("No bookmark at that level");
   });
 
   it("splits by size, counting shared objects once per file", () => {

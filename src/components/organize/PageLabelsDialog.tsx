@@ -80,7 +80,7 @@ export function PageLabelsDialog({ ranges, pageCount, current, onDone }: PageLab
 
   return (
     <Frame
-      title="Page numbering"
+      title="Number pages"
       width={720}
       action="Apply"
       valid={valid}
@@ -89,7 +89,7 @@ export function PageLabelsDialog({ ranges, pageCount, current, onDone }: PageLab
       }
       onCancel={() => onDone(null)}
     >
-      <p>Each range numbers the pages from its first page until the next range begins.</p>
+      <p>Each range sets the page numbers from its first page to the start of the next range.</p>
       <div className="organize-scroll">
         <table className="organize-table">
           <thead>
@@ -109,9 +109,9 @@ export function PageLabelsDialog({ ranges, pageCount, current, onDone }: PageLab
               const { row } = r;
               const name = `range ${i + 1}`;
               const fromError = !(r.from >= 0)
-                ? `Enter 1 to ${pageCount}`
+                ? `Type a number from 1 to ${pageCount}.`
                 : taken(r.from)
-                  ? "Another range starts here"
+                  ? "A different range starts at this page."
                   : null;
               return (
                 <tr key={row.id}>
@@ -147,12 +147,12 @@ export function PageLabelsDialog({ ranges, pageCount, current, onDone }: PageLab
                   </td>
                   <td>
                     <TextInput
-                      label={`Starting number of ${name}`}
+                      label={`Start number of ${name}`}
                       isLabelHidden
                       width={90}
                       value={row.start}
                       onChange={(start) => change(row.id, { start })}
-                      status={r.start ? undefined : { type: "error", message: `Enter 1 to ${MOST}` }}
+                      status={r.start ? undefined : { type: "error", message: `Type a number from 1 to ${MOST}.` }}
                     />
                   </td>
                   <td>{sample(r)}</td>

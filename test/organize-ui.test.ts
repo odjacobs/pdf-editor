@@ -34,12 +34,12 @@ describe("page ranges", () => {
 
   it("says what is wrong", () => {
     const error = (text: string, pages = 10) => (parseRanges(text, pages) as { error: string }).error;
-    expect(error("")).toBe("Enter the pages, for example 1-5, 8");
-    expect(error("a")).toBe('"a" is not a page number or a range like 2-5');
-    expect(error("5-2")).toContain("runs backwards");
-    expect(error("0")).toBe("Pages must be between 1 and 10");
-    expect(error("11")).toBe("Pages must be between 1 and 10");
-    expect(error("2", 1)).toBe("This document has only page 1");
+    expect(error("")).toBe("Type the page numbers, for example 1-5, 8.");
+    expect(error("a")).toBe('"a" is not a page number or a page range such as 2-5.');
+    expect(error("5-2")).toContain("Type the smaller page first");
+    expect(error("0")).toBe("Page numbers must be from 1 to 10.");
+    expect(error("11")).toBe("Page numbers must be from 1 to 10.");
+    expect(error("2", 1)).toBe("This document has only 1 page.");
   });
 
   it("applies odd and even by page number", () => {

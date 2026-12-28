@@ -67,23 +67,23 @@ function frameOf(page: Obj) {
 function checkPages(doc: Doc, pages: number[]): number[] {
   const count = doc.countPages();
   const unique = [...new Set(pages)].sort((a, b) => a - b);
-  if (!unique.length) throw new Error("No pages given");
-  if (unique.some((i) => !Number.isInteger(i) || i < 0 || i >= count)) throw new Error("Page number out of range");
+  if (!unique.length) throw new Error("No pages are in the list.");
+  if (unique.some((i) => !Number.isInteger(i) || i < 0 || i >= count)) throw new Error("The page number is out of range.");
   return unique;
 }
 
 function checkGap(doc: Doc, at: number) {
-  if (!Number.isInteger(at) || at < 0 || at > doc.countPages()) throw new Error("Page number out of range");
+  if (!Number.isInteger(at) || at < 0 || at > doc.countPages()) throw new Error("The page number is out of range.");
 }
 
 function checkRun(doc: Doc, from: number, count: number) {
-  if (!Number.isInteger(count) || count < 1) throw new Error("The number of pages must be 1 or more");
-  if (!Number.isInteger(from) || from < 0 || from + count > doc.countPages()) throw new Error("Page number out of range");
+  if (!Number.isInteger(count) || count < 1) throw new Error("The number of pages must be 1 or more.");
+  if (!Number.isInteger(from) || from < 0 || from + count > doc.countPages()) throw new Error("The page number is out of range.");
 }
 
 function checkSize(size: PageSize) {
   for (const side of [size.width, size.height]) {
-    if (!(side >= MIN_SIZE && side <= MAX_SIZE)) throw new Error("A page must be between 1 and 14,400 points on each side");
+    if (!(side >= MIN_SIZE && side <= MAX_SIZE)) throw new Error("Each side of a page must be from 1 to 14,400 points.");
   }
 }
 
@@ -146,7 +146,7 @@ function whileInserting<T>(doc: Doc, insert: () => T): T {
 /** Put `count` empty pages of the given size before page `at` (`at` = page count adds them at the end). */
 export function insertBlankPages(doc: Doc, at: number, count: number, size: PageSize): void {
   checkGap(doc, at);
-  if (!Number.isInteger(count) || count < 1 || count > 10_000) throw new Error("Between 1 and 10,000 pages can be inserted at once");
+  if (!Number.isInteger(count) || count < 1 || count > 10_000) throw new Error("You can insert from 1 to 10,000 pages at one time.");
   checkSize(size);
   whileInserting(doc, () => {
     for (let i = 0; i < count; i++) {
@@ -652,9 +652,9 @@ function importPages(doc: Doc, source: Doc, indices: number[], at: number): Copi
  */
 export function appendDocument(doc: Doc, source: Doc, at: number, options: { bookmarks: boolean; name?: string }): number {
   checkGap(doc, at);
-  if (source === doc) throw new Error("A document cannot be added to itself");
+  if (source === doc) throw new Error("You cannot add a document to itself.");
   const count = source.countPages();
-  if (!count) throw new Error("The file to add has no pages");
+  if (!count) throw new Error("The file that you add has no pages.");
   const indices = Array.from({ length: count }, (_, i) => i);
   const copier = importPages(doc, source, indices, at);
   if (options.bookmarks) {
@@ -746,7 +746,7 @@ function transformAnnotation(doc: Doc, annot: Obj, { s, tx, ty }: Scaling) {
 export function replacePages(doc: Doc, at: number, count: number, source: Doc, sourceFrom: number): void {
   checkRun(doc, at, count);
   checkRun(source, sourceFrom, count);
-  if (source === doc) throw new Error("Pages cannot be replaced with pages of the same document");
+  if (source === doc) throw new Error("You cannot replace pages with pages of the same document.");
   const map = doc.newGraftMap();
   const copier = createCopier(doc, source, map);
   for (let k = 0; k < count; k++) {
@@ -798,14 +798,14 @@ export function pageBoxes(doc: Doc, page: number): PageBoxes {
  */
 export function cropPages(doc: Doc, pages: number[], margins: Margins): void {
   const view = [margins.left, margins.top, margins.right, margins.bottom];
-  if (view.some((m) => !(m >= 0 && Number.isFinite(m)))) throw new Error("Margins cannot be negative");
+  if (view.some((m) => !(m >= 0 && Number.isFinite(m)))) throw new Error("Margins cannot be negative.");
   const changes = checkPages(doc, pages).map((index) => {
     const page = doc.findPage(index);
     const { media, quarter, unit } = frameOf(page);
     const [left, top, right, bottom] = [0, 1, 2, 3].map((i) => view[(i + quarter) % 4] / unit);
     const box: Box = [media[0] + left, media[1] + bottom, media[2] - right, media[3] - top];
     if (!((box[2] - box[0]) * unit >= MIN_SIZE && (box[3] - box[1]) * unit >= MIN_SIZE)) {
-      throw new Error(`These margins leave nothing of page ${index + 1}`);
+      throw new Error(`These margins remove all of page ${index + 1}.`);
     }
     return { page, box };
   });
@@ -1009,12 +1009,12 @@ export function setLabelRanges(doc: Doc, ranges: LabelRange[]): void {
   const codes = new Map(Object.entries(STYLES).map(([code, style]) => [style, code]));
   const froms = new Set<number>();
   for (const range of ranges) {
-    if (!Number.isInteger(range.from) || range.from < 0 || range.from >= count) throw new Error("Page number out of range");
-    if (froms.has(range.from)) throw new Error("Two numbering ranges start on the same page");
+    if (!Number.isInteger(range.from) || range.from < 0 || range.from >= count) throw new Error("The page number is out of range.");
+    if (froms.has(range.from)) throw new Error("Two numbering ranges start on the same page.");
     froms.add(range.from);
-    if (range.style !== "none" && !codes.has(range.style)) throw new Error("Unknown numbering style");
-    if (!Number.isInteger(range.start) || range.start < 1 || range.start > 1e9) throw new Error("Numbering must start at 1 or more");
-    if (typeof range.prefix !== "string") throw new Error("A prefix must be text");
+    if (range.style !== "none" && !codes.has(range.style)) throw new Error("The numbering style is not known.");
+    if (!Number.isInteger(range.start) || range.start < 1 || range.start > 1e9) throw new Error("The start number must be 1 or more.");
+    if (typeof range.prefix !== "string") throw new Error("A prefix must be text.");
   }
   const sorted = [...ranges].sort((a, b) => a.from - b.from);
   if (sorted.length && sorted[0].from !== 0) sorted.unshift(DEFAULT_RANGE);
@@ -1062,7 +1062,7 @@ export function pageLabel(ranges: LabelRange[], page: number): string {
 /** The labels of `count` pages from page `from`, or of as many as there are. */
 export function pageLabels(doc: Doc, from: number, count: number): string[] {
   checkPages(doc, [from]);
-  if (!Number.isInteger(count) || count < 0) throw new Error("The number of pages cannot be negative");
+  if (!Number.isInteger(count) || count < 0) throw new Error("The number of pages cannot be negative.");
   const ranges = labelRanges(doc);
   return Array.from({ length: Math.min(count, doc.countPages() - from) }, (_, i) => pageLabel(ranges, from + i));
 }
@@ -1194,12 +1194,12 @@ export function splitPlan(doc: Doc, by: SplitBy): SplitPart[] {
     );
 
   if (by.kind === "count") {
-    if (!Number.isInteger(by.pages) || by.pages < 1) throw new Error("Each file needs 1 page or more");
+    if (!Number.isInteger(by.pages) || by.pages < 1) throw new Error("Each file must have 1 page or more.");
     return numbered(Array.from({ length: Math.ceil(count / by.pages) }, (_, i) => i * by.pages));
   }
 
   if (by.kind === "bookmarks") {
-    if (!Number.isInteger(by.level) || by.level < 1) throw new Error("The bookmark level must be 1 or more");
+    if (!Number.isInteger(by.level) || by.level < 1) throw new Error("The bookmark level must be 1 or more.");
     const titles = new Map<number, string>();
     const walk = (nodes: ReturnType<typeof outline>, depth: number) => {
       if (depth > by.level) return;
@@ -1209,7 +1209,7 @@ export function splitPlan(doc: Doc, by: SplitBy): SplitPart[] {
       }
     };
     walk(outline(doc), 1);
-    if (!titles.size) throw new Error("No bookmarks at that level lead to a page");
+    if (!titles.size) throw new Error("No bookmark at that level goes to a page.");
     const starts = [...new Set([0, ...titles.keys()])].sort((a, b) => a - b);
     return distinct(
       starts.map((from, i) => ({
@@ -1220,7 +1220,7 @@ export function splitPlan(doc: Doc, by: SplitBy): SplitPart[] {
     );
   }
 
-  if (!(by.bytes >= 1)) throw new Error("The size of each file must be 1 byte or more");
+  if (!(by.bytes >= 1)) throw new Error("The size of each file must be 1 byte or more.");
   const sizeOf = createSizer(doc);
   const starts = [0];
   let held = new Set<number>();
