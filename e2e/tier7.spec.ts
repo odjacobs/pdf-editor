@@ -76,7 +76,7 @@ test("exports pages as Word, PowerPoint, text and a picture", async ({ page }) =
   expect(words).not.toContain("Chapter 1");
   expect(words).toContain("\f");
 
-  const picture = await exportAs(page, "Pictures", () => dialog(page).getByRole("radio", { name: "Current page" }).check());
+  const picture = await exportAs(page, "Images", () => dialog(page).getByRole("radio", { name: "Current page" }).check());
   expect(picture.name).toBe("tier1 page 1.png");
   expect([...picture.bytes.subarray(0, 4)]).toEqual([0x89, 0x50, 0x4e, 0x47]);
   // 150 pixels to the inch across a US Letter page.
@@ -89,7 +89,7 @@ test("says so when there are no tables to make an Excel workbook of", async ({ p
   await menu(page, /^Export…/);
   await dialog(page).getByRole("radio", { name: /^Excel workbook/ }).check();
   await dialog(page).getByRole("button", { name: "Export…" }).click();
-  await expect(page.getByText("No tables were found on these pages")).toBeVisible();
+  await expect(page.getByText("The program found no tables on these pages.")).toBeVisible();
   // A sheet for each page always has something to hold.
   await menu(page, /^Export…/);
   await dialog(page).getByRole("radio", { name: /^Excel workbook/ }).check();
@@ -128,25 +128,25 @@ test("makes a PDF of a picture, reads its text, and makes it smaller", async ({ 
   });
   await page.goto("/");
   await menu(page, /^Create PDF from pictures…/);
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Choose pictures…" }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Select images…" }).click()]);
   await chooser.setFiles([{ name: "delivery note.png", mimeType: "image/png", buffer: scan }]);
-  await expect(dialog(page).getByRole("list", { name: "Pictures" })).toContainText("delivery note.png");
+  await expect(dialog(page).getByRole("list", { name: "Images" })).toContainText("delivery note.png");
   await dialog(page).getByRole("button", { name: "Create", exact: true }).click();
   await shows(page, 1);
 
   // Nothing to find yet: the page is a picture.
   await menu(page, /^Recognize text…/);
-  await dialog(page).getByRole("button", { name: "Look for pages to read" }).click();
+  await dialog(page).getByRole("button", { name: "Find pages to read" }).click();
   await expect(dialog(page).locator("p[role=status]")).toContainText("1 page to read.");
   await dialog(page).getByRole("button", { name: "Read 1 page" }).click();
-  await expect(dialog(page).locator("p[role=status]")).toContainText(/1\d words found on 1 page/, { timeout: 120_000 });
+  await expect(dialog(page).locator("p[role=status]")).toContainText(/found 1\d words on 1 page/, { timeout: 120_000 });
   await dialog(page).getByRole("button", { name: "Close" }).click();
   expect(elsewhere).toEqual([]);
 
   // Read once, the page has text, and is not offered again.
   await menu(page, /^Recognize text…/);
-  await dialog(page).getByRole("button", { name: "Look for pages to read" }).click();
-  await expect(dialog(page).locator("p[role=status]")).toContainText("None of these pages needs reading. 1 page already has text");
+  await dialog(page).getByRole("button", { name: "Find pages to read" }).click();
+  await expect(dialog(page).locator("p[role=status]")).toContainText("It is not necessary to read these pages. 1 page already has text");
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
   await page.locator(".viewer").hover();
@@ -156,11 +156,11 @@ test("makes a PDF of a picture, reads its text, and makes it smaller", async ({ 
 
   // Smaller: the picture has 200 pixels to the inch, and 96 are asked for.
   await menu(page, /^Reduce file size…/);
-  await expect(dialog(page).getByRole("table")).toContainText("Pictures");
-  await dialog(page).getByRole("combobox", { name: "Pictures" }).click();
-  await page.getByRole("option", { name: /As small as can be read/ }).click();
-  await dialog(page).getByRole("button", { name: "Reduce", exact: true }).click();
-  await expect(dialog(page).locator("p[role=status]")).toContainText(/down from [\d.]+ (KB|MB): \d+% smaller\. 1 picture made smaller\./, { timeout: 60_000 });
+  await expect(dialog(page).getByRole("table")).toContainText("Images");
+  await dialog(page).getByRole("combobox", { name: "Images" }).click();
+  await page.getByRole("option", { name: /Smallest readable/ }).click();
+  await dialog(page).getByRole("button", { name: "Decrease", exact: true }).click();
+  await expect(dialog(page).locator("p[role=status]")).toContainText(/The old size was [\d.]+ (KB|MB)\. The decrease is \d+%\. The program decreased the size of 1 image\./, { timeout: 60_000 });
   const smaller = await downloaded(page, () => dialog(page).getByRole("button", { name: "Save as…" }).click());
   expect(smaller.name).toBe("delivery note (smaller).pdf");
   expect(smaller.bytes.length).toBeLessThan(whole.bytes.length);
@@ -177,17 +177,17 @@ test("makes a PDF of a picture, reads its text, and makes it smaller", async ({ 
 test("checks a document against PDF/A, says what stands in the way, and saves a copy that meets it", async ({ page }) => {
   const errors = await open(page, "tier1.pdf", 6);
   await menu(page, /^Save as PDF\/A or PDF\/X…/);
-  await expect(dialog(page).locator("p[role=status]")).toContainText("This document is not PDF/A-2b as it stands", { timeout: 30_000 });
-  const found = dialog(page).getByRole("list", { name: "What was found" });
+  await expect(dialog(page).locator("p[role=status]")).toContainText("This document is not PDF/A-2b now", { timeout: 30_000 });
+  const found = dialog(page).getByRole("list", { name: "Findings" });
   await expect(found).toContainText("Fonts are not in the file");
-  await expect(found).toContainText("Attached files are removed");
+  await expect(found).toContainText("The conversion removes the attachments");
   // What loses something is not done unasked.
   const convert = dialog(page).getByRole("button", { name: "Convert and save as…" });
   await expect(convert).toBeDisabled();
-  await dialog(page).getByRole("checkbox", { name: "Convert even so" }).check();
+  await dialog(page).getByRole("checkbox", { name: "Convert with these losses" }).check();
   const made = await downloaded(page, () => convert.click());
   expect(made.name).toBe("tier1 (PDF-A-2b).pdf");
-  await expect(dialog(page)).toContainText("The open document is as it was.");
+  await expect(dialog(page)).toContainText("The open document did not change.");
   await dialog(page).getByRole("button", { name: "OK" }).click();
 
   const text = made.bytes.toString("latin1");
@@ -206,9 +206,9 @@ test("says when a printing standard cannot be met, and why", async ({ page }) =>
   await expect(dialog(page).locator("p[role=status]")).toContainText("PDF/A-2b", { timeout: 30_000 });
   await dialog(page).getByRole("combobox", { name: "Standard" }).click();
   await page.getByRole("option", { name: /^PDF\/X-1a/ }).click();
-  await expect(dialog(page).getByRole("combobox", { name: "Printed on" })).toBeVisible();
+  await expect(dialog(page).getByRole("combobox", { name: "Print condition" })).toBeVisible();
   // The sample's colors are RGB, which this standard has no place for.
-  await expect(dialog(page).locator("p[role=status]")).toContainText("cannot be made PDF/X-1a here", { timeout: 30_000 });
-  await expect(dialog(page).getByRole("list", { name: "What was found" })).toContainText("not CMYK, gray or spot inks");
+  await expect(dialog(page).locator("p[role=status]")).toContainText("cannot convert this document to PDF/X-1a", { timeout: 30_000 });
+  await expect(dialog(page).getByRole("list", { name: "Findings" })).toContainText("not CMYK, gray or spot inks");
   await expect(dialog(page).getByRole("button", { name: "Convert and save as…" })).toBeDisabled();
 });

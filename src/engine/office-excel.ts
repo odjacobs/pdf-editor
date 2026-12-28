@@ -193,7 +193,7 @@ export function excelWorkbook(pages: PageLayout[], numbers: number[], options: E
         sheets.push(sheet);
       });
     });
-    if (!sheets.length) throw new Error("No tables were found on these pages");
+    if (!sheets.length) throw new Error("The program found no tables on these pages.");
   } else {
     pages.forEach((page, n) => {
       const sheet: Sheet = { name: sheetName(`Page ${numbers[n] + 1}`, taken), rows: [], widths: [] };

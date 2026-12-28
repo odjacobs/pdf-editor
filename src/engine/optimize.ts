@@ -397,9 +397,9 @@ function discard(doc: Doc, what: NonNullable<OptimizeOptions["discard"]>) {
 function check(options: OptimizeOptions) {
   const within = (n: number, low: number, high: number) => Number.isFinite(n) && n >= low && n <= high;
   const { downsample, jpegQuality, bitonalTo } = options;
-  if (downsample && (!within(downsample.to, 36, 1200) || !within(downsample.above, downsample.to, 4800))) throw new Error("Pictures can be brought down to between 36 and 1200 pixels per inch, from no less than that");
-  if (jpegQuality !== undefined && !within(jpegQuality, 1, 100)) throw new Error("The JPEG quality must be between 1 and 100");
-  if (bitonalTo !== undefined && !within(bitonalTo, 72, 2400)) throw new Error("Black-and-white pictures can be brought down to between 72 and 2400 pixels per inch");
+  if (downsample && (!within(downsample.to, 36, 1200) || !within(downsample.above, downsample.to, 4800))) throw new Error("The program can decrease images to between 36 and 1200 pixels per inch. The start value must not be less than the target value.");
+  if (jpegQuality !== undefined && !within(jpegQuality, 1, 100)) throw new Error("The JPEG quality must be between 1 and 100.");
+  if (bitonalTo !== undefined && !within(bitonalTo, 72, 2400)) throw new Error("The program can decrease black-and-white images to between 72 and 2400 pixels per inch.");
 }
 
 /**

@@ -31,13 +31,13 @@ function FromPictures({ pick, onCreate, onClose }: FromPicturesDialogProps) {
   };
   const submit = () => onCreate(files, size === "image" ? { page: "image" } : { page: STANDARD_SIZES[size], turn, margin: 36 });
   return (
-    <Frame title="Create a PDF from pictures" width={560} action="Create" valid={files.length > 0} onSubmit={submit} onCancel={onClose} extra={files.length > 0 && <Button label="Clear" onClick={() => setFiles([])} />}>
+    <Frame title="Create a PDF from images" width={560} action="Create" valid={files.length > 0} onSubmit={submit} onCancel={onClose} extra={files.length > 0 && <Button label="Clear" onClick={() => setFiles([])} />}>
       <div className="protect-row">
-        <Button label={files.length ? "Add more pictures…" : "Choose pictures…"} onClick={() => void add()} />
-        <span role="status">{files.length ? plural(files.length, "picture") : "PNG, JPEG, TIFF, GIF or BMP files; a page is made for each, in this order"}</span>
+        <Button label={files.length ? "Add more images…" : "Select images…"} onClick={() => void add()} />
+        <span role="status">{files.length ? plural(files.length, "image") : "Select PNG, JPEG, TIFF, GIF or BMP files. The program creates a page for each, in this order."}</span>
       </div>
       {files.length > 0 && (
-        <ul className="convert-files" aria-label="Pictures">
+        <ul className="convert-files" aria-label="Images">
           {files.map((file, i) => (
             <li key={i}>
               <span>{file.name}</span>
@@ -48,11 +48,11 @@ function FromPictures({ pick, onCreate, onClose }: FromPicturesDialogProps) {
       )}
       <Selector
         label="Page size"
-        options={[{ value: "image", label: "The size of each picture" }, ...(Object.keys(STANDARD_SIZES) as SizeName[]).map((name) => ({ value: name, label: name }))]}
+        options={[{ value: "image", label: "The size of each image" }, ...(Object.keys(STANDARD_SIZES) as SizeName[]).map((name) => ({ value: name, label: name }))]}
         value={size}
         onChange={(value) => setSize(value as "image" | SizeName)}
       />
-      {size !== "image" && <CheckboxInput label="Turn the page for pictures wider than tall" value={turn} onChange={setTurn} />}
+      {size !== "image" && <CheckboxInput label="Rotate the page for images that are wider than tall" value={turn} onChange={setTurn} />}
     </Frame>
   );
 }

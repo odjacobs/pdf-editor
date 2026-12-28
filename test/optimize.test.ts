@@ -273,6 +273,6 @@ describe("making a file smaller", () => {
     const { engine } = openFixture("sample.pdf");
     expect(() => engine.optimize({ downsample: { above: 100, to: 150 } })).toThrow(/pixels per inch/);
     expect(() => engine.optimize({ jpegQuality: 0 })).toThrow(/quality/);
-    expect(() => engine.optimize({ bitonalTo: 10 })).toThrow(/Black-and-white/);
+    expect(() => engine.optimize({ bitonalTo: 10 })).toThrow(/black-and-white/);
   });
 });

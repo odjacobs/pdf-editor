@@ -59,7 +59,7 @@ export function ocrPlan(doc: Doc, pages: number[]): OcrPlan {
 
 /** A page drawn in grays for the reader, without its comments and fields. */
 export function ocrInput(doc: Doc, index: number, dpi: number): OcrInput {
-  if (!(dpi >= 72 && dpi <= 1200)) throw new Error("The resolution must be between 72 and 1200 pixels per inch");
+  if (!(dpi >= 72 && dpi <= 1200)) throw new Error("The resolution must be between 72 and 1200 pixels per inch.");
   const page = doc.loadPage(index);
   try {
     const bounds = page.getBounds();
@@ -244,10 +244,10 @@ function textOf(read: OcrPage, name: string, height: number): string {
 export function applyOcr(doc: Doc, pages: OcrPage[]): void {
   const count = doc.countPages();
   for (const read of pages) {
-    if (!Number.isInteger(read.page) || read.page < 0 || read.page >= count) throw new Error(`There is no page ${read.page + 1}`);
+    if (!Number.isInteger(read.page) || read.page < 0 || read.page >= count) throw new Error(`There is no page ${read.page + 1}.`);
     for (const line of read.lines) {
       for (const word of line.words) {
-        if (![...word.box, ...word.baseline].every(Number.isFinite)) throw new Error("A word that was read has no place on its page");
+        if (![...word.box, ...word.baseline].every(Number.isFinite)) throw new Error("A recognized word has no position on its page.");
       }
     }
   }
