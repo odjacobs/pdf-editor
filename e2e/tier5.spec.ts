@@ -195,6 +195,8 @@ test("formats, checks and works out values as they are filled in", async ({ page
   await tool(page, "Select");
   await fill(page, 0.15, 0.3, "12.5");
   await fill(page, 0.45, 0.3, "4");
+  // Tab has gone on into the total, which shows what was just worked out, not what it held before.
+  await expect.poll(() => page.evaluate(() => (document.activeElement as HTMLInputElement | null)?.value)).toBe("60");
   await expect.poll(async () => (await values(page)).total).toBe("60");
 
   // A quantity out of range is refused, with the reason, and the form stays as it was.

@@ -812,6 +812,18 @@ export function AnnotationLayer(props: Props) {
     if (!unchanged) props.onReplaceText(line, parts);
   };
 
+  // A field's value can change under its open editor: Tab opens the next field before the one just left has been
+  // given its text, and that may be a field worked out from it. While nothing has been typed, the editor follows.
+  useEffect(() => {
+    if (!editor || !("field" in editor.target)) return;
+    const id = editor.target.field.id;
+    const now = fields.find((f) => f.id === id);
+    const el = editorEl.current as HTMLInputElement | HTMLTextAreaElement | null;
+    if (!now || !el || now.value === editor.text || el.value !== editor.text || typing.current.pending) return;
+    el.value = now.value;
+    setEditor({ ...editor, text: now.value, target: { field: now } });
+  }, [fields]); // eslint-disable-line react-hooks/exhaustive-deps
+
   /** The next text field after `field` that can be typed into, for Tab. */
   const nextTextField = (field: FieldInfo, backwards: boolean): Editor | null => {
     const fillable = fields.filter((f) => f.kind === "text" && !f.readOnly);
