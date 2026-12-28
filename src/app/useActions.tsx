@@ -81,7 +81,7 @@ export function useActions({ engine, dialogs, doc, busy, run, applyInfo, selecti
         if (ran.output.to === "beside") return beside(file, name, bytes);
         if (!file.over) return put("downloads", name, bytes);
         await file.over(bytes);
-        return `${name}, written over`;
+        return `${name}, replaced`;
       },
       extra: (file, name, bytes) => (ran.output.to === "folder" ? put(folder, name, bytes) : beside(file, name, bytes)),
     };
@@ -89,7 +89,7 @@ export function useActions({ engine, dialogs, doc, busy, run, applyInfo, selecti
       newEngine: workerEngine,
       openReader: (language) => openReader([language]),
       answers: request.answers,
-      askPassword: (name) => dialogs.askPassword({ title: "Password needed", message: `${name} is protected. The password given is tried on every protected file in this run.` }),
+      askPassword: (name) => dialogs.askPassword({ title: "Password necessary", message: `${name} has protection. The program tries this password on all protected files in this run.` }),
       progress: (progress) => {
         state.progress = progress;
         show();
@@ -169,5 +169,5 @@ export function useActions({ engine, dialogs, doc, busy, run, applyInfo, selecti
       />
     ) : null;
 
-  return { menu: [{ label: "Actions…", description: "Run a list of steps on one document or many", isDisabled: busy, onClick: () => list() }], element };
+  return { menu: [{ label: "Actions…", description: "Run a list of steps on one or more documents.", isDisabled: busy, onClick: () => list() }], element };
 }

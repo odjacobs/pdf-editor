@@ -31,6 +31,6 @@ export function storeActions(actions: Action[]) {
   try {
     localStorage.setItem(KEY, JSON.stringify([...actions, ...unread]));
   } catch {
-    throw new Error("There is no room to keep that action. A picture in it may be too large.");
+    throw new Error("The program cannot save that action. There is not sufficient storage space. An image in the action can be too large.");
   }
 }

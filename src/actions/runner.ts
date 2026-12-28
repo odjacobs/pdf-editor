@@ -47,7 +47,7 @@ export function resultName(name: string, output: OutputRule): string {
 
 class Stopped extends Error {
   constructor() {
-    super("Stopped before this file was finished");
+    super("The run stopped before this file was complete.");
   }
 }
 
@@ -74,7 +74,7 @@ async function runSteps(action: Action, working: Working, fileName: string, host
   for (const [index, step] of action.steps.entries()) {
     checkStop();
     const kind = stepKind(step.type);
-    if (!kind) throw new Error(`There is no step called "${step.type}"`);
+    if (!kind) throw new Error(`There is no step with the name "${step.type}".`);
     host.progress?.({ ...at, fileName, step: index, steps: action.steps.length, stepLabel: kind.label });
     const context: StepContext = {
       fileName,
@@ -90,7 +90,7 @@ async function runSteps(action: Action, working: Working, fileName: string, host
       output,
       async replace(bytes) {
         const engine = working.own ? working.engine : host.newEngine();
-        if (!working.own) log.warnings.push(`${kind.label}: from this step on the work is on a new copy; the open document keeps the changes made before it`);
+        if (!working.own) log.warnings.push(`${kind.label}: from this step, the program works on a new copy. The open document keeps the changes from the earlier steps.`);
         [working.engine, working.own] = [engine, true];
         try {
           await engine.call("open", bytes, working.password, false);
@@ -131,7 +131,7 @@ async function applyProtection(working: Working, log: FileLog, action: Action) {
   const { protection, engine } = working;
   if (protection === undefined) return;
   if (protection === null && !(await engine.call("security")).encrypted) return;
-  if (protection && action.steps.some((s) => s.type === "standard")) log.warnings.push("A protected file does not meet PDF/A or PDF/X");
+  if (protection && action.steps.some((s) => s.type === "standard")) log.warnings.push("A protected file does not meet PDF/A or PDF/X.");
   const info = await engine.call("setSecurity", protection);
   working.made = undefined;
   if (!working.own) working.openInfo = info;
@@ -142,7 +142,7 @@ async function finished(working: Working): Promise<Uint8Array | null> {
   if (!working.changed) return null;
   if (working.made) return working.made;
   const save = await working.engine.call("save");
-  if (!save.bytes) throw new Error("The file could not be written out whole");
+  if (!save.bytes) throw new Error("The program cannot save the complete file.");
   return save.bytes;
 }
 
@@ -155,7 +155,7 @@ export async function runOnOpen(action: Action, engine: ActionEngine, fileName: 
   const started = Date.now();
   const log: FileLog = { name: fileName, status: "done", done: [], warnings: [], outputs: [], milliseconds: 0 };
   const working: Working = { engine, own: false, changed: false };
-  const input: BatchInput = { name: fileName, read: () => Promise.reject(new Error("The open document is not read from a file")) };
+  const input: BatchInput = { name: fileName, read: () => Promise.reject(new Error("The program does not read the open document from a file.")) };
   try {
     await runSteps(action, working, fileName, host, log, new Map(), async (name, bytes) => void log.outputs.push(await sink.extra(input, name, bytes)), { file: 0, files: 1 });
     await applyProtection(working, log, action);
@@ -188,7 +188,7 @@ export async function runOnFiles<T extends BatchInput>(action: Action, inputs: T
     const log: FileLog = { name: input.name, status: "done", done: [], warnings: [], outputs: [], milliseconds: 0 };
     if (ended || host.stopped?.()) {
       log.status = "skipped";
-      log.error = ended ?? "The run was stopped";
+      log.error = ended ?? "You stopped the run.";
       logs.push(log);
       logged?.(log);
       continue;
@@ -197,7 +197,7 @@ export async function runOnFiles<T extends BatchInput>(action: Action, inputs: T
     // Numbers move on only when a file is finished, so that a failed one leaves no gap.
     const mine = new Map(carried);
     try {
-      host.progress?.({ file: n, files: inputs.length, fileName: input.name, step: 0, steps: action.steps.length, stepLabel: "Opening" });
+      host.progress?.({ file: n, files: inputs.length, fileName: input.name, step: 0, steps: action.steps.length, stepLabel: "Open file" });
       const bytes = await input.read();
       const opens = async (password?: string) => {
         try {
@@ -219,8 +219,8 @@ export async function runOnFiles<T extends BatchInput>(action: Action, inputs: T
         }
         if (!open) {
           log.status = action.protectedFiles === "stop" ? "failed" : "skipped";
-          log.error = asked?.password ? "The password given does not open it" : "It needs a password to open";
-          if (action.protectedFiles === "stop") ended = `The run stopped at ${input.name}, which needs a password`;
+          log.error = asked?.password ? "The password does not open this file." : "A password is necessary to open this file.";
+          if (action.protectedFiles === "stop") ended = `The run stopped at ${input.name}. A password is necessary for that file.`;
         }
       }
       if (log.status === "done") {
@@ -236,7 +236,7 @@ export async function runOnFiles<T extends BatchInput>(action: Action, inputs: T
     } catch (err) {
       log.status = err instanceof Stopped ? "stopped" : "failed";
       log.error = reason(err);
-      if (log.status === "failed" && action.onFailure === "stop") ended = `The run stopped after ${input.name} failed`;
+      if (log.status === "failed" && action.onFailure === "stop") ended = `The run stopped after ${input.name} failed.`;
     } finally {
       working.engine.dispose();
       log.milliseconds = Date.now() - started;

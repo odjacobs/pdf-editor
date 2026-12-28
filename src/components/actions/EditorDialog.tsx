@@ -67,24 +67,24 @@ export function EditorDialog({ action, onSave, onCancel }: { action: Action; onS
           );
         })}
       </ol>
-      <Selector label="Add a step" placeholder="Choose a step" options={STEPS.map((kind) => ({ value: kind.type, label: `${kind.group}: ${kind.label}` }))} value="" onChange={(type) => type && add(type as string)} />
+      <Selector label="Add a step" placeholder="Select a step" options={STEPS.map((kind) => ({ value: kind.type, label: `${kind.group}: ${kind.label}` }))} value="" onChange={(type) => type && add(type as string)} />
 
-      <h3>Running it</h3>
+      <h3>Run options</h3>
       <Selector
         label="Run on"
         options={[
           { value: "open", label: "The open document" },
-          { value: "files", label: "Files chosen when it runs" },
+          { value: "files", label: "Files that you select at run time" },
         ]}
         value={draft.input}
         onChange={(input) => change({ input: input as Action["input"] })}
       />
       <OutputFields output={draft.output} onChange={(output) => change({ output })} />
       <Selector
-        label="Files that need a password"
+        label="Files with an open password"
         options={[
-          { value: "ask", label: "Ask for it once" },
-          { value: "skip", label: "Leave them out" },
+          { value: "ask", label: "Ask for the password once" },
+          { value: "skip", label: "Skip these files" },
           { value: "stop", label: "Stop the run" },
         ]}
         value={draft.protectedFiles}
@@ -93,7 +93,7 @@ export function EditorDialog({ action, onSave, onCancel }: { action: Action; onS
       <Selector
         label="When a step fails on a file"
         options={[
-          { value: "continue", label: "Go on with the next file" },
+          { value: "continue", label: "Continue with the next file" },
           { value: "stop", label: "Stop the run" },
         ]}
         value={draft.onFailure}

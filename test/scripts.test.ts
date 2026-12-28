@@ -199,11 +199,11 @@ describe("the inventory", () => {
       "Document: alpha = var a = 1;",
       "Document: beta = // ü €",
       "Document: When opened = opened()",
-      "Document: Before closing = WC()",
-      "Document: Before saving = WS()",
-      "Document: After saving = DS()",
-      "Document: Before printing = WP()",
-      "Document: After printing = DP()",
+      "Document: Before close = WC()",
+      "Document: Before save = WS()",
+      "Document: After save = DS()",
+      "Document: Before print = WP()",
+      "Document: After print = DP()",
       "Page 2: Page opened = pageOpen()",
       "Page 2: Page closed = pageClose()",
       "Field amount: Keystroke = k()",
@@ -251,7 +251,7 @@ describe("the inventory", () => {
       ["Helpers", "function twice(x) { return 2 * x; } // € ü 中"],
       ["long", long],
       ["When opened", "opened()"],
-      ["Before printing", "printing()"],
+      ["Before print", "printing()"],
       ["Page opened", "turned()"],
       ["Calculate", "event.value = 1"],
     ]);
@@ -530,7 +530,7 @@ describe("the sandbox's API", () => {
     const e = engine();
     e.setScriptSettings({ enabled: true, timeLimit: 100 });
     const from = Date.now();
-    expect(errors(e.runConsole("while (true) {}").effects)).toEqual([{ kind: "error", where: "Console", message: "The script ran too long and was stopped." }]);
+    expect(errors(e.runConsole("while (true) {}").effects)).toEqual([{ kind: "error", where: "Console", message: "The script ran too long. The program stopped it." }]);
     expect(errors(e.runConsole("try { for (;;) {} } catch (x) {} 'went on'").effects)).toHaveLength(1);
     expect(Date.now() - from).toBeLessThan(5000);
     expect(console_(e, "1 + 1")).toBe("2");
@@ -538,7 +538,7 @@ describe("the sandbox's API", () => {
 
   it("stops a script that takes too much memory or stack", async () => {
     const e = engine();
-    expect(errors(e.runConsole("'x'.repeat(1e9)").effects)[0]).toMatchObject({ message: "The script used too much memory and was stopped." });
+    expect(errors(e.runConsole("'x'.repeat(1e9)").effects)[0]).toMatchObject({ message: "The script used too much memory. The program stopped it." });
     expect(errors(e.runConsole("function f() { return f() } f()").effects)[0]).toMatchObject({ kind: "error" });
     expect(console_(e, "1 + 1")).toBe("2");
     // Overflowing the stack from inside a built-in upsets the whole module: the spare takes over.
@@ -552,7 +552,7 @@ describe("the sandbox's API", () => {
     e.setScriptSettings({ enabled: true, timeLimit: 100 });
     set(e, "a", "1");
     expect(field(e, "a").value).toBe("1");
-    expect(errors(e.takeScriptEffects())).toEqual([{ kind: "error", where: "Field t: Calculate", message: "The script ran too long and was stopped." }]);
+    expect(errors(e.takeScriptEffects())).toEqual([{ kind: "error", where: "Field t: Calculate", message: "The script ran too long. The program stopped it." }]);
   });
 });
 

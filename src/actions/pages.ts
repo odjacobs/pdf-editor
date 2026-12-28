@@ -8,7 +8,7 @@ const ITEM = /^(last|\d+)(?:\s*-\s*(last|\d*))?$/i;
 export function pagesProblem(text: string): string | null {
   for (const item of text.split(",").map((s) => s.trim()).filter(Boolean)) {
     const match = ITEM.exec(item);
-    if (!match || match[1] === "0" || match[2] === "0") return `"${item}" is not a page or a range of pages`;
+    if (!match || match[1] === "0" || match[2] === "0") return `"${item}" is not a page or a page range.`;
   }
   return null;
 }

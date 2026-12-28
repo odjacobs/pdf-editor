@@ -169,7 +169,7 @@ const WIDGET_TRIGGERS: [WidgetTrigger, string][] = [
   ["A", "Click"], ["U", "Mouse up"], ["D", "Mouse down"], ["E", "Mouse enter"], ["X", "Mouse exit"], ["Fo", "Focus"], ["Bl", "Blur"],
   ["PO", "Page opened"], ["PC", "Page closed"], ["PV", "Page shown"], ["PI", "Page hidden"],
 ];
-const DOCUMENT_TRIGGERS: [DocumentTrigger, string][] = [["WC", "Before closing"], ["WS", "Before saving"], ["DS", "After saving"], ["WP", "Before printing"], ["DP", "After printing"]];
+const DOCUMENT_TRIGGERS: [DocumentTrigger, string][] = [["WC", "Before close"], ["WS", "Before save"], ["DS", "After save"], ["WP", "Before print"], ["DP", "After print"]];
 const PAGE_TRIGGERS: ["O" | "C", string][] = [["O", "Page opened"], ["C", "Page closed"]];
 
 const actionSlot = (d: Doc, dict: Obj, trigger: WidgetTrigger): Slot => (trigger === "A" ? entry(dict, "A") : additional(d, dict, trigger));
@@ -283,7 +283,7 @@ function places(d: Doc): { slot: Slot; target: (part: number) => ScriptTarget; g
 
   for (const { page, annot, at, subtype } of others) {
     const id = annotId(annot, at);
-    const where = `${subtype === "Link" ? "Link" : "Annotation"} on page ${page + 1}`;
+    const where = `${subtype === "Link" ? "Link" : "Comment"} on page ${page + 1}`;
     for (const [trigger, name] of WIDGET_TRIGGERS) add(actionSlot(d, annot, trigger), (part) => ({ kind: "annot", page, id, trigger, part }), "links", where, name);
   }
   return out;
@@ -306,7 +306,7 @@ export function inventory(d: Doc): ScriptEntry[] {
 // Changing them
 // ---------------------------------------------------------------------------
 
-const GONE = "That is no longer in the document.";
+const GONE = "The document does not contain this script location now.";
 
 function need<T>(value: T | undefined | null | false, message = GONE): T {
   if (!value) throw new Error(message);
@@ -436,7 +436,7 @@ export function setScript(d: Doc, target: ScriptTarget, script: string | null): 
       entries.splice(at, 1);
     } else if (at >= 0) entries[at] = { name: target.name, action: d.addObject(newAction(d, script)) };
     else {
-      need(target.name, "A script needs a name.");
+      need(target.name, "A name is necessary for the script.");
       entries.push({ name: target.name, action: d.addObject(newAction(d, script)) });
     }
     writeDocumentScripts(d, entries);
@@ -454,7 +454,7 @@ export function setScript(d: Doc, target: ScriptTarget, script: string | null): 
   } else {
     need(part === 0);
     if (target.kind === "bookmark" || (target.kind === "annot" && target.trigger === "A")) {
-      need(addAfterGoing(d, holderOf(d, target), script), "This already does something else when clicked.");
+      need(addAfterGoing(d, holderOf(d, target), script), "A click on this object already does a different action.");
       return;
     }
     const action = newAction(d, script);
@@ -473,14 +473,14 @@ export function setScript(d: Doc, target: ScriptTarget, script: string | null): 
 }
 
 export function addDocumentScript(d: Doc, name: string, script: string): void {
-  need(name.trim(), "A script needs a name.");
+  need(name.trim(), "A name is necessary for the script.");
   need(!documentScripts(d).some((e) => e.name === name.trim()), "There is already a script with that name.");
   setScript(d, { kind: "document", name: name.trim() }, script);
 }
 
 export function renameDocumentScript(d: Doc, name: string, newName: string): void {
   const to = newName.trim();
-  need(to, "A script needs a name.");
+  need(to, "A name is necessary for the script.");
   const entries = documentScripts(d);
   const found = need(entries.find((e) => e.name === name));
   need(to === name || !entries.some((e) => e.name === to), "There is already a script with that name.");

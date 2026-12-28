@@ -17,7 +17,7 @@ export function workerEngine(): ActionEngine {
     if (data.ok) entry?.resolve(data.result);
     else entry?.reject(new Error(data.error));
   };
-  worker.onerror = (event) => fail(event.message || "The engine stopped working");
+  worker.onerror = (event) => fail(event.message || "The engine stopped.");
   return {
     call(method: EngineMethod, ...args: unknown[]) {
       const id = next++;
@@ -28,7 +28,7 @@ export function workerEngine(): ActionEngine {
     },
     dispose() {
       worker.terminate();
-      fail("The engine was closed");
+      fail("The program closed the engine.");
     },
   };
 }
