@@ -1,3 +1,4 @@
+mod batch;
 mod files;
 mod recent;
 mod platform;
@@ -53,6 +54,9 @@ pub fn run() {
       files::save_append,
       files::pick_folder,
       files::save_in_folder,
+      batch::pick_pdfs,
+      batch::list_pdfs,
+      batch::parent_folder,
       recent::recent_files,
       recent::open_recent,
       recent::forget_recent,
