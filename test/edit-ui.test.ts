@@ -172,9 +172,9 @@ describe("the layers as first drawn", () => {
 
   it("names each object and offers a picture its actions", () => {
     const html = objects(0, [picture, { ...picture, id: 1, kind: "path", editable: false }]);
-    expect(html).toContain('aria-label="Picture, 240 by 180 points"');
+    expect(html).toContain('aria-label="Image, 240 by 180 points"');
     expect(html).toContain('aria-label="Drawing"');
-    for (const label of ["Replace picture", "Crop picture", "Save picture", "Bring to front", "Send to back", "Delete"]) {
+    for (const label of ["Replace image", "Crop image", "Save image", "Bring to front", "Send to back", "Delete"]) {
       expect(html).toContain(`aria-label="${label}"`);
     }
     expect(html.match(/data-handle=/g)).toHaveLength(9);
@@ -183,7 +183,7 @@ describe("the layers as first drawn", () => {
 
   it("will not crop a tilted picture, and says why", () => {
     const html = objects(0, [{ ...picture, quad: [10, 30, 230, 10, 30, 190, 250, 170] }]);
-    expect(html).toContain("A tilted picture cannot be cropped.");
+    expect(html).toContain("You cannot crop a tilted image.");
   });
 
   it("labels links by where they lead", () => {

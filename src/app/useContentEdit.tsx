@@ -58,7 +58,7 @@ export function useContentEdit({ engine, doc, run, applyInfo, current, selection
     if (!file) return null;
     const bytes = new Uint8Array(await file.arrayBuffer());
     const bitmap = await createImageBitmap(file).catch(() => null);
-    if (!bitmap) throw new Error(`${file.name} is not a PNG or JPEG picture that can be read.`);
+    if (!bitmap) throw new Error(`The program cannot read ${file.name} as a PNG or JPEG image.`);
     const size = { width: bitmap.width, height: bitmap.height };
     bitmap.close();
     return { bytes, ...size };
@@ -81,7 +81,7 @@ export function useContentEdit({ engine, doc, run, applyInfo, current, selection
     onSavePicture: (target: PageObject) =>
       void run(async () => {
         const bytes = await engine.call("objectPicture", page, target);
-        const name = `Picture from page ${page + 1}.png`;
+        const name = `Image from page ${page + 1}.png`;
         const where = await chooseSaveTarget(name, true);
         if (where) await writePdf(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "image/png" }), name, where);
       }),

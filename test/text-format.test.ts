@@ -353,7 +353,7 @@ describe("moving and re-wrapping a paragraph", () => {
     expect(wide.bounds[0]).toBeCloseTo(100, 1);
     expect(wide.bounds[1]).toBeCloseTo(500, 1);
     expect(wide.text).toBe(paragraph.text);
-    expect(() => ed.setParagraphBox(d, page, paragraph, { width: 100 })).toThrow("changed");
+    expect(() => ed.setParagraphBox(d, page, paragraph, { width: 100 })).toThrow("That text changed");
     expect(() => ed.setParagraphBox(d, page, wide, { width: 0 })).toThrow("width");
     saved(d);
   });
@@ -443,7 +443,7 @@ describe("replacing in a page", () => {
   it("skips a match that runs over a line end", () => {
     const { d, ed, page } = setUp();
     const result = ed.replaceInPage(d, page, "over the", "past a", {});
-    expect(result).toEqual({ replaced: 1, skipped: [{ match: "over the", reason: "runs over the end of a line" }] });
+    expect(result).toEqual({ replaced: 1, skipped: [{ match: "over the", reason: "The match continues on the next line." }] });
     expect(textOf(ed, page).slice(0, 2)).toEqual([
       "The quick brown fox jumps past a lazy dog and runs over",
       "the hill to find another fox sleeping under the old oak",
@@ -493,7 +493,7 @@ describe("replacing in a page", () => {
       const result = ed.replaceInPage(d, page, "over the", "past a", {}, { only: n });
       expect(result).toEqual(n === 0
         ? { replaced: 1, skipped: [] }
-        : { replaced: 0, skipped: [{ match: "over the", reason: "runs over the end of a line" }] });
+        : { replaced: 0, skipped: [{ match: "over the", reason: "The match continues on the next line." }] });
       // A skipped one leaves the page as it was.
       if (n === 1) expect(searchPages(d, "over the", {}, 0, 1)[0].hits).toHaveLength(2);
     }

@@ -53,7 +53,7 @@ type Box = number[];
 
 /** On the content streams and forms stamping.ts makes (its MARK). */
 const STAMP_MARK = "PdfEditorStamp";
-const STALE = "The page has changed; select the object again.";
+const STALE = "The page changed. Select the object again.";
 /** How close two shapes' boxes must come to be one drawing, in points. */
 const TOUCH = 1;
 /** How many of a drawing's latest shapes the next one is compared with. */
@@ -129,7 +129,7 @@ const near = (a: Box, b: Box) => a[0] <= b[2] + TOUCH && b[0] <= a[2] + TOUCH &&
 
 /** A number as written in a content stream: about nine significant digits, never an exponent. */
 function num(n: number): string {
-  if (!Number.isFinite(n)) throw new Error("The object cannot be placed there");
+  if (!Number.isFinite(n)) throw new Error("You cannot move the object to that position.");
   const size = Math.abs(n);
   if (size < 1e-10) return "0";
   const decimals = Math.max(0, Math.min(12, 9 - Math.ceil(Math.log10(size))));
@@ -1122,7 +1122,7 @@ interface Listing {
 const round = (n: number) => Math.round(n * 1000) / 1000;
 
 function read(doc: Doc, index: number): Listing {
-  need(!!mupdf, "The PDF library is not loaded");
+  need(!!mupdf, "The program did not load the PDF library.");
   need(Number.isInteger(index) && index >= 0 && index < doc.countPages(), "There is no page " + (index + 1));
   const page = doc.findPage(index);
   const view = viewOf(page);
@@ -1137,7 +1137,7 @@ function read(doc: Doc, index: number): Listing {
       // A copy: the buffer's own bytes move when MuPDF's memory grows.
       bytes = stream.readStream().asUint8Array().slice();
     } catch {
-      throw new Error("This page's content cannot be read; the file may be damaged");
+      throw new Error("The program cannot read the content of this page. It is possible that the file is damaged.");
     }
     if (pieces.length) length++;
     segments.push({ stream, stamp: isStamp(stream), s: length, e: length + bytes.length, lowest: 0 });
@@ -1275,7 +1275,7 @@ function write(listing: Listing, splices: Splice[]): void {
       const parts: Uint8Array[] = [];
       let at = run.s;
       for (const sp of mine) {
-        need(sp.s >= at, "The page's content could not be rewritten");
+        need(sp.s >= at, "The program cannot write the content of the page again.");
         parts.push(src.subarray(at, sp.s), Uint8Array.from(sp.text, (ch) => ch.charCodeAt(0)));
         at = sp.e;
       }
@@ -1316,13 +1316,13 @@ function find(doc: Doc, page: number, object: PageObject): { listing: Listing; u
   need(!!now && now.key === object.key && now.kind === object.kind, STALE);
   const unit = listing.units[now.id];
   const run = runs(listing.parsed).find((r) => unit.s >= r.s && unit.e <= r.e);
-  need(now.editable && !!run, "This object cannot be changed on its own");
+  need(now.editable && !!run, "You cannot change this object separately.");
   return { listing, unit, run };
 }
 
 function checkMatrix(matrix: Matrix): void {
   need(Array.isArray(matrix) && matrix.length === 6 && matrix.every((v) => typeof v === "number" && Number.isFinite(v)), "The matrix must be six numbers");
-  need(inverse(matrix) !== null, "The object cannot be flattened to nothing");
+  need(inverse(matrix) !== null, "You cannot decrease the size of the object to zero.");
 }
 
 const NUMBER = "[-+]?(?:\\d+\\.?\\d*|\\.\\d+)";
@@ -1347,7 +1347,7 @@ export function transformObject(doc: Doc, page: number, object: PageObject, matr
   const { listing, unit } = find(doc, page, object);
   const ctm = unit.snap.ctm;
   const back = inverse(ctm);
-  need(back !== null, "This object is drawn with no size, so it cannot be moved");
+  need(back !== null, "This object has no size. You cannot move it.");
   const { toPage, toUser } = listing.view;
   // A point of the object goes: X, the matrix in effect, to page space, the change asked for, and back.
   const x = mul(mul(mul(mul(ctm, toPage), matrix), toUser), back);
@@ -1376,14 +1376,14 @@ export function deleteObject(doc: Doc, page: number, object: PageObject): void {
 function picture(doc: Doc, bytes: Uint8Array): Obj {
   const png = [0x89, 0x50, 0x4e, 0x47].every((b, i) => bytes?.[i] === b);
   const jpeg = bytes?.[0] === 0xff && bytes?.[1] === 0xd8;
-  need(png || jpeg, "The picture must be a PNG or JPEG file");
+  need(png || jpeg, "The image must be a PNG or JPEG file.");
   let image: MuPDF.Image;
   try {
     image = new mupdf.Image(bytes);
     // Decoding now finds damage before anything is changed.
     image.toPixmap().destroy();
   } catch {
-    throw new Error("The picture could not be read; it may be damaged");
+    throw new Error("The program cannot read the image. It is possible that the file is damaged.");
   }
   // A PNG's transparency becomes the image's soft mask.
   return doc.addImage(image);
@@ -1406,7 +1406,7 @@ function addResource(doc: Doc, page: Obj, ref: Obj): string {
 }
 
 function pictureOf(unit: Unit): DrawNode {
-  need(unit.kind === "image" && !!unit.node, "That is not a picture");
+  need(unit.kind === "image" && !!unit.node, "That object is not an image.");
   return unit.node;
 }
 
@@ -1439,8 +1439,8 @@ export function replaceImage(doc: Doc, page: number, object: PageObject, bytes: 
  */
 export function cropImage(doc: Doc, page: number, object: PageObject, crop: ImageCrop): void {
   const sides = [crop?.left, crop?.top, crop?.right, crop?.bottom];
-  need(sides.every((v) => typeof v === "number" && v >= 0 && v < 1), "Each side of the crop must be from 0 up to 1");
-  need(crop.left + crop.right < 1 && crop.top + crop.bottom < 1, "The crop leaves nothing of the picture");
+  need(sides.every((v) => typeof v === "number" && v >= 0 && v < 1), "Each side of the crop must be a number from 0 to less than 1.");
+  need(crop.left + crop.right < 1 && crop.top + crop.bottom < 1, "The crop removes the full image.");
   const { listing, unit } = find(doc, page, object);
   const draw = pictureOf(unit);
   // The picture's unit square to page space.
@@ -1448,7 +1448,7 @@ export function cropImage(doc: Doc, page: number, object: PageObject, crop: Imag
   const size = Math.max(Math.abs(m[0]), Math.abs(m[1]), Math.abs(m[2]), Math.abs(m[3]));
   const slight = (v: number) => Math.abs(v) <= size * 1e-6;
   const back = inverse(m);
-  need(back !== null && ((slight(m[1]) && slight(m[2])) || (slight(m[0]) && slight(m[3]))), "A tilted picture cannot be cropped; straighten it first");
+  need(back !== null && ((slight(m[1]) && slight(m[2])) || (slight(m[0]) && slight(m[3]))), "You cannot crop a tilted image. Make the image straight first.");
   // The whole picture's box on the page, cut down, and that taken back into the unit square.
   const [x0, y0, x1, y1] = boxOfPoints(unitQuad(m));
   const [w, h] = [x1 - x0, y1 - y0];
@@ -1488,7 +1488,7 @@ function edges(listing: Listing, run: Run) {
  */
 function afterRun(listing: Listing, run: Run, drawing: string): Splice[] {
   const { start, end, fresh, settled } = edges(listing, run);
-  need(fresh, "This page's content is put together in a way that nothing can safely be added to");
+  need(fresh, "The program cannot safely add to this page, because of the structure of its content.");
   if (settled) return [{ s: run.e, e: run.e, text: "\n" + drawing }];
   const close = "\n" + (end.inText ? "ET\n" : "") + "EMC\n".repeat(end.marked) + "Q\n".repeat(1 + end.depth - start.depth);
   return [
@@ -1505,10 +1505,10 @@ function afterRun(listing: Listing, run: Run, drawing: string): Splice[] {
 export function addImage(doc: Doc, page: number, bytes: Uint8Array, bounds: Rect): void {
   need(
     Array.isArray(bounds) && bounds.length === 4 && bounds.every((v) => typeof v === "number" && Number.isFinite(v)) && bounds[2] > bounds[0] && bounds[3] > bounds[1],
-    "The picture needs a rectangle with some width and height",
+    "The image rectangle must have a width and a height larger than zero.",
   );
   const listing = read(doc, page);
-  need(!listing.parsed.damaged, "This page's content cannot be followed, so nothing can be added to it");
+  need(!listing.parsed.damaged, "The program cannot add to this page, because it cannot read all of the page content.");
   const all = runs(listing.parsed);
   const run = all.length ? all[all.length - 1] : null;
   // Checked before the image is made, so a refusal leaves nothing behind.
@@ -1619,7 +1619,7 @@ export function objectPicture(doc: Doc, page: number, object: PageObject): Uint8
     }
     return joined.asPNG().slice();
   } catch {
-    throw new Error("The picture could not be read out of the page");
+    throw new Error("The program cannot get the image from the page.");
   } finally {
     scratch?.destroy();
   }
@@ -1657,8 +1657,8 @@ function stateText(listing: Listing, ops: StateOp | null): string {
 
 function reorder(doc: Doc, page: number, object: PageObject, front: boolean): void {
   const { listing, unit, run } = find(doc, page, object);
-  need(unit.snap.clips === 0, "This object is drawn inside a clipped area, so its place in the order cannot be changed");
-  need(edges(listing, run).fresh, "This page's content is put together in a way that does not let the order be changed");
+  need(unit.snap.clips === 0, "This object is in a clipped area. You cannot change its position in the drawing order.");
+  need(edges(listing, run).fresh, "You cannot change the order on this page, because of the structure of its content.");
   // Drawn again in the state it was drawn in: the matrix, then every part of the state that had been set.
   const state = stateText(listing, unit.snap.ops);
   const drawing = "q " + nums(unit.snap.ctm) + " cm" + (state ? " " + state : "") + "\n" + textOf(listing, unit.s, unit.e) + "\nQ\n";

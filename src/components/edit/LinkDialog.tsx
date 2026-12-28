@@ -6,7 +6,7 @@ import type { LinkTarget } from "../../engine/edit-types";
 import { Frame } from "../organize/fields";
 import { parseWhole } from "../organize/helpers";
 
-const HELP = "Enter a web address such as example.com, or mailto:name@example.com";
+const HELP = "Type a web address (for example, example.com) or a mail address (mailto:name@example.com).";
 /** A domain name with an optional port and whatever follows it. */
 const BARE = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn--[a-z0-9-]+)(?::\d{1,5})?(?:[/?#].*)?$/iu;
 
@@ -14,11 +14,11 @@ const BARE = /^(?:[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?\.)+(?:\p{L}{2,}|xn
 export function parseAddress(text: string): { uri: string } | { error: string } {
   const typed = text.trim();
   if (!typed) return { error: HELP };
-  if (/[\s\p{Cc}]/u.test(typed)) return { error: "An address cannot contain spaces" };
+  if (/[\s\p{Cc}]/u.test(typed)) return { error: "An address cannot contain spaces." };
   if (/^mailto:/i.test(typed)) {
     return /^mailto:[^@?]+@[^@?]+(\?.*)?$/i.test(typed) || /^mailto:([^@?,]+@[^@?,]+,)+[^@?,]+@[^@?,]+(\?.*)?$/i.test(typed)
       ? { uri: typed }
-      : { error: "A mail address looks like mailto:name@example.com" };
+      : { error: "Type a mail address as mailto:name@example.com." };
   }
   const uri = /^https?:\/\//i.test(typed) ? typed : BARE.test(typed) ? `https://${typed}` : null;
   if (uri === null) return { error: HELP };
@@ -89,7 +89,7 @@ function LinkForm({ pageCount, initial, currentPage, onApply, onRemove, onClose 
           value={page}
           onChange={setPage}
           autoComplete="off"
-          status={valid ? undefined : { type: "error", message: `Enter 1 to ${pageCount}` }}
+          status={valid ? undefined : { type: "error", message: `Type a number from 1 to ${pageCount}.` }}
         />
       ) : (
         <TextInput
