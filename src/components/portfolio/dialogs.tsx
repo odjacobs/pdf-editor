@@ -129,12 +129,16 @@ export function ColumnsDialog({ info, onApply, onClose }: { info: PortfolioInfo;
         <Button
           label="Add a column"
           onClick={() => {
-            setFields((all) => [...all, { row: next, name: "New column", kind: "text", visible: true, editable: true }]);
+            // Named here, as the engine would name it, so that it can be sorted by before it is applied.
+            const taken = new Set([...info.schema, ...fields].map((f) => f.key));
+            let n = 1;
+            while (taken.has(`f${n}`)) n++;
+            setFields((all) => [...all, { row: next, key: `f${n}`, name: "New column", kind: "text", visible: true, editable: true }]);
             setNext(next + 1);
           }}
         />
       </div>
-      <Selector label="Sort by" options={[{ value: "", label: "Nothing" }, ...fields.flatMap((f) => (f.key ? [{ value: f.key, label: f.name }] : []))]} value={by} onChange={setBy} />
+      <Selector label="Sort by" options={[{ value: "", label: "Nothing" }, ...fields.map((f) => ({ value: f.key!, label: f.name }))]} value={by} onChange={setBy} />
       <Selector label="Order" options={[{ value: "up", label: "Ascending" }, { value: "down", label: "Descending" }]} value={ascending ? "up" : "down"} onChange={(value) => setAscending(value === "up")} />
       <Selector
         label="When opened, show"

@@ -113,7 +113,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   /** Told of saving, printing and closing, for the document's scripts; set once the scripts feature is made. */
   const scriptTriggers = useRef<ScriptTriggers | null>(null);
   /** The open document, and opening and saving it. */
-  const { doc, unsaved, error, setError, busy, run, applyDoc, load, save, sign, confirmDiscard, confirmRewrite } = useDocument(engine, dialogs, {
+  const { doc, unsaved, error, setError, notice, setNotice, busy, run, applyDoc, load, save, sign, confirmDiscard, confirmRewrite } = useDocument(engine, dialogs, {
     opened: () => {
       setSelection(new Set());
       setSelectedAnnot(null);
@@ -681,7 +681,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
         contentPadding={0}
         mobileNav={false}
         banner={
-          error ? <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} /> : undefined
+          error ? <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} /> : notice ? <Banner status="info" title={notice} isDismissable onDismiss={() => setNotice(null)} /> : undefined
         }
         topNav={
           <TopBar

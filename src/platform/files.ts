@@ -24,6 +24,16 @@ export interface OpenedFile {
   data: FileData;
   /** Present when we can write back to the same file. */
   handle?: FileHandle;
+  /** For a document that came out of another one, such as a file of a portfolio: Save puts it back there. */
+  back?: SaveBack;
+}
+
+/** The way a document goes back to where it came from. */
+export interface SaveBack {
+  /** Why it can no longer go back, in words for the user; null when it can. */
+  gone(): Promise<string | null>;
+  /** Put these bytes back. Resolves to a line telling the user what is left to do. */
+  put(bytes: Uint8Array): Promise<string>;
 }
 
 /** Where a save goes: a file on disk, or the browser's download folder. */
@@ -202,15 +212,22 @@ export async function chooseFolder(): Promise<Folder | null> {
 export const folderName = (folder: Folder) => (folder === "downloads" ? "your downloads" : folder.name);
 
 /**
- * Write a new file into a folder. Nothing is written over: a name already
- * taken gets a number after it. Resolves to the name used.
+ * Write a new file into a folder, or into the folders `under` it, which are
+ * made where they are not there yet. Nothing is written over: a name already
+ * taken gets a number after it. Resolves to the name used. Downloads have no
+ * folders: there the file goes beside the others.
  */
-export async function writeInFolder(folder: Folder, name: string, bytes: Uint8Array): Promise<string> {
+export async function writeInFolder(folder: Folder, name: string, bytes: Uint8Array, under: string[] = []): Promise<string> {
   if (folder === "downloads") {
     await writePdf(bytes, name, "download");
     return name;
   }
-  if ("id" in folder) return invoke<string>("save_in_folder", bytes, { dest: String(folder.id), name: encodeURIComponent(name) });
+  if ("id" in folder) {
+    const headers: Record<string, string> = { dest: String(folder.id), name: encodeURIComponent(name) };
+    if (under.length) headers.under = under.map(encodeURIComponent).join("/");
+    return invoke<string>("save_in_folder", bytes, headers);
+  }
+  for (const part of under) folder = await folder.getDirectoryHandle(part, { create: true });
   const dot = name.lastIndexOf(".");
   const [stem, extension] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
   for (let attempt = 1; attempt < 1000; attempt++) {
@@ -282,6 +299,13 @@ export async function writePdf(bytes: Uint8Array | Blob, name: string, target: S
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
+/** A save from the engine as one whole file in memory: for a document not opened by the desktop app. */
+export function savedWhole(save: { bytes?: Uint8Array; append?: { offset: number; tail: Uint8Array } }, original: Blob): Blob {
+  if (save.bytes) return new Blob([save.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
+  const { offset, tail } = save.append!;
+  return new Blob([original.slice(0, offset), tail as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
+}
+
 /**
  * Write a save from the engine. A small document comes whole. For a large
  * one the engine gives only what follows the original file's bytes: when
@@ -318,11 +342,7 @@ export async function writeSave(
     return contents(target, sameUntil);
   }
   if (!(original instanceof Blob)) throw new Error("A file opened by the desktop app can only be saved by it");
-  const whole = () => {
-    if (save.bytes) return new Blob([save.bytes as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
-    const { offset, tail } = save.append!;
-    return new Blob([original.slice(0, offset), tail as Uint8Array<ArrayBuffer>], { type: "application/pdf" });
-  };
+  const whole = () => savedWhole(save, original);
   if (target === "download") {
     await writePdf(whole(), name, target);
     return null;

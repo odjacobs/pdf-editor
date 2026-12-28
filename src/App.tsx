@@ -75,9 +75,12 @@ export function App() {
     () =>
       guardWindowClose(async () => {
         // Every open document is closing: each runs its own script for that and is asked about if it has changes.
-        for (const tab of latest.current.tabs.filter((t) => t.name !== null)) {
-          setFront(tab.id);
-          if (!(await handles.current.get(tab.id)?.confirmDiscard())) return false;
+        // The newest first: saving a member of a portfolio changes the portfolio, which was opened before it.
+        for (const { id } of [...latest.current.tabs].filter((t) => t.name !== null).reverse()) {
+          setFront(id);
+          if (!(await handles.current.get(id)?.confirmDiscard())) return false;
+          // Time for what that save changed in another tab to be reported.
+          await new Promise((next) => setTimeout(next, 100));
         }
         return true;
       }),

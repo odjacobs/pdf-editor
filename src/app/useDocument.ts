@@ -7,10 +7,12 @@ import {
   chooseSaveTarget,
   ensureWritable,
   opened,
+  savedWhole,
   writeSave,
   type FileData,
   type FileHandle,
   type OpenedFile,
+  type SaveBack,
   type SaveTarget,
 } from "../platform/files";
 import { isSignable, signFile, type Signed } from "../platform/sign";
@@ -18,6 +20,8 @@ import { isSignable, signFile, type Signed } from "../platform/sign";
 export interface OpenDoc {
   name: string;
   handle?: FileHandle;
+  /** Where Save puts it back, for a document that came out of another one. */
+  back?: SaveBack;
   /** The file as it was opened or last written. */
   data: FileData;
   pages: PageInfo[];
@@ -70,11 +74,14 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
   const [doc, setDoc] = useState<OpenDoc | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Something the user should know about what was just done, which is not a failure. */
+  const [notice, setNotice] = useState<string | null>(null);
   const unsaved = !!doc && (doc.dirty || doc.unwritten);
 
   /** Run a user action, showing any failure in the error bar. */
   const run = async (task: () => Promise<void>, showBusy = false): Promise<boolean> => {
     setError(null);
+    setNotice(null);
     if (showBusy) setBusy(true);
     try {
       await task();
@@ -110,6 +117,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
       setDoc({
         name: file.name,
         handle: file.handle,
+        back: file.back,
         data: file.data,
         pages: info.pages,
         canUndo: info.canUndo,
@@ -152,15 +160,34 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     // Settle where the file goes first: the pickers and permission prompt
     // must come straight from the click, and a canceled dialog should cost
     // nothing.
-    let target: SaveTarget | null;
-    if (doc.handle && !saveAs) {
-      if (!(await ensureWritable(doc.handle))) return null;
-      target = doc.handle;
-    } else {
-      target = await chooseSaveTarget(doc.name);
+    let back = saveAs ? undefined : doc.back;
+    const why = back && (await back.gone());
+    if (why) {
+      // The button pressed here is also the click that the file picker wants.
+      const choice = await dialogs.choose({
+        title: "It cannot be saved back",
+        message: `${why} Save ${doc.name} as a file of its own instead?`,
+        buttons: [
+          { id: "save", label: "Save As…", kind: "primary" },
+          { id: "cancel", label: "Cancel" },
+        ],
+      });
+      if (choice !== "save") return null;
+      back = undefined;
+      saveAs = true;
     }
-    if (!target) return null;
-    const name = target === "download" ? doc.name : target.name;
+    // Nothing is picked for a document that goes back where it came from.
+    let target: SaveTarget | null = null;
+    if (!back) {
+      if (doc.handle && !saveAs) {
+        if (!(await ensureWritable(doc.handle))) return null;
+        target = doc.handle;
+      } else {
+        target = await chooseSaveTarget(doc.name);
+      }
+      if (!target) return null;
+    }
+    const name = !target || target === "download" ? doc.name : target.name;
     // What the will-save script changes goes into the file being saved.
     await on.trigger("WS");
     const result = await engine.call("save", { optimize });
@@ -171,14 +198,20 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     const written = await still(async () => {
       let onDisk: FileData | null;
       try {
-        onDisk = await writeSave(result, name, target, doc.data, doc.handle);
+        if (target) onDisk = await writeSave(result, name, target, doc.data, doc.handle);
+        else {
+          // It came out of another document, so it is held in memory.
+          onDisk = savedWhole(result, doc.data as Blob);
+          setNotice(await back!.put(new Uint8Array(await onDisk.arrayBuffer())));
+        }
       } catch (err) {
         setDoc((d) => d && { ...d, unwritten: true });
-        throw new Error(`Could not write ${name}: ${reason(err)}`);
+        throw new Error(`Could not ${target ? `write ${name}` : `save ${name} back`}: ${reason(err)}`);
       }
-      const handle = target === "download" ? doc.handle : target;
+      const handle = !target || target === "download" ? doc.handle : target;
       const data = onDisk ?? doc.data;
-      setDoc((d) => d && { ...d, name, handle, data, unwritten: false });
+      // A file of its own now (`back` is unset by Save As), it goes back nowhere.
+      setDoc((d) => d && { ...d, name, handle, back, data, unwritten: false });
       // A large document is read from its file as needed, and the file has
       // just changed under it.
       if (onDisk && result.reread === "same") await engine.call("rebase", onDisk);
@@ -231,7 +264,8 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     let storedFirst = false;
     if (unsaved || !isSignable(doc.handle)) {
       storedFirst = true;
-      const stored = await store(false, false);
+      // A member of a portfolio needs a file of its own to be signed.
+      const stored = await store(!!doc.back, false);
       if (!stored) return null;
       at = stored;
     }
@@ -266,5 +300,5 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     });
   };
 
-  return { doc, unsaved, error, setError, busy, run, applyDoc, load, save, sign, confirmDiscard, confirmRewrite };
+  return { doc, unsaved, error, setError, notice, setNotice, busy, run, applyDoc, load, save, sign, confirmDiscard, confirmRewrite };
 }
