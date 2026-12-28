@@ -361,14 +361,14 @@ describe("readPrc", () => {
     expect(colorAt(0, 1)).toEqual([0, 0, 1, 0.2]);
   });
 
-  it("shows what it can of a file with tightly packed meshes, and refuses one with nothing else", () => {
+  it("shows what it can of a file with a damaged tightly packed mesh, and refuses one with nothing else", () => {
     const model = carModel();
     model.tess.push({ kind: "packed" });
     model.parts[0].items.push({ type: "polyBrep", name: "Packed", tess: 2 });
     const got = readPrc(writePrc(model));
     expect(got.nodes.some((n) => n.name === "Cube")).toBe(true);
     expect(got.nodes.some((n) => n.name === "Packed")).toBe(false);
-    expect(got.notes).toContain("Some parts are stored in a tightly packed form this app cannot read yet, and are not shown.");
+    expect(got.notes).toContain("Some parts are stored in a tightly packed form that could not be read, and are not shown.");
 
     const only: PrcModel = { colors: [], styles: [], tess: [{ kind: "packed" }], parts: [{ name: "P", items: [{ type: "polyBrep", name: "Packed", tess: 0 }] }], products: [{ name: "Top", part: 0 }] };
     expect(() => readPrc(writePrc(only))).toThrow(new ModelError(PRC_UNREADABLE));

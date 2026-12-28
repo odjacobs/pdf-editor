@@ -23,7 +23,11 @@ import { BitReader, PrcDataError } from "./prc-bits";
 
 // ---- The packed arrays -----------------------------------------------------------------
 
-/** How many bits a whole number from 0 up takes: 1 for 0 and 1, 2 for 2 and 3, 3 for 4 to 7. */
+/**
+ * How many bits the format gives a whole number from 0 up: 1 for 0 and 1, 2
+ * for 2, 3 for 3 and 4, 4 for 5 to 8. This is a bit more than the number
+ * needs (3 fits in two), but it is the count files are written with.
+ */
 export function bitsToStore(value: number): number {
   let bits = 1;
   for (let top = 1; value > top; top *= 2) bits++;
