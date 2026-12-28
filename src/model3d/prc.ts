@@ -7,24 +7,30 @@
 /// is a stream of bits with no lengths or markers, so a section can only be
 /// read from its start, by knowing the layout of every kind of thing in it.
 ///
-/// What is read here: the tree (assemblies, parts, their names, placing and
-/// whether they start hidden), colours and materials, and meshes stored as
-/// plain triangles, fans and strips ("3DTess"), wires and point sets.
-/// What is not: meshes in PRC's tightly packed form ("3DCompressedTess"),
-/// parts that are exact surfaces with no mesh, and dimensions and notes
-/// (markup). Those are left out and said so in the scene's notes; a file with
-/// nothing else is refused.
+/// What is read here: the tree (assemblies, parts, their names, placing,
+/// whether they start hidden, and the styles an assembly gives to things
+/// under it), colours and materials, and meshes: plain triangles, fans and
+/// strips ("3DTess"), the tightly packed form CAD exporters write
+/// ("3DCompressedTess", in prc-packed.ts), wires and point sets.
+/// What is not: parts that are exact surfaces with no mesh, and dimensions
+/// and notes (markup). Those are left out and said so in the scene's notes; a
+/// file with nothing else is refused.
 ///
 /// The layout was learnt from the specification's public working draft and
 /// from reading Asymptote's PRC writer (prc/, LGPL); no code is taken from it.
+/// Where real files differ from both (a view's plane, the placing of a
+/// picture on a surface, how colours are numbered) the layout follows the
+/// files, and nanoPRC (https://github.com/CascadiaVoxel/nanoPRC, AGPL-3.0),
+/// which reads them the same way.
 import { BitReader, PrcDataError } from "./prc-bits";
 import { inflateZlib } from "./prc-inflate";
+import { readPackedTess, unpackTess } from "./prc-packed";
 import { emptyScene, IDENTITY, ModelError, type Material, type Matrix4, type Mesh, type MeshGroup, type Rgb3, type Scene } from "./scene";
 
 /** What is said of a PRC model none of whose parts can be drawn. */
 export const PRC_UNREADABLE = "This PRC model uses a kind of data this app cannot read yet";
 
-const NOTE_PACKED = "Some parts are stored in a tightly packed form this app cannot read yet, and are not shown.";
+const NOTE_PACKED = "Some parts are stored in a tightly packed form that could not be read, and are not shown.";
 const NOTE_EXACT = "Some parts are stored as exact surfaces with no mesh, which this app cannot draw yet, and are not shown.";
 const NOTE_MARKUP = "The dimensions and notes attached to the model are not shown.";
 const NOTE_FLAT = "The way the model's parts are put together could not be read: every part is shown where it was made.";
@@ -93,6 +99,8 @@ const REFERENCEABLE = new Set<number>([
 ]);
 
 const SHOWN = 0x0001;
+/** The style of the thing that carries this is the one drawn, whatever the things under it say. */
+const STYLE_FROM_ABOVE = 0x0010;
 const REMOVED = 0x2000;
 
 interface Graphics {
@@ -143,14 +151,24 @@ interface FaceRun {
 }
 
 type Tess =
-  | { kind: "faces"; points: number[]; normals: number[]; uvs: number[]; runs: FaceRun[]; colors: Uint8Array[]; rgba: boolean[] }
+  | { kind: "faces"; points: ArrayLike<number>; normals: number[]; uvs: number[]; runs: FaceRun[]; colors: Uint8Array[]; rgba: boolean[] }
   | { kind: "wire"; points: number[]; segments: number[] }
   | { kind: "markup" }
   | { kind: "packed" };
 
+/** A change an assembly makes to how one thing under it is shown: the thing, by its identifier, and what to show it with. */
+interface Override {
+  id: number;
+  /** The file structure the thing is in, when not the assembly's own. */
+  structure?: string;
+  graphics: Graphics;
+}
+
 interface Item {
   kind: "mesh" | "points" | "set" | "exact" | "other";
   name: string;
+  /** The identifier other things point at this one by. */
+  id: number;
   graphics: Graphics;
   /** Which of the globals' placings; -1 for none. */
   system: number;
@@ -162,6 +180,7 @@ interface Item {
 
 interface Part {
   name: string;
+  id: number;
   graphics: Graphics;
   items: Item[];
   markup: boolean;
@@ -169,6 +188,8 @@ interface Part {
 
 interface Product {
   name: string;
+  id: number;
+  overrides: Override[];
   graphics: Graphics;
   part: number;
   /** A product this one is a copy of, and one that holds its content, each by its place and, when in another file structure, that structure's identifier. */
@@ -334,7 +355,11 @@ class SchemaRun {
 /** A section's reader: the bits, and the name and graphics last read, which the next thing may say it shares. */
 class Section {
   name = "";
+  /** The identifier of the last thing begun that can be pointed at. */
+  id = -1;
   graphics: Graphics = { layer: -1, style: -1, behaviour: 1 };
+  /** The last few things begun, each as its kind and the bit it began at: what a failure's report ends with. */
+  trail: string[] = [];
   constructor(
     readonly r: BitReader,
     /** What the file says newer versions of the format added to each kind of thing. */
@@ -381,12 +406,14 @@ class Section {
 
   /** What every thing starts with: its attributes and name, and for those that can be pointed at, three identifiers. */
   base(type: number): string {
+    this.trail.push(`${type}@${this.r.at}`);
+    if (this.trail.length > 6) this.trail.shift();
     this.attributes();
     if (!this.r.bit()) this.name = this.r.string();
     if (REFERENCEABLE.has(type)) {
       this.r.uint();
       this.r.uint();
-      this.r.uint();
+      this.id = this.r.uint();
     }
     this.extra(1);
     return this.name;
@@ -463,10 +490,11 @@ class Section {
   }
 
   /** What every thing a part shows starts with. */
-  itemContent(type: number): { name: string; graphics: Graphics; system: number; tess: number } {
+  itemContent(type: number): { name: string; id: number; graphics: Graphics; system: number; tess: number } {
     const name = this.base(type);
+    const id = this.id;
     const graphics = this.readGraphics();
-    return { name, graphics, system: this.r.uint() - 1, tess: this.r.uint() - 1 };
+    return { name, id, graphics, system: this.r.uint() - 1, tess: this.r.uint() - 1 };
   }
 
   // ---- Things read only to get past them -------------------------------------------
@@ -476,35 +504,40 @@ class Section {
     this.expect(T.referenceOnBase);
     this.referenceOnBaseBody();
   }
-  private referenceOnBaseBody(): void {
+  private referenceOnBaseBody(): { id: number; structure?: string } {
     this.r.uint();
-    if (!this.r.bit()) this.uuid();
-    this.r.uint();
+    const structure = this.r.bit() ? undefined : this.uuid();
+    return { id: this.r.uint(), ...(structure === undefined ? {} : { structure }) };
   }
 
-  private referenceData(): void {
+  /** A pointer of either kind; what it points at when that is a whole thing and not a piece of exact geometry. */
+  private referenceData(): { id: number; structure?: string } | undefined {
     const type = this.r.uint();
     if (type === T.referenceOnBase) return this.referenceOnBaseBody();
     if (type !== T.referenceOnTopology) throw new PrcDataError(`Expected a pointer, found a thing of kind ${type}`);
     this.r.uint();
-    if (!this.r.bit()) return;
+    if (!this.r.bit()) return undefined;
     if (!this.r.bit()) this.uuid();
     this.r.uint();
     this.r.uint();
     for (let n = this.r.count(); n > 0; n--) this.r.uint();
+    return undefined;
   }
 
-  private contentEntityReference(type: number): void {
+  private contentEntityReference(type: number): Override | undefined {
     this.base(type);
-    this.readGraphics();
+    const graphics = this.readGraphics();
     this.r.uint();
-    if (this.r.bit()) this.referenceData();
+    const target = this.r.bit() ? this.referenceData() : undefined;
+    return target && { ...target, graphics };
   }
 
-  entityReference(): void {
+  /** How an assembly shows one thing under it; undefined when it does not say which thing. */
+  entityReference(): Override | undefined {
     this.expect(T.entityReference);
-    this.contentEntityReference(T.entityReference);
+    const found = this.contentEntityReference(T.entityReference);
     this.end(T.entityReference);
+    return found;
   }
 
   filter(): void {
@@ -526,8 +559,9 @@ class Section {
       this.r.uint();
     }
     this.r.uint();
-    if (this.r.bit()) this.cartesianBody(this.r.byte());
-    this.r.bit();
+    // Here a plane's placing is always given, by the byte that says which of its parts follow, and its two
+    // directions are never swapped: real files have it so, whatever other surfaces do.
+    this.cartesianBody(this.r.byte());
     for (let i = 0; i < 8; i++) this.r.double();
     this.extra(T.surfacePlane);
   }
@@ -644,10 +678,34 @@ function readSchema(r: BitReader): Schema {
   return schema;
 }
 
+/** Runs the reading of a section, adding to what it throws where in the section it had got to. */
+function traced<R>(s: Section, read: () => R): R {
+  try {
+    return read();
+  } catch (err) {
+    if (err instanceof ModelError) throw err;
+    throw new PrcDataError(`${err instanceof Error ? err.message : String(err)} (at bit ${s.r.at}, after ${s.trail.join(" ")})`);
+  }
+}
+
+/**
+ * Which of the shared colours a stored number names; -1 for none. Colours
+ * are counted by their three parts, so the first is 1, the second 4, the
+ * third 7.
+ */
+function colorAt(stored: number): number {
+  return stored === 0 ? -1 : Math.floor((stored - 1) / 3);
+}
+
 function readGlobals(bytes: Uint8Array): { globals: Globals; schema: Schema } {
   const r = new BitReader(bytes);
   const schema = readSchema(r);
   const s = new Section(r, schema);
+  return traced(s, () => readGlobalsBody(s, schema));
+}
+
+function readGlobalsBody(s: Section, schema: Schema): { globals: Globals; schema: Schema } {
+  const r = s.r;
   s.expect(T.globals);
   s.base(T.globals);
   for (let n = r.count(); n > 0; n--) s.uuid();
@@ -699,11 +757,11 @@ function readGlobals(bytes: Uint8Array): { globals: Globals; schema: Schema } {
       r.bit();
       r.bit();
       r.bit();
-      if (r.bit()) {
-        const behaviour = r.byte();
-        for (let i = (behaviour & 1 ? 2 : 0) + (behaviour & 2 ? 4 : 0); i > 0; i--) r.double();
-        if (behaviour & 8) r.double();
-      }
+      // A placing in two dimensions: a byte says which of its parts follow (a move, a turn given by one
+      // direction, a scaling, a scaling for each direction, two free directions, a row for perspective).
+      const behaviour = r.byte();
+      const doubles = (behaviour & 1 ? 2 : 0) + (behaviour & 2 ? 2 : 0) + (behaviour & 8 ? 1 : 0) + (behaviour & 0x10 ? 2 : 0) + (behaviour & 0x20 ? 4 : 0) + (behaviour & 0x40 ? 3 : 0);
+      for (let i = doubles; i > 0; i--) r.double();
       s.extra(713);
     }
     s.extra(T.textureDefinition);
@@ -712,7 +770,7 @@ function readGlobals(bytes: Uint8Array): { globals: Globals; schema: Schema } {
     const type = r.uint();
     if (type === T.material) {
       const name = s.base(type);
-      const [ambient, diffuse, emissive, specular] = [r.uint() - 1, r.uint() - 1, r.uint() - 1, r.uint() - 1];
+      const [ambient, diffuse, emissive, specular] = [colorAt(r.uint()), colorAt(r.uint()), colorAt(r.uint()), colorAt(r.uint())];
       const shininess = r.double();
       r.double();
       const alpha = r.double();
@@ -744,7 +802,8 @@ function readGlobals(bytes: Uint8Array): { globals: Globals; schema: Schema } {
     r.bit();
     r.uint();
     const isMaterial = r.bit();
-    const style: Style = { isMaterial, index: r.uint() - 1, unlit: false };
+    const index = r.uint();
+    const style: Style = { isMaterial, index: isMaterial ? index - 1 : colorAt(index), unlit: false };
     if (r.bit()) style.transparency = r.byte();
     if (r.bit()) style.unlit = (r.byte() & 8) !== 0;
     if (r.bit()) r.byte();
@@ -817,12 +876,17 @@ function readItem(s: Section): Item {
 /** The tree section, into `structure`; what was read before a failure is kept. */
 function readTree(bytes: Uint8Array, structure: Structure, schema: Schema): void {
   const s = new Section(new BitReader(bytes), schema);
+  traced(s, () => readTreeBody(s, structure));
+}
+
+function readTreeBody(s: Section, structure: Structure): void {
   const r = s.r;
   s.expect(T.tree);
   s.base(T.tree);
   for (let n = r.count(); n > 0; n--) {
     s.expect(T.part);
     const name = s.base(T.part);
+    const id = s.id;
     const graphics = s.readGraphics();
     for (let i = 0; i < 6; i++) r.double();
     const items: Item[] = [];
@@ -830,13 +894,14 @@ function readTree(bytes: Uint8Array, structure: Structure, schema: Schema): void
     const markup = s.markups();
     s.views();
     s.end(T.part);
-    structure.parts.push({ name, graphics, items, markup });
+    structure.parts.push({ name, id, graphics, items, markup });
   }
   for (let n = r.count(); n > 0; n--) {
     s.expect(T.product);
     const name = s.base(T.product);
+    const id = s.id;
     const graphics = s.readGraphics();
-    const product: Product = { name, graphics, part: r.uint() - 1, prototype: r.uint() - 1, external: -1, sons: [], matrix: null, markup: false };
+    const product: Product = { name, id, overrides: [], graphics, part: r.uint() - 1, prototype: r.uint() - 1, external: -1, sons: [], matrix: null, markup: false };
     if (product.prototype >= 0 && !r.bit()) product.prototypeIn = s.uuid();
     product.external = r.uint() - 1;
     if (product.external >= 0 && !r.bit()) product.externalIn = s.uuid();
@@ -847,7 +912,10 @@ function readTree(bytes: Uint8Array, structure: Structure, schema: Schema): void
     r.byte();
     r.int();
     if (r.bit()) product.matrix = s.transformation();
-    for (let refs = r.count(); refs > 0; refs--) s.entityReference();
+    for (let refs = r.count(); refs > 0; refs--) {
+      const override = s.entityReference();
+      if (override) product.overrides.push(override);
+    }
     product.markup = s.markups();
     s.views();
     if (r.bit()) s.filter();
@@ -1015,6 +1083,18 @@ function readWire(s: Section): Tess {
   return { kind: "wire", points, segments };
 }
 
+/** A packed mesh walked out and put in the form the plain ones are read into. */
+function fromPacked(packed: ReturnType<typeof readPackedTess>): Tess {
+  const mesh = unpackTess(packed);
+  const runs = new Map<number, FaceRun>();
+  for (let k = 0; k < mesh.styles.length; k++) {
+    let run = runs.get(mesh.styles[k]);
+    if (!run) runs.set(mesh.styles[k], (run = { style: mesh.styles[k], corners: [] }));
+    for (let c = k * 3; c < k * 3 + 3; c++) run.corners.push(mesh.cornerPoints[c], mesh.cornerNormals[c], mesh.cornerUvs[c], mesh.colors ? c : -1);
+  }
+  return { kind: "faces", points: mesh.points, normals: mesh.normals, uvs: mesh.uvs, runs: [...runs.values()], colors: mesh.colors ? [mesh.colors] : [], rgba: mesh.colors ? [true] : [] };
+}
+
 /** The meshes of a file structure, as far as they can be read: one in the packed form hides the place of those after it. */
 function readTessellation(bytes: Uint8Array, structure: Structure, schema: Schema): void {
   const s = new Section(new BitReader(bytes), schema);
@@ -1042,8 +1122,21 @@ function readTessellation(bytes: Uint8Array, structure: Structure, schema: Schem
       s.extra(type);
       structure.tess[i] = { kind: "markup" };
     } else if (type === T.tessCompressed) {
-      for (let rest = i; rest < count; rest++) structure.tess[rest] = { kind: "packed" };
-      return;
+      // One that cannot be told apart from the bits hides the place of those after it; one whose parts do not fit together is only itself lost.
+      let packed: ReturnType<typeof readPackedTess>;
+      try {
+        packed = readPackedTess(r);
+        s.extra(type);
+      } catch (err) {
+        for (let rest = i; rest < count; rest++) structure.tess[rest] = { kind: "packed" };
+        throw err;
+      }
+      try {
+        structure.tess[i] = fromPacked(packed);
+      } catch (err) {
+        structure.tess[i] = { kind: "packed" };
+        structure.problems.push(`mesh ${i}: ${String(err)}`);
+      }
     } else throw new PrcDataError(`Expected a mesh, found a thing of kind ${type}`);
   }
 }
@@ -1215,17 +1308,17 @@ class Builder {
   }
 
   /** The scene's mesh for one of a file structure's, drawn in `style` wherever it names none of its own; undefined when it cannot be drawn. */
-  mesh(at: number, index: number, style: number, name: string): number | undefined {
+  mesh(at: number, index: number, style: number, name: string, fixed = false): number | undefined {
     const tess = this.structures[at].tess[index];
     if (!tess || tess.kind === "packed") {
       this.note(NOTE_PACKED);
       return undefined;
     }
     if (tess.kind === "markup") return undefined;
-    const key = `${at}/${index}/${style}`;
+    const key = `${at}/${index}/${style}/${fixed}`;
     const known = this.meshes.get(key);
     if (known !== undefined) return known;
-    const mesh = tess.kind === "wire" ? this.wire(at, tess, style, name) : this.faces(at, tess, style, name);
+    const mesh = tess.kind === "wire" ? this.wire(at, tess, style, name) : this.faces(at, tess, style, name, fixed);
     if (!mesh.indices.length) return undefined;
     this.scene.meshes.push(mesh);
     this.meshes.set(key, this.scene.meshes.length - 1);
@@ -1256,7 +1349,7 @@ class Builder {
     return this.scene.meshes.length - 1;
   }
 
-  private faces(at: number, tess: Extract<Tess, { kind: "faces" }>, style: number, name: string): Mesh {
+  private faces(at: number, tess: Extract<Tess, { kind: "faces" }>, style: number, name: string, fixed: boolean): Mesh {
     const nPoints = Math.floor(tess.points.length / 3);
     const nNormals = Math.floor(tess.normals.length / 3);
     const nUvs = Math.floor(tess.uvs.length / 2);
@@ -1273,7 +1366,7 @@ class Builder {
     // Runs of one material are put side by side, so that each material is drawn once.
     const byMaterial = new Map<number, FaceRun[]>();
     for (const run of tess.runs) {
-      const material = this.material(at, run.style >= 0 ? run.style : style, colored);
+      const material = this.material(at, run.style >= 0 && !fixed ? run.style : style, colored);
       byMaterial.set(material, [...(byMaterial.get(material) ?? []), run]);
     }
     for (const [material, runs] of byMaterial) {
@@ -1356,61 +1449,106 @@ export function readPrc(bytes: Uint8Array): Scene {
   const byId = new Map(structures.map((s, i) => [s.id, i]));
   const shown = (g: Graphics) => (g.behaviour & SHOWN) !== 0;
 
-  const addItem = (at: number, item: Item, parent: number, style: number): void => {
-    if (item.graphics.behaviour & REMOVED) return;
-    const own = item.graphics.style >= 0 ? item.graphics.style : style;
+  /**
+   * How a thing is shown: with its own style when it has one, else with the
+   * one handed down. `fixed` is for a style that things further down may not
+   * change, which a thing can ask for its own style to be.
+   */
+  interface Look {
+    style: number;
+    fixed: boolean;
+  }
+  const lookOf = (g: Graphics, from: Look): Look => {
+    if (from.fixed || g.style < 0) return from;
+    return { style: g.style, fixed: (g.behaviour & STYLE_FROM_ABOVE) !== 0 };
+  };
+  // What the assemblies being walked through say of the things under them, the nearest the root first for each thing.
+  const overrides = new Map<string, Graphics[]>();
+  /**
+   * The graphics of a thing as the assemblies above it would have them: the
+   * outermost assembly that speaks of it is heard, on whether it is shown and,
+   * when it names a style, on that too. `style` is the thing's own.
+   */
+  const graphicsOf = (at: number, id: number, own: Graphics, style = own.style): Graphics => {
+    const said = overrides.get(`${at}/${id}`)?.[0] ?? own;
+    return said.style >= 0 ? said : { ...said, style };
+  };
+
+  const addItem = (at: number, item: Item, parent: number, from: Look): void => {
+    const graphics = graphicsOf(at, item.id, item.graphics);
+    if (graphics.behaviour & REMOVED) return;
+    const look = lookOf(graphics, from);
     const system = structures[at].globals?.systems[item.system];
-    const node = { name: item.name, parent, matrix: system ? system.slice() : IDENTITY.slice(), visible: shown(item.graphics) };
+    const node = { name: item.name, parent, matrix: system ? system.slice() : IDENTITY.slice(), visible: shown(graphics) };
     if (item.kind === "set") {
       scene.nodes.push({ ...node, kind: "group" });
       const me = scene.nodes.length - 1;
-      for (const child of item.children ?? []) addItem(at, child, me, own);
+      for (const child of item.children ?? []) addItem(at, child, me, look);
     } else if (item.kind === "mesh") {
       let mesh: number | undefined;
       try {
-        mesh = builder.mesh(at, item.tess, own, item.name);
+        mesh = builder.mesh(at, item.tess, look.style, item.name, look.fixed);
       } catch {
         builder.note(NOTE_PACKED);
       }
       if (mesh !== undefined) scene.nodes.push({ ...node, kind: "model", mesh });
     } else if (item.kind === "points" && item.points?.length) {
-      scene.nodes.push({ ...node, kind: "model", mesh: builder.points(at, item.points, own, item.name) });
+      scene.nodes.push({ ...node, kind: "model", mesh: builder.points(at, item.points, look.style, item.name) });
     } else if (item.kind === "exact") builder.note(NOTE_EXACT);
   };
 
-  const addProduct = (at: number, index: number, parent: number, style: number, depth: number): void => {
+  const addProduct = (at: number, index: number, parent: number, from: Look, depth: number): void => {
     const structure = structures[at];
     const product = structure.products[index];
-    if (!product || depth > 64 || product.graphics.behaviour & REMOVED) return;
-    const own = product.graphics.style >= 0 ? product.graphics.style : style;
-    if (product.markup) builder.note(NOTE_MARKUP);
-    scene.nodes.push({ name: product.name, parent, matrix: product.matrix ? product.matrix.slice() : IDENTITY.slice(), kind: "group", visible: shown(product.graphics) });
+    if (!product || depth > 64) return;
+    // What a product does not say for itself is as the one it copies has it, and so on back; one with nothing
+    // to show, even so, shows what the product that holds its content shows.
+    const chain: { product: Product; at: number }[] = [];
+    for (let next: Product | undefined = product, nextAt = at; next && chain.length < 16 && !chain.some((link) => link.product === next); ) {
+      chain.push({ product: next, at: nextAt });
+      const [index, where]: [number, string | undefined] = next.prototype >= 0 ? [next.prototype, next.prototypeIn] : [next.external, next.externalIn];
+      nextAt = where === undefined ? nextAt : (byId.get(where) ?? -1);
+      next = structures[nextAt]?.products[index];
+    }
+    const own = chain.find((link) => link.product.graphics.style >= 0)?.product.graphics.style ?? -1;
+    const graphics = graphicsOf(at, product.id, product.graphics, own);
+    if (graphics.behaviour & REMOVED) return;
+    const look = lookOf(graphics, from);
+    if (chain.some((link) => link.product.markup)) builder.note(NOTE_MARKUP);
+    const matrix = chain.find((link) => link.product.matrix)?.product.matrix;
+    scene.nodes.push({ name: product.name, parent, matrix: matrix ? matrix.slice() : IDENTITY.slice(), kind: "group", visible: shown(graphics) });
     const me = scene.nodes.length - 1;
-    // A product with nothing of its own shows what the one it copies, or the one that holds its content, shows.
-    let content = product;
-    let contentAt = at;
-    for (let hops = 0; hops < 16 && content.part < 0 && !content.sons.length; hops++) {
-      const [next, where] = content.prototype >= 0 ? [content.prototype, content.prototypeIn] : [content.external, content.externalIn];
-      const nextAt = where === undefined ? contentAt : (byId.get(where) ?? -1);
-      const target = structures[nextAt]?.products[next];
-      if (!target || target === content) break;
-      content = target;
-      contentAt = nextAt;
-    }
-    const part = structures[contentAt].parts[content.part];
-    if (part) {
+    // What this assembly says of things under it holds while they are walked; what it says itself comes before what its original says.
+    const keys: string[] = [];
+    for (const link of chain)
+      for (const override of link.product.overrides) {
+        const where = override.structure === undefined ? link.at : byId.get(override.structure);
+        if (where === undefined) continue;
+        const key = `${where}/${override.id}`;
+        overrides.set(key, [...(overrides.get(key) ?? []), override.graphics]);
+        keys.push(key);
+      }
+    const withPart = chain.find((link) => link.product.part >= 0);
+    const part = withPart && structures[withPart.at].parts[withPart.product.part];
+    if (withPart && part) {
       if (part.markup) builder.note(NOTE_MARKUP);
-      const partStyle = part.graphics.style >= 0 ? part.graphics.style : own;
-      for (const item of part.items) addItem(contentAt, item, me, partStyle);
+      const partLook = lookOf(graphicsOf(withPart.at, part.id, part.graphics), look);
+      for (const item of part.items) addItem(withPart.at, item, me, partLook);
     }
-    for (const son of content.sons) addProduct(contentAt, son, me, own, depth + 1);
+    const withSons = chain.find((link) => link.product.sons.length);
+    if (withSons) for (const son of withSons.product.sons) addProduct(withSons.at, son, me, look, depth + 1);
+    for (const key of keys.reverse()) {
+      const left = overrides.get(key)!.slice(0, -1);
+      if (left.length) overrides.set(key, left);
+      else overrides.delete(key);
+    }
   };
 
   const whole = structures.length > 0 && structures.every((s) => s.treeRead);
   if (whole) {
     const tops = roots.filter((root) => byId.has(root.structure)).map((root) => ({ at: byId.get(root.structure)!, product: root.product }));
     if (!tops.length) structures.forEach((s, at) => s.root >= 0 && tops.push({ at, product: s.root }));
-    for (const top of tops) addProduct(top.at, top.product, -1, -1, 0);
+    for (const top of tops) addProduct(top.at, top.product, -1, { style: -1, fixed: false }, 0);
   }
   if (!scene.nodes.some((node) => node.mesh !== undefined)) {
     // The tree gave nothing to draw: show every mesh that could be read, unplaced.

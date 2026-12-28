@@ -5,6 +5,7 @@
 /// and sets of those; and assemblies of parts.
 import zlib from "node:zlib";
 import { doubleCodes } from "../src/model3d/prc-bits";
+import { packTess, type PackableMesh } from "./model3d-prc-packer";
 
 type Rgb = [number, number, number];
 
@@ -147,7 +148,10 @@ export interface PrcFace {
 export type PrcTess =
   | { kind: "faces"; points: number[]; normals: number[]; uvs?: number[]; index: number[]; faces: PrcFace[] }
   | { kind: "wire"; points: number[]; index: number[] }
-  | { kind: "packed" };
+  /** A tightly packed mesh too damaged to read: only its kind is written. */
+  | { kind: "packed" }
+  /** A tightly packed mesh, written whole. */
+  | { kind: "walked"; mesh: PackableMesh };
 
 export interface PrcItem {
   type: "polyBrep" | "polyWire" | "pointSet" | "set" | "brep";
@@ -173,6 +177,8 @@ export interface PrcProduct {
   hidden?: boolean;
   /** Write a note (markup) on this product, as CAD files have. */
   markup?: boolean;
+  /** Styles this assembly gives to things under it, each an item of a part, in place of their own. */
+  restyle?: { item: PrcItem; style: number; hidden?: boolean }[];
 }
 
 export interface PrcModel {
@@ -216,7 +222,11 @@ function placing(w: BitWriter, p: PrcPlacing): void {
   if (p.scale !== undefined) w.double(p.scale);
 }
 
+/** The identifier each item was written with. */
+const itemIds = new Map<PrcItem, number>();
+
 function item(w: BitWriter, it: PrcItem): void {
+  itemIds.set(it, nextId);
   w.uint(TYPE[it.type]).base(it.name, true).writeGraphics(it.style ?? -1, it.hidden ? 0 : 1);
   w.uint((it.system ?? -1) + 1).uint((it.tess ?? -1) + 1);
   if (it.type === "polyBrep") w.bit(1);
@@ -234,6 +244,11 @@ function tessellation(w: BitWriter, t: PrcTess): void {
   if (t.kind === "packed") {
     // Only the kind is written: the reader stops at it.
     w.uint(173);
+    return;
+  }
+  if (t.kind === "walked") {
+    w.uint(173);
+    packTess(w, t.mesh);
     return;
   }
   if (t.kind === "wire") {
@@ -308,14 +323,15 @@ export function writePrc(model: PrcModel, files: Uint8Array[] = []): Uint8Array 
   globals.uint(model.materials?.length ?? 0);
   for (const m of model.materials ?? []) {
     globals.uint(702).base(m.name ?? "", true);
-    globals.uint(m.ambient + 1).uint(m.diffuse + 1).uint(m.emissive + 1).uint(m.specular + 1);
+    globals.uint(m.ambient * 3 + 1).uint(m.diffuse * 3 + 1).uint(m.emissive * 3 + 1).uint(m.specular * 3 + 1);
     globals.double(m.shininess).double(1).double(m.alpha).double(1).double(1);
   }
   globals.uint(1).uint(721).base("", true).uint(0).double(0).bit(0);
   globals.uint(model.styles.length);
   for (const s of model.styles) {
     globals.uint(701).base("", true).double(0).bit(0).uint(1);
-    globals.bit(s.material !== undefined).uint((s.material ?? s.color ?? -1) + 1);
+    // Colours are counted by their three parts: the first is 1, the second 4.
+    globals.bit(s.material !== undefined).uint(s.material !== undefined ? s.material + 1 : s.color !== undefined ? s.color * 3 + 1 : 0);
     globals.bit(s.transparency !== undefined);
     if (s.transparency !== undefined) globals.byte(s.transparency);
     globals.bit(0).bit(0).bit(0);
@@ -351,7 +367,12 @@ export function writePrc(model: PrcModel, files: Uint8Array[] = []): Uint8Array 
     tree.byte(0).bit(1).double(1).byte(0).int(0);
     tree.bit(!!product.placing);
     if (product.placing) placing(tree, product.placing);
-    tree.uint(0);
+    // What the assembly says of things under it: each a pointer at the thing, by its identifier, with the graphics to show it with.
+    tree.uint(product.restyle?.length ?? 0);
+    for (const change of product.restyle ?? []) {
+      tree.uint(203).base("", true).writeGraphics(change.style, change.hidden ? 0 : 1).uint(0);
+      tree.bit(1).uint(205).uint(TYPE[change.item.type]).bit(1).uint(itemIds.get(change.item)!).userData();
+    }
     // Markup: no linked items or leaders, and when asked one note with no mesh, and nothing else.
     tree.uint(0).uint(0);
     if (product.markup) tree.uint(1).uint(502).base("note", true).writeGraphics(-1).uint(1).uint(0).uint(0).uint(0).uint(0).userData();
