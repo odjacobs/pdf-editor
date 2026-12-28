@@ -24,7 +24,7 @@ export const playable = (clip: MediaClipInfo) => clip.sources.length > 0;
 
 export const KIND_WORDS: Record<MediaClipInfo["content"], string> = { video: "Video", audio: "Sound", flash: "Flash", "3d": "3D model", unknown: "Unknown" };
 
-export const FLASH_NOTE = "Flash content — kept in the file, cannot be played";
+export const FLASH_NOTE = "Flash content. The file keeps it, but the program cannot play it.";
 
 /** A frame from near the start of a video, as a PNG, with the video's size; null when the webview cannot read it. */
 export function firstFrame(bytes: Uint8Array, type: string): Promise<{ png: Uint8Array; width: number; height: number } | null> {

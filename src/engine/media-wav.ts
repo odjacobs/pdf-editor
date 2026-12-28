@@ -56,9 +56,9 @@ function wav(rate: number, channels: number, bits: number, data: Uint8Array): Ui
 
 export function soundToWav({ rate, channels, bits, encoding, data }: SoundSamples): Uint8Array {
   const hz = Math.round(rate);
-  if (!(hz > 0 && hz < 1_000_000) || !(channels >= 1 && channels <= 16)) throw new Error("This sound does not say how to play it");
+  if (!(hz > 0 && hz < 1_000_000) || !(channels >= 1 && channels <= 16)) throw new Error("This sound does not have correct playback data.");
   if (encoding === "muLaw" || encoding === "ALaw") {
-    if (bits !== 8) throw new Error(`A ${encoding} sound with ${bits}-bit samples cannot be played`);
+    if (bits !== 8) throw new Error(`The program cannot play a ${encoding} sound with ${bits}-bit samples.`);
     const decode = encoding === "muLaw" ? muLaw : aLaw;
     const whole = data.length - (data.length % channels);
     const out = new Uint8Array(whole * 2);
@@ -67,7 +67,7 @@ export function soundToWav({ rate, channels, bits, encoding, data }: SoundSample
     return wav(hz, channels, 16, out);
   }
   if (![8, 16, 24, 32].includes(bits) || (encoding !== "Raw" && encoding !== "Signed")) {
-    throw new Error(`This kind of sound (${bits}-bit ${encoding}) cannot be played`);
+    throw new Error(`The program cannot play this type of sound (${bits}-bit ${encoding}).`);
   }
   const size = bits / 8;
   const length = data.length - (data.length % (size * channels));

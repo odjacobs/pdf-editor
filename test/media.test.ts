@@ -84,7 +84,7 @@ describe("reading Screen annotations", () => {
     const [web, file] = clipsOf(data);
     expect(web.sources[0]).toMatchObject({ where: "url", link: "https://example.org/a/talk.webm", type: "video/webm", size: null });
     expect(file.sources[0]).toMatchObject({ where: "file", link: "media/talk.mp3", type: "audio/mpeg" });
-    expect(() => open(data).mediaData(0, web.id, 0)).toThrow("not inside");
+    expect(() => open(data).mediaData(0, web.id, 0)).toThrow("not in the document");
   });
 
   it("offers what a selector offers, in order, and takes a rendition from the page's open action", () => {
@@ -332,7 +332,7 @@ describe("putting clips in", () => {
     validatePdf(out);
     expect(only(clipsOf(out)).sources[0]).toMatchObject({ where: "url", link: "https://example.org/talk.mp4" });
     expect(() => engine.insertMedia(0, place, { name: "a.mp4", url: "file:///c:/a.mp4" }, OPTIONS)).toThrow("web address");
-    expect(() => engine.insertMedia(0, place, { name: "a.exe", bytes: bytes("MZ") }, OPTIONS)).toThrow("not a kind");
+    expect(() => engine.insertMedia(0, place, { name: "a.exe", bytes: bytes("MZ") }, OPTIONS)).toThrow("not a type");
   });
 
   it("changes options and poster, moves, resizes and deletes, each undone in one step", () => {

@@ -325,8 +325,8 @@ describe("readPrc", () => {
 
   it("says what it left out", () => {
     expect(scene.notes).toEqual([
-      "The dimensions and notes attached to the model are not shown.",
-      "Some parts are stored as exact surfaces with no mesh, which this app cannot draw yet, and are not shown.",
+      "The program does not show the dimensions and comments of the model.",
+      "Some parts are exact surfaces with no mesh. The program cannot show these parts.",
     ]);
   });
 
@@ -368,7 +368,7 @@ describe("readPrc", () => {
     const got = readPrc(writePrc(model));
     expect(got.nodes.some((n) => n.name === "Cube")).toBe(true);
     expect(got.nodes.some((n) => n.name === "Packed")).toBe(false);
-    expect(got.notes).toContain("Some parts are stored in a tightly packed form that could not be read, and are not shown.");
+    expect(got.notes).toContain("The program cannot read some parts that use a packed format. It does not show these parts.");
 
     const only: PrcModel = { colors: [], styles: [], tess: [{ kind: "packed" }], parts: [{ name: "P", items: [{ type: "polyBrep", name: "Packed", tess: 0 }] }], products: [{ name: "Top", part: 0 }] };
     expect(() => readPrc(writePrc(only))).toThrow(new ModelError(PRC_UNREADABLE));
@@ -392,13 +392,13 @@ describe("readPrc", () => {
     const got = readPrc(writePrc(model));
     expect(got.nodes.map((n) => `${n.parent}:${n.kind}:${n.name}`)).toEqual(["-1:group:Model", "0:model:Part 1", "0:model:Part 2"]);
     expect(got.meshes[0].indices.length).toBe(36);
-    expect(got.notes).toEqual(["The way the model's parts are put together could not be read: every part is shown where it was made."]);
+    expect(got.notes).toEqual(["The program cannot read how the model parts fit together. It shows each part where the part was created."]);
     // The faces' own colours are still known; the rest are plain.
     expect(got.meshes[0].groups.map((g) => (g.material < 0 ? null : got.materials[g.material].diffuse))).toEqual([RED, null, BLUE]);
   });
 
   it("refuses what is not PRC, and a file cut short", () => {
-    expect(() => readPrc(new TextEncoder().encode("U3D\0 not this"))).toThrow("This is not a PRC model");
+    expect(() => readPrc(new TextEncoder().encode("U3D\0 not this"))).toThrow("This is not a PRC model.");
     expect(() => readPrc(new Uint8Array(0))).toThrow(ModelError);
     const whole = writePrc(carModel());
     expect(() => readPrc(whole.subarray(0, 60))).toThrow(PRC_UNREADABLE);

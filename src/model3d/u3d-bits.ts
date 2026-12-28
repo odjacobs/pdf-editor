@@ -129,7 +129,7 @@ export class BitReader {
   }
 
   private check(): void {
-    if (this.position * 4 > this.byteLength + 8) throw new ModelError("The model's data ends before it should");
+    if (this.position * 4 > this.byteLength + 8) throw new ModelError("The model data ends too early.");
   }
 
   private context(id: number): Histogram {
@@ -199,7 +199,7 @@ export class BitReader {
       maskedLow = HALF & low;
       maskedHigh = HALF & high;
       count++;
-      if (count > 64) throw new ModelError("The model's data is damaged");
+      if (count > 64) throw new ModelError("The model data is damaged.");
     }
     const savedLow = maskedLow;
     const savedHigh = maskedHigh;

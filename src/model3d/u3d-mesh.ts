@@ -90,7 +90,7 @@ const C = {
 } as const;
 
 const damaged = (): never => {
-  throw new ModelError("The model's data is damaged");
+  throw new ModelError("The model data is damaged.");
 };
 const sane = (n: number) => (n <= MOST_ELEMENTS ? n : damaged());
 const signed = (sign: number, magnitude: number, step: number) => (sign ? -step * magnitude : step * magnitude);

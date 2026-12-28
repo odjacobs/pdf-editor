@@ -334,7 +334,7 @@ function soundSource(sound: Obj, name: string): FoundSource | null {
     where: "embedded",
     load: () => {
       // The specification names no compression a sound may use, so none is known.
-      if (compression) throw new Error(`This sound is compressed in a way this app does not know (${compression})`);
+      if (compression) throw new Error(`The program cannot read the compression of this sound (${compression}).`);
       const buffer = sound.readStream();
       const data = buffer.asUint8Array().slice();
       buffer.destroy();

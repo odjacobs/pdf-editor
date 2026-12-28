@@ -106,7 +106,7 @@ export function useMedia({ engine, dialogs, doc, busy, run, applyInfo, current, 
       if (allowed.current.has(address)) return true;
       const answer = await dialogs.choose({
         title: "Play from the web",
-        message: `This clip is at ${address}. Playing it fetches it from there, which tells that server you are reading this.`,
+        message: `This clip is at ${address}. If you play it, the program gets it from there. The server will then know that you read this document.`,
         buttons: [
           { id: "play", label: "Play", kind: "primary" },
           { id: "cancel", label: "Cancel" },
@@ -156,7 +156,7 @@ export function useMedia({ engine, dialogs, doc, busy, run, applyInfo, current, 
       let picture = poster === "keep" ? null : poster === "frame" ? null : poster;
       if (poster === "frame") {
         picture = (await firstFrame(await bytesOf(clip, 0), clip.sources[0].type))?.png ?? null;
-        if (!picture) throw new Error("No picture could be taken from this video");
+        if (!picture) throw new Error("The program cannot get an image from this video.");
       }
       if (JSON.stringify(options) !== JSON.stringify(clip.options)) applyInfo(await engine.call("setMediaOptions", clip.page, clip.id, options));
       if (picture) applyInfo(await engine.call("setMediaPoster", clip.page, clip.id, picture));
@@ -199,7 +199,7 @@ export function useMedia({ engine, dialogs, doc, busy, run, applyInfo, current, 
         {shown?.kind === "options" && <MediaOptionsDialog clip={shown.clip} onApply={(options, poster) => void apply(shown.clip, options, poster)} onClose={() => setShown(null)} />}
         {placing && active && (
           <div className="media-placing" role="status">
-            Drag on a page where the clip should go
+            Drag on a page to set the position of the clip.
             <Button size="sm" label="Cancel" onClick={() => setPlacing(null)} />
           </div>
         )}

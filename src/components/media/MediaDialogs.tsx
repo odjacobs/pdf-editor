@@ -26,8 +26,8 @@ function OptionFields({ value, onChange }: { value: MediaOptions; onChange: (val
   return (
     <>
       <CheckboxInput label="Show the player's controls" value={value.controls} onChange={(controls) => onChange({ ...value, controls })} />
-      <CheckboxInput label="Play over and over" value={value.repeat === 0} onChange={(on) => onChange({ ...value, repeat: on ? 0 : 1 })} />
-      <CheckboxInput label="Start when the page is opened" description="Readers may refuse, or ask first" value={value.autoPlay} onChange={(autoPlay) => onChange({ ...value, autoPlay })} />
+      <CheckboxInput label="Repeat continuously" value={value.repeat === 0} onChange={(on) => onChange({ ...value, repeat: on ? 0 : 1 })} />
+      <CheckboxInput label="Start when the page opens" description="Other PDF programs can prevent this, or ask first." value={value.autoPlay} onChange={(autoPlay) => onChange({ ...value, autoPlay })} />
       <Slider label="Volume" min={0} max={100} step={5} value={Math.round(value.volume * 100)} onChange={(v: number) => onChange({ ...value, volume: v / 100 })} />
     </>
   );
@@ -56,7 +56,7 @@ export function AddMediaDialog({ kind, onAdd, onClose }: AddProps) {
     const picked = await pickAnyFile(accept);
     if (!picked) return;
     const format = mediaFormat(picked.name, picked.type);
-    setProblem(format?.content === kind ? null : `${picked.name} is not a ${noun} file this app knows.`);
+    setProblem(format?.content === kind ? null : `${picked.name} is not a ${noun} file that the program can use.`);
     setFile(format?.content === kind ? picked : null);
   };
 
@@ -78,19 +78,19 @@ export function AddMediaDialog({ kind, onAdd, onClose }: AddProps) {
       buttons={
         <>
           <Button label="Cancel" onClick={onClose} />
-          <Button label="Middle of this page" isDisabled={!ready} onClick={() => void add(true)} />
-          <Button variant="primary" label="Drag out its place" isDisabled={!ready} onClick={() => void add(false)} />
+          <Button label="Center of this page" isDisabled={!ready} onClick={() => void add(true)} />
+          <Button variant="primary" label="Drag to set the area" isDisabled={!ready} onClick={() => void add(false)} />
         </>
       }
     >
-      <RadioList label="Where the clip is" value={from} onChange={(value) => setFrom(value as "file" | "url")}>
-        <RadioListItem label="A file, carried inside the PDF" value="file" />
-        <RadioListItem label="A web address, only linked to" value="url" />
+      <RadioList label="Clip location" value={from} onChange={(value) => setFrom(value as "file" | "url")}>
+        <RadioListItem label="A file, embedded in the PDF" value="file" />
+        <RadioListItem label="A link to a web address" value="url" />
       </RadioList>
       {from === "file" ? (
         <div className="media-file">
-          <Button label="Choose file…" onClick={() => void choose()} />
-          <span className="media-detail">{file ? file.name : "No file chosen"}</span>
+          <Button label="Select file…" onClick={() => void choose()} />
+          <span className="media-detail">{file ? file.name : "No file selected"}</span>
         </div>
       ) : (
         <TextInput label="Address" placeholder="https://" value={url} onChange={setUrl} />
@@ -130,9 +130,9 @@ export function MediaOptionsDialog({ clip, onApply, onClose }: OptionsProps) {
     >
       <OptionFields value={options} onChange={setOptions} />
       <div className="media-file">
-        <Button label="Choose a picture…" onClick={() => void choose()} />
+        <Button label="Select an image…" onClick={() => void choose()} />
         {clip.content === "video" && clip.sources[0]?.where === "embedded" && <Button label="Use the first frame" onClick={() => (setPoster("frame"), setChosen("The first frame"))} />}
-        <span className="media-detail">{chosen || "Picture unchanged"}</span>
+        <span className="media-detail">{chosen || "Image not changed"}</span>
       </div>
     </Frame>
   );

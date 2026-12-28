@@ -803,7 +803,7 @@ export class ModelViewer {
     this.frame = 0;
     this.renderNow();
     const blob = await new Promise<Blob | null>((resolve) => this.canvas.toBlob(resolve, "image/png"));
-    if (!blob) throw new Error("The picture of the model could not be made");
+    if (!blob) throw new Error("The program cannot create the image of the model.");
     return new Uint8Array(await blob.arrayBuffer());
   }
 

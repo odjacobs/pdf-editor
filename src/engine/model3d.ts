@@ -132,10 +132,10 @@ const reals = (d: Doc, values: number[]) => {
 };
 
 function checkView(view: ModelView): void {
-  if (!view.name.trim()) throw new Error("A view needs a name");
-  if (view.c2w && !(view.c2w.length === 12 && view.c2w.every(Number.isFinite))) throw new Error("The view's camera is not valid");
-  if (view.projection?.kind === "perspective" && !(view.projection.fov > 0 && view.projection.fov < 180)) throw new Error("The view's angle must be more than 0 and less than 180 degrees");
-  if (view.projection?.kind === "orthographic" && !(view.projection.scale > 0 && Number.isFinite(view.projection.scale))) throw new Error("The view's scale must be more than 0");
+  if (!view.name.trim()) throw new Error("The view must have a name.");
+  if (view.c2w && !(view.c2w.length === 12 && view.c2w.every(Number.isFinite))) throw new Error("The camera data of the view is incorrect.");
+  if (view.projection?.kind === "perspective" && !(view.projection.fov > 0 && view.projection.fov < 180)) throw new Error("The angle of the view must be more than 0 degrees and less than 180 degrees.");
+  if (view.projection?.kind === "orthographic" && !(view.projection.scale > 0 && Number.isFinite(view.projection.scale))) throw new Error("The scale of the view must be more than 0.");
 }
 
 function writeView(d: Doc, view: ModelView): Obj {
@@ -326,7 +326,7 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
   /** Load a page and its annotations for `run`; nothing of them is kept afterwards. */
   function withPage<T>(index: number, run: (page: MuPDF.PDFPage, annots: MuPDF.PDFAnnotation[]) => T): T {
     const d = ctx.doc();
-    if (!(Number.isInteger(index) && index >= 0 && index < d.countPages())) throw new Error("There is no such page");
+    if (!(Number.isInteger(index) && index >= 0 && index < d.countPages())) throw new Error("The document does not have this page.");
     const page = d.loadPage(index);
     const annots = page.getAnnotations();
     try {
@@ -340,7 +340,7 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
   function findModel(annots: MuPDF.PDFAnnotation[], id: number): { annot: MuPDF.PDFAnnotation; object: Obj; kind: "3D" | "RichMedia" } {
     const annot = annots.find((a) => a.getObject().asIndirect() === id);
     const kind = annot && modelKind(annot.getObject());
-    if (!annot || !kind) throw new Error("That 3D model no longer exists");
+    if (!annot || !kind) throw new Error("That 3D model no longer exists.");
     return { annot, object: annot.getObject(), kind };
   }
 
@@ -400,7 +400,7 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
             return;
           }
           const { stream } = modelStream(object, kind);
-          if (!stream) throw new Error("This 3D model has nothing to keep views in");
+          if (!stream) throw new Error("This 3D model has no data that can keep views.");
           stream.put("VA", list);
           if (chosen) {
             stream.put("DV", d.newInteger(views.indexOf(chosen)));
@@ -420,14 +420,14 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
     return withPage(index, (_page, annots) => {
       const { object, kind } = findModel(annots, id);
       const { stream, format } = modelStream(object, kind);
-      if (!stream) throw new Error("This 3D model's data is missing from the file");
+      if (!stream) throw new Error("The data of this 3D model is not in the file.");
       const bytes = ctx.toBytes(stream.readStream());
       return { format: format === "other" ? formatOf(bytes) : format, bytes };
     });
   }
 
   const checkIndex = (views: Obj[], index: number) => {
-    if (!(Number.isInteger(index) && index >= 0 && index < views.length)) throw new Error("That view no longer exists");
+    if (!(Number.isInteger(index) && index >= 0 && index < views.length)) throw new Error("That view no longer exists.");
   };
 
   return {
@@ -456,10 +456,10 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
 
     insertModel(index, model: NewModel) {
       const { bytes, format } = model;
-      if (formatOf(bytes) !== format) throw new Error(format === "U3D" ? "This is not a U3D file" : "This is not a PRC file");
-      if (bytes.length > LARGEST_MODEL) throw new Error("This model is too large to add");
+      if (formatOf(bytes) !== format) throw new Error(format === "U3D" ? "This is not a U3D file." : "This is not a PRC file.");
+      if (bytes.length > LARGEST_MODEL) throw new Error("This model is too large. The program cannot add it.");
       const [x0, y0, x1, y1] = model.bounds;
-      if (!(x1 - x0 >= 1 && y1 - y0 >= 1)) throw new Error("The model's box is too small");
+      if (!(x1 - x0 >= 1 && y1 - y0 >= 1)) throw new Error("The box for the model is too small.");
       let view = model.view;
       if (!view) {
         // The whole model, seen from where its size says it fits; a model that cannot be read still gets a view, of a guess.
@@ -510,7 +510,7 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
                 try {
                   image = new ctx.mupdf.Image(model.poster);
                 } catch {
-                  throw new Error("The model's picture could not be read");
+                  throw new Error("The program cannot read the image of the model.");
                 }
                 try {
                   const pictures = d.newDictionary();
@@ -539,7 +539,7 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
     },
 
     renameModelView(index, id, at, called) {
-      if (!called.trim()) throw new Error("A view needs a name");
+      if (!called.trim()) throw new Error("The view must have a name.");
       return editViews("Rename 3D view", index, id, (d, views, first) => {
         checkIndex(views, at);
         views[at].put("XN", d.newString(called.trim()));
@@ -565,7 +565,7 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
 
     setModelBounds(index, id, bounds: Rect) {
       const [x0, y0, x1, y1] = bounds;
-      if (!(x1 - x0 >= 1 && y1 - y0 >= 1)) throw new Error("The model's box is too small");
+      if (!(x1 - x0 >= 1 && y1 - y0 >= 1)) throw new Error("The box for the model is too small.");
       return ctx.edit(
         "Move 3D model",
         () =>

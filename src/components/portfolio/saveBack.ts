@@ -37,9 +37,9 @@ export async function saveBackTo(home: Home, info: PortfolioInfo, file: Portfoli
 
   /** The file as the portfolio now has it, or why it cannot be written to. */
   const find = async (): Promise<PortfolioFile | string> => {
-    if (!home.open()) return "The portfolio it came from has been closed.";
+    if (!home.open()) return "The portfolio that contained this file is closed.";
     const now = await home.engine.call("portfolio");
-    if (!now.isPortfolio) return "The document it came from is no longer a portfolio.";
+    if (!now.isPortfolio) return "The document that contained this file is no longer a portfolio.";
     const there = now.files.find((f) => f.id === id);
     if (there && (await holds(there))) return there;
     if (!twin) {
@@ -48,7 +48,7 @@ export async function saveBackTo(home: Home, info: PortfolioInfo, file: Portfoli
       for (const other of now.files) if (other.created === file.created && (await holds(other))) moved.push(other);
       if (moved.length === 1) return moved[0];
     }
-    return there ? `${file.name} has since been changed in the portfolio.` : `${file.name} has since been removed from the portfolio, or changed there.`;
+    return there ? `${file.name} changed in the portfolio after you opened it.` : `${file.name} was removed from the portfolio or changed there after you opened it.`;
   };
 
   return {
@@ -62,10 +62,10 @@ export async function saveBackTo(home: Home, info: PortfolioInfo, file: Portfoli
       id = found.id;
       const print = await digest(next);
       // Saved without a change: the portfolio is left as it is, with nothing to undo.
-      if (print === (await digest(await read(id)))) return `${found.name} in ${home.name()} is already up to date.`;
+      if (print === (await digest(await read(id)))) return `${found.name} in ${home.name()} is already the same as this file.`;
       home.changed(await home.engine.call("portfolioReplaceFile", id, { bytes: next }));
       known.add(print);
-      return `${found.name} was put back into ${home.name()}. The portfolio still has to be saved: nothing has been written to disk yet.`;
+      return `The program saved ${found.name} into ${home.name()}. You must still save the portfolio. The change is not on disk.`;
     },
   };
 }

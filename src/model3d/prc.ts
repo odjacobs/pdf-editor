@@ -28,13 +28,13 @@ import { readPackedTess, unpackTess } from "./prc-packed";
 import { emptyScene, IDENTITY, ModelError, type Material, type Matrix4, type Mesh, type MeshGroup, type Rgb3, type Scene } from "./scene";
 
 /** What is said of a PRC model none of whose parts can be drawn. */
-export const PRC_UNREADABLE = "This PRC model uses a kind of data this app cannot read yet";
+export const PRC_UNREADABLE = "This PRC model uses a type of data that the program cannot read.";
 
-const NOTE_PACKED = "Some parts are stored in a tightly packed form that could not be read, and are not shown.";
-const NOTE_EXACT = "Some parts are stored as exact surfaces with no mesh, which this app cannot draw yet, and are not shown.";
-const NOTE_MARKUP = "The dimensions and notes attached to the model are not shown.";
-const NOTE_FLAT = "The way the model's parts are put together could not be read: every part is shown where it was made.";
-const NOTE_PICTURE = "Some of the pictures laid over the model's surfaces are stored in a way this app cannot read, and are left off.";
+const NOTE_PACKED = "The program cannot read some parts that use a packed format. It does not show these parts.";
+const NOTE_EXACT = "Some parts are exact surfaces with no mesh. The program cannot show these parts.";
+const NOTE_MARKUP = "The program does not show the dimensions and comments of the model.";
+const NOTE_FLAT = "The program cannot read how the model parts fit together. It shows each part where the part was created.";
+const NOTE_PICTURE = "The program cannot read the format of some images on the model surfaces. It does not show these images.";
 
 // The numbers PRC gives its kinds of thing.
 const T = {
@@ -1152,7 +1152,7 @@ function readFile(bytes: Uint8Array): { structures: Structure[]; roots: { struct
     return view.getUint32(at - 4, true);
   };
   const header = () => {
-    if (at + 3 > bytes.length || bytes[at] !== 0x50 || bytes[at + 1] !== 0x52 || bytes[at + 2] !== 0x43) throw new ModelError("This is not a PRC model");
+    if (at + 3 > bytes.length || bytes[at] !== 0x50 || bytes[at + 1] !== 0x52 || bytes[at + 2] !== 0x43) throw new ModelError("This is not a PRC model.");
     at += 3;
     u32();
     u32();

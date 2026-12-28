@@ -227,7 +227,7 @@ describe("changing a portfolio", () => {
     expect(info.initial).toBe(renamed.id);
     expect(renamed.description).toBe("Neu");
     expect(renamed.values).toEqual({ subject: { value: "Other", prefix: "Re: " }, sent: { value: "2025-01-01T00:00:00.000Z" }, count: { value: 2.5 } });
-    expect(() => engine.portfolioSetDetails(renamed.id, { values: { count: "many" } })).toThrow("needs a number");
+    expect(() => engine.portfolioSetDetails(renamed.id, { values: { count: "many" } })).toThrow("must have a number");
     expect(() => engine.portfolioRenameFile(renamed.id, "NEW ☃.TXT")).toThrow("already a file");
 
     engine.portfolioReplaceFile(renamed.id, { bytes: bytes("replaced contents") });
@@ -405,7 +405,7 @@ describe("making portfolios", () => {
     const { pages, text } = validatePdf(made);
     expect(pages).toBe(1);
     expect(text[0]).toContain("Project files");
-    expect(text[0]).toContain("It holds 4 files");
+    expect(text[0]).toContain("It contains 4 files");
     expect(text[0]).toContain("Résumé 履歴.txt");
     expect(made.length).toBeLessThan(200_000);
     let engine = opened(made);

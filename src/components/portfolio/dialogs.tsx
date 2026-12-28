@@ -19,10 +19,10 @@ export function CreateDialog({ pick, onCreate, onClose }: { pick: () => Promise<
   };
   return (
     <Frame title="Create a portfolio" width={520} action="Create" valid={files.length > 0 && !!title.trim()} onSubmit={() => onCreate(files, title.trim())} onCancel={onClose} extra={files.length > 0 && <Button label="Clear" onClick={() => setFiles([])} />}>
-      <p>A portfolio is one PDF that keeps a set of files of any kind together.</p>
+      <p>A portfolio is one PDF that contains a set of files of any type.</p>
       <TextInput label="Title" value={title} onChange={setTitle} />
       <div>
-        <Button label={files.length ? "Add more files…" : "Choose files…"} onClick={() => void add()} />
+        <Button label={files.length ? "Add more files…" : "Select files…"} onClick={() => void add()} />
       </div>
       {files.length > 0 && (
         <ul className="portfolio-files" aria-label="Files to include">
@@ -111,17 +111,17 @@ export function ColumnsDialog({ info, onApply, onClose }: { info: PortfolioInfo;
   };
 
   return (
-    <Frame title="Columns and sorting" width={660} action="Apply" valid={fields.every((f) => f.name.trim())} onSubmit={submit} onCancel={onClose}>
+    <Frame title="Columns and sort order" width={660} action="Apply" valid={fields.every((f) => f.name.trim())} onSubmit={submit} onCancel={onClose}>
       {fields.map((f, at) => (
         <div className="portfolio-column" role="group" aria-label={`Column ${at + 1}`} key={f.row}>
           <TextInput label="Column name" isLabelHidden value={f.name} onChange={(name) => change(f.row, { name })} />
-          <Selector label="Holds" isLabelHidden options={KINDS} value={f.kind} onChange={(kind) => change(f.row, { kind: kind as PortfolioFieldKind })} />
+          <Selector label="Content type" isLabelHidden options={KINDS} value={f.kind} onChange={(kind) => change(f.row, { kind: kind as PortfolioFieldKind })} />
           <CheckboxInput label="Shown" value={f.visible} onChange={(visible) => change(f.row, { visible })} />
           <CheckboxInput label="Editable" value={f.editable} onChange={(editable) => change(f.row, { editable })} />
           <span className="portfolio-moves">
             <Button size="sm" label="Up" isDisabled={at === 0} onClick={() => step(at, -1)} />
             <Button size="sm" label="Down" isDisabled={at === fields.length - 1} onClick={() => step(at, 1)} />
-            <Button size="sm" label="Remove" onClick={() => setFields((all) => all.filter((x) => x.row !== f.row))} />
+            <Button size="sm" label="Delete" onClick={() => setFields((all) => all.filter((x) => x.row !== f.row))} />
           </span>
         </div>
       ))}
@@ -138,7 +138,7 @@ export function ColumnsDialog({ info, onApply, onClose }: { info: PortfolioInfo;
           }}
         />
       </div>
-      <Selector label="Sort by" options={[{ value: "", label: "Nothing" }, ...fields.map((f) => ({ value: f.key!, label: f.name }))]} value={by} onChange={setBy} />
+      <Selector label="Sort by" options={[{ value: "", label: "None" }, ...fields.map((f) => ({ value: f.key!, label: f.name }))]} value={by} onChange={setBy} />
       <Selector label="Order" options={[{ value: "up", label: "Ascending" }, { value: "down", label: "Descending" }]} value={ascending ? "up" : "down"} onChange={(value) => setAscending(value === "up")} />
       <Selector
         label="When opened, show"
@@ -158,7 +158,7 @@ export function MoveDialog({ info, moving, onMove, onClose }: { info: PortfolioI
   const options = info.folders.filter((f) => !folderChain(info.folders, f.id).some((x) => moving.includes(x.id))).map((f) => ({ value: String(f.id), label: path(f.id) }));
   return (
     <Frame title="Move to" width={420} action="Move" valid onSubmit={() => onMove(to === "" ? null : Number(to))} onCancel={onClose}>
-      <Selector label="Folder" options={[{ value: "", label: "The top level" }, ...options]} value={to} onChange={setTo} />
+      <Selector label="Folder" options={[{ value: "", label: "Top level" }, ...options]} value={to} onChange={setTo} />
     </Frame>
   );
 }

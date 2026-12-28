@@ -105,7 +105,7 @@ test("plays an embedded sound in place and stops it", async ({ page }) => {
 test("offers another way for a kind it cannot play", async ({ page }) => {
   await open(page);
   await page.getByRole("button", { name: "Play old.wmv" }).click();
-  const note = page.getByRole("alert").filter({ hasText: "cannot play this kind of video" });
+  const note = page.getByRole("alert").filter({ hasText: "cannot play this type of video" });
   await expect(note).toBeVisible();
   const saved = await downloaded(page, () => note.getByRole("button", { name: "Save the clip…" }).click());
   expect(saved.name).toBe("old.wmv");
@@ -117,20 +117,20 @@ test("offers another way for a kind it cannot play", async ({ page }) => {
 test("adds a sound and a video, lists them, plays and saves them", async ({ page }) => {
   const errors = await open(page);
   const choose = async (file: { name: string; mimeType: string; buffer: Buffer }) => {
-    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Choose file…" }).click()]);
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Select file…" }).click()]);
     await chooser.setFiles(file);
   };
 
   await tool(page, /^Add sound…/);
   await choose({ name: "bell.wav", mimeType: "audio/wav", buffer: tone(1) });
-  await dialog(page).getByRole("button", { name: "Drag out its place" }).click();
+  await dialog(page).getByRole("button", { name: "Drag to set the area" }).click();
   await expect(dialog(page)).toHaveCount(0);
   const face = (await page.locator(".viewer .page-face").first().boundingBox())!;
   await page.mouse.move(face.x + face.width * 0.6, face.y + face.height * 0.1);
   await page.mouse.down();
   await page.mouse.move(face.x + face.width * 0.7, face.y + face.height * 0.16, { steps: 5 });
   await page.mouse.up();
-  const list = page.getByRole("list", { name: "Audio and video" });
+  const list = page.getByRole("list", { name: "Video and sound" });
   await expect(list.getByRole("listitem")).toHaveCount(5);
   await expect(list).toContainText("bell.wav");
 
@@ -159,7 +159,7 @@ test("adds a sound and a video, lists them, plays and saves them", async ({ page
   );
   await tool(page, /^Add video…/);
   await choose({ name: "red.webm", mimeType: "video/webm", buffer: webm });
-  await dialog(page).getByRole("button", { name: "Middle of this page" }).click();
+  await dialog(page).getByRole("button", { name: "Center of this page" }).click();
   await expect(list.getByRole("listitem")).toHaveCount(6);
 
   await list.getByRole("button", { name: "Play red.webm from the list" }).click();
@@ -167,7 +167,7 @@ test("adds a sound and a video, lists them, plays and saves them", async ({ page
   await page.keyboard.press("Escape");
 
   await list.getByRole("button", { name: "Options for red.webm" }).click();
-  await dialog(page).getByRole("checkbox", { name: "Play over and over" }).check();
+  await dialog(page).getByRole("checkbox", { name: "Repeat continuously" }).check();
   await dialog(page).getByRole("button", { name: "Apply" }).click();
 
   const saved = await downloaded(page, () => page.keyboard.press("Control+s"));
@@ -194,7 +194,7 @@ test("adds a sound and a video, lists them, plays and saves them", async ({ page
 test("starts by itself only when asked to, stops when left, asks before fetching, and names Flash", async ({ page }) => {
   await open(page);
   await expect(page.getByRole("button", { name: "Play tone.wav" })).toBeVisible();
-  await expect(page.getByText("Flash content — kept in the file, cannot be played")).toBeVisible();
+  await expect(page.getByText("Flash content. The file keeps it, but the program cannot play it.")).toBeVisible();
   await expect(page.locator("audio.media-element")).toHaveCount(0);
 
   await tool(page, /Play clips automatically/);

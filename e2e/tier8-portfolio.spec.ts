@@ -49,7 +49,7 @@ test("makes a portfolio, changes it, and takes files out", async ({ page }) => {
 
   await tools(page, /^Create a portfolio…/);
   await dialog(page).getByLabel("Title").fill("Site files");
-  await chosen(page, () => dialog(page).getByRole("button", { name: "Choose files…" }).click(), [await inner(), file("notes.txt", "Walk the marked paths."), file("data.bin", "12345")]);
+  await chosen(page, () => dialog(page).getByRole("button", { name: "Select files…" }).click(), [await inner(), file("notes.txt", "Walk the marked paths."), file("data.bin", "12345")]);
   await dialog(page).getByRole("button", { name: "Create", exact: true }).click();
 
   // The panel comes up by itself.
@@ -125,7 +125,7 @@ test("makes a portfolio, changes it, and takes files out", async ({ page }) => {
   const names: string[] = [];
   page.on("download", (d) => names.push(d.suggestedFilename()));
   await front(page).getByRole("button", { name: "Extract all…" }).click();
-  await expect(dialog(page)).toContainText("4 files saved");
+  await expect(dialog(page)).toContainText("saved 4 files");
   await dialog(page).getByRole("button", { name: "OK" }).click();
   await expect.poll(() => [...names].sort()).toEqual(["Old - inside.txt", "Old - numbers.bin", "drawing.pdf", "notes.txt"]);
 
@@ -148,9 +148,9 @@ test("makes a portfolio, changes it, and takes files out", async ({ page }) => {
   await dialog(page).getByRole("button", { name: "Delete" }).click();
   await expect(front(page).locator(".portfolio-tile").filter({ hasText: "notes.txt" })).toHaveCount(0);
 
-  await tools(page, /^Make this portfolio an ordinary PDF/);
+  await tools(page, /^Convert this portfolio to an ordinary PDF/);
   await expect(front(page).getByText("This document is not a portfolio.")).toBeVisible();
-  await front(page).getByRole("button", { name: "Make it a portfolio" }).click();
+  await front(page).getByRole("button", { name: "Convert to a portfolio" }).click();
   await expect(front(page).locator(".portfolio-tile, .portfolio-table tbody tr")).toHaveCount(3);
   expect(errors).toEqual([]);
 });
@@ -173,7 +173,7 @@ async function commentsInside(portfolio: Buffer, name: string) {
 async function makeTwo(page: Page) {
   await tools(page, /^Create a portfolio…/);
   await dialog(page).getByLabel("Title").fill("Site files");
-  await chosen(page, () => dialog(page).getByRole("button", { name: "Choose files…" }).click(), [await inner(), file("notes.txt", "Walk the marked paths.")]);
+  await chosen(page, () => dialog(page).getByRole("button", { name: "Select files…" }).click(), [await inner(), file("notes.txt", "Walk the marked paths.")]);
   await dialog(page).getByRole("button", { name: "Create", exact: true }).click();
   await expect(rows(page)).toHaveCount(2, { timeout: 45_000 });
 }
@@ -211,7 +211,7 @@ test("saves a member back into the portfolio", async ({ page }) => {
   const member = page.getByRole("tab", { name: /drawing\.pdf/ });
   await comment(page);
   await saveHere(page);
-  await expect(front(page).getByText(/drawing\.pdf was put back into Site files\.pdf\. The portfolio still has to be saved/)).toBeVisible();
+  await expect(front(page).getByText(/The program saved drawing\.pdf into Site files\.pdf\. You must still save the portfolio/)).toBeVisible();
   await expect(member.getByLabel("Unsaved changes")).toHaveCount(0);
   await expect(home.getByLabel("Unsaved changes")).toBeVisible();
 
@@ -221,7 +221,7 @@ test("saves a member back into the portfolio", async ({ page }) => {
   await page.keyboard.press("Control+z");
   await member.click();
   await saveHere(page);
-  await expect(front(page).getByText(/was put back into Site files\.pdf/)).toBeVisible();
+  await expect(front(page).getByText(/The program saved drawing\.pdf into Site files\.pdf/)).toBeVisible();
 
   await home.click();
   const saved = await downloaded(page, () => saveHere(page));
@@ -255,7 +255,7 @@ test("falls back to Save As when the member cannot go back", async ({ page }) =>
   await expect(row(page, "plan.pdf")).toBeVisible();
   await page.getByRole("tab", { name: /drawing\.pdf/ }).click();
   await saveHere(page);
-  await expect(front(page).getByText(/plan\.pdf was put back into Site files\.pdf/)).toBeVisible();
+  await expect(front(page).getByText(/The program saved plan\.pdf into Site files\.pdf/)).toBeVisible();
   await comment(page);
 
   // Removed from the portfolio meanwhile.
@@ -266,14 +266,14 @@ test("falls back to Save As when the member cannot go back", async ({ page }) =>
   await expect(row(page, "plan.pdf")).toHaveCount(0);
   await page.getByRole("tab", { name: /drawing\.pdf/ }).click();
   await saveHere(page);
-  await expect(dialog(page)).toContainText("drawing.pdf has since been removed from the portfolio");
+  await expect(dialog(page)).toContainText("drawing.pdf was removed from the portfolio");
   await dialog(page).getByRole("button", { name: "Cancel" }).click();
 
   // The portfolio's tab closed: Save As, after which it is a file like any other.
   await page.getByRole("button", { name: "Close Site files.pdf" }).click();
   await dialog(page).getByRole("button", { name: "Don't save" }).click();
   await saveHere(page);
-  await expect(dialog(page)).toContainText("The portfolio it came from has been closed.");
+  await expect(dialog(page)).toContainText("The portfolio that contained this file is closed.");
   await downloaded(page, () => dialog(page).getByRole("button", { name: "Save As…" }).click());
   await downloaded(page, () => saveHere(page));
   await expect(dialog(page)).toHaveCount(0);
@@ -306,7 +306,7 @@ test("offers the first document, and opens it by itself when asked to", async ({
 
   await page.getByRole("tab", { name: /Site files\.pdf/ }).click();
   await front(page).getByRole("button", { name: "Options" }).click();
-  await page.getByRole("menuitemcheckbox", { name: "Open the first document by itself" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Open the first document automatically" }).click();
   await page.keyboard.press("Escape");
   await open();
   await expect(page.getByRole("tab", { name: /drawing\.pdf/ })).toHaveAttribute("aria-selected", "true", { timeout: 45_000 });

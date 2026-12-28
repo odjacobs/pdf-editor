@@ -52,9 +52,9 @@ function cleanName(name: string): string {
 /** A folder's name, held to what extension level 3 allows. */
 function folderName(name: string): string {
   const trimmed = name.trim();
-  if (!trimmed) throw new Error("A folder needs a name");
-  if (trimmed.length > 255) throw new Error("A folder's name can have at most 255 characters");
-  if (/[\\/:*"<>|\p{Cc}]/u.test(trimmed) || trimmed.endsWith(".")) throw new Error('A folder\'s name cannot contain \\ / : * " < > | or end with a full stop');
+  if (!trimmed) throw new Error("The folder must have a name.");
+  if (trimmed.length > 255) throw new Error("A folder name can have a maximum of 255 characters.");
+  if (/[\\/:*"<>|\p{Cc}]/u.test(trimmed) || trimmed.endsWith(".")) throw new Error('A folder name cannot contain \\ / : * " < > | and cannot end with a period.');
   return trimmed;
 }
 
@@ -153,13 +153,13 @@ const folderAt = (s: State, key: string) => folderOf(key, knownFolders(s));
 
 function entryAt(s: State, id: string): Entry {
   const entry = s.list.find((e) => e.id === id);
-  if (!entry || !streamOf(entry.spec)) throw new Error("That file is no longer in the portfolio");
+  if (!entry || !streamOf(entry.spec)) throw new Error("That file is no longer in the portfolio.");
   return entry;
 }
 
 function folderById(s: State, id: number): Folder {
   const folder = s.folders.find((f) => f.id === id);
-  if (!folder) throw new Error("That folder is no longer in the portfolio");
+  if (!folder) throw new Error("That folder is no longer in the portfolio.");
   return folder;
 }
 
@@ -297,7 +297,7 @@ function makeCollection(doc: MuPDF.PDFDocument) {
 
 function collectionOf(doc: MuPDF.PDFDocument): MuPDF.PDFObject {
   const collection = root(doc).get("Collection");
-  if (!collection.isDictionary()) throw new Error("This document is not a portfolio");
+  if (!collection.isDictionary()) throw new Error("This document is not a portfolio.");
   return collection;
 }
 
@@ -391,7 +391,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
       const byId = new Map(entries(ctx.doc()).map((e) => [e.id, e]));
       return ids.map((id) => {
         const stream = byId.has(id) ? streamOf(byId.get(id)!.spec) : null;
-        if (!stream) throw new Error("That file is no longer in the document");
+        if (!stream) throw new Error("That file is no longer in the document.");
         return ctx.toBytes(stream.readStream());
       });
     },
@@ -422,7 +422,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
 
     portfolioRemove: (files, folders = []) =>
       change(
-        folders.length && !files.length ? "Remove folder" : "Remove files",
+        folders.length && !files.length ? "Delete folder" : "Delete files",
         (s) => {
           const gone = new Set(files.map((id) => entryAt(s, id)));
           const doomed = new Set(folders.map((id) => folderById(s, id).id));
@@ -440,7 +440,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
         const entry = entryAt(s, id);
         const folder = folderAt(s, entry.key);
         const wanted = cleanName(name);
-        if (namesIn(s, folder, entry).some((n) => same(n, wanted))) throw new Error(`There is already a file called ${wanted} here`);
+        if (namesIn(s, folder, entry).some((n) => same(n, wanted))) throw new Error(`There is already a file with the name ${wanted} here.`);
         setSpec(s, entry, (spec) => {
           spec.put("F", s.doc.newString(wanted));
           spec.put("UF", s.doc.newString(wanted));
@@ -462,9 +462,9 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
           item.put("Type", "CollectionItem");
           for (const [key, value] of Object.entries(details.values)) {
             const field = fields.get(key);
-            if (!field || !ownValues(field.kind)) throw new Error("No such column");
+            if (!field || !ownValues(field.kind)) throw new Error("The column does not exist.");
             const data = value === null || value === "" ? undefined : itemValue(s.doc, field.kind, value);
-            if (data === null) throw new Error(`${field.name} needs a ${field.kind}`);
+            if (data === null) throw new Error(`${field.name} must have a ${field.kind}.`);
             putValue(s.doc, item, key, data);
           }
           spec.put("CI", item);
@@ -493,7 +493,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
       change("Add folder", (s) => {
         const wanted = folderName(name);
         if (parent !== null) folderById(s, parent);
-        if (s.folders.some((f) => f.parent === parent && same(f.name, wanted))) throw new Error(`There is already a folder called ${wanted} here`);
+        if (s.folders.some((f) => f.parent === parent && same(f.name, wanted))) throw new Error(`There is already a folder with the name ${wanted} here.`);
         if (!s.rootFolder) {
           const top = s.doc.newDictionary();
           top.put("Type", "Folder");
@@ -517,7 +517,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
       change("Rename folder", (s) => {
         const folder = folderById(s, id);
         const wanted = folderName(name);
-        if (s.folders.some((f) => f !== folder && f.parent === folder.parent && same(f.name, wanted))) throw new Error(`There is already a folder called ${wanted} here`);
+        if (s.folders.some((f) => f !== folder && f.parent === folder.parent && same(f.name, wanted))) throw new Error(`There is already a folder with the name ${wanted} here.`);
         folder.name = wanted;
         folder.object.put("Name", s.doc.newString(wanted));
         folder.object.put("ModDate", s.doc.newString(pdfDate(new Date().toISOString())));
@@ -529,9 +529,9 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
         const moving = files.map((id) => entryAt(s, id));
         for (const id of folders) {
           const folder = folderById(s, id);
-          for (let at = to; at !== null; at = folderById(s, at).parent) if (at === id) throw new Error("A folder cannot be moved into itself");
+          for (let at = to; at !== null; at = folderById(s, at).parent) if (at === id) throw new Error("You cannot move a folder into itself.");
           if (folder.parent === to) continue;
-          if (s.folders.some((f) => f !== folder && f.parent === to && same(f.name, folder.name))) throw new Error(`There is already a folder called ${folder.name} there`);
+          if (s.folders.some((f) => f !== folder && f.parent === to && same(f.name, folder.name))) throw new Error(`There is already a folder with the name ${folder.name} there.`);
           folder.parent = to;
           // To the end, so that it still comes after its new parent, with what is in it after it.
           const inside = new Set([id]);
@@ -561,7 +561,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
       return change(
         "Change columns",
         (s) => {
-          if (specs.some((f) => !f.name.trim())) throw new Error("Every column needs a name");
+          if (specs.some((f) => !f.name.trim())) throw new Error("Each column must have a name.");
           const used = new Set([...before.map((f) => f.key), ...specs.flatMap((f) => (f.key ? [f.key] : []))]);
           let next = 1;
           const fields = specs.map((f) => {
@@ -606,7 +606,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
     portfolioSetSort: (sort) =>
       settle("Sort portfolio", (d) => {
         const keys = new Set(schema(d).map((f) => f.key));
-        if (sort.some((by) => !keys.has(by.key))) throw new Error("No such column");
+        if (sort.some((by) => !keys.has(by.key))) throw new Error("The column does not exist.");
         // A collection with no schema of its own is given one, so that the sort names something.
         if (!collectionOf(d).get("Schema").isDictionary()) putSchema(d, USUAL_FIELDS);
         putSort(d, sort);
@@ -637,9 +637,9 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
 
     portfolioMake: () =>
       ctx.edit(
-        "Make portfolio",
+        "Convert to portfolio",
         (d) => {
-          if (root(d).get("Collection").isDictionary()) throw new Error("This document is a portfolio already");
+          if (root(d).get("Collection").isDictionary()) throw new Error("This document is already a portfolio.");
           makeCollection(d);
         },
         false,
@@ -647,7 +647,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
 
     portfolioUnmake: () =>
       ctx.edit(
-        "Make ordinary PDF",
+        "Convert to ordinary PDF",
         (d) => {
           collectionOf(d);
           const s = load(d);
