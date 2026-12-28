@@ -17,7 +17,7 @@ export interface Entry {
 }
 
 /** Parts of the page's workings that a reader would not call comments. */
-const NOT_COMMENTS = new Set(["Widget", "Link", "Popup"]);
+const NOT_COMMENTS = new Set(["Widget", "Link", "Popup", "Screen", "Movie", "RichMedia"]);
 
 /** The annotations a page lists, apart from form fields, links and pop-ups. */
 export function readEntries(page: MuPDF.PDFObject): Entry[] {

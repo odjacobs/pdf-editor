@@ -46,7 +46,7 @@ import { preflightApi } from "./preflight";
 import { actionsApi } from "./actions";
 import { scriptsApi } from "./scripts";
 import { portfolioApi } from "./portfolio";
-import { mediaApi } from "./media";
+import { changeScreenRect, mediaApi } from "./media";
 import { model3dApi } from "./model3d";
 import type { EngineContext } from "./context";
 import type * as MuPDF from "mupdf";
@@ -1412,6 +1412,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
               annot.setVertices(annot.getVertices().map(([x, y]) => [x + dx, y + dy]));
             } else if (changeCallout(page, annot, (points) => points.map(([x, y]) => [x + dx, y + dy]))) {
               // Its box and line have moved together.
+            } else if (changeScreenRect(page, annot, (points) => points.map(([x, y]) => [x + dx, y + dy]))) {
+              // A clip's frame, which MuPDF will not move.
             } else if (annot.hasRect() && !annot.hasQuadPoints()) {
               const [x0, y0, x1, y1] = annot.getRect();
               annot.setRect([x0 + dx, y0 + dy, x1 + dx, y1 + dy]);
@@ -1489,6 +1491,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
               annot.setVertices(scalePoints(vertices, vertices, sx, sy));
             } else if (changeCallout(page, annot, (points) => scalePoints(points, points, sx, sy))) {
               // Its box and line have been scaled together.
+            } else if (changeScreenRect(page, annot, ([a, b]) => [a, [a[0] + (b[0] - a[0]) * sx, a[1] + (b[1] - a[1]) * sy]])) {
+              // A clip's frame, which MuPDF will not resize.
             } else if (annot.hasRect() && !annot.hasQuadPoints()) {
               const [x0, y0, x1, y1] = annot.getRect();
               annot.setRect([x0, y0, x0 + (x1 - x0) * sx, y0 + (y1 - y0) * sy]);

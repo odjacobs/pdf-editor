@@ -1,5 +1,6 @@
 mod batch;
 mod files;
+mod media;
 mod recent;
 mod platform;
 mod sign;
@@ -67,7 +68,9 @@ pub fn run() {
       sign::commands::sign_create_identity,
       sign::commands::sign_forget_identity,
       sign::commands::sign_file,
-      sign::commands::sign_verify
+      sign::commands::sign_verify,
+      media::open_clip,
+      media::read_beside
     ])
     .on_window_event(|window, event| {
       if let tauri::WindowEvent::DragDrop(tauri::DragDropEvent::Drop { paths, position }) = event {
