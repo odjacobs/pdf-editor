@@ -712,7 +712,10 @@ export function convertToStandard(doc: Doc, options: StandardOptions, reopen: (b
   mark(doc, standard, options, now);
   const old = isOld(standard);
   // The older standards know neither packed objects nor the packed index that goes with them.
-  const bytes = doc.saveToBuffer(`garbage=4,compress=yes,objstms=${old ? "no" : "yes"},encrypt=none`).asUint8Array().slice();
+  const buffer = doc.saveToBuffer(`garbage=4,compress=yes,objstms=${old ? "no" : "yes"},encrypt=none`);
+  const bytes = buffer.asUint8Array().slice();
+  // Given back at once: with a file of hundreds of megabytes there is not the room to keep this and read the copy again.
+  buffer.destroy();
   const version = old ? "1.4" : "1.7";
   bytes.set(new TextEncoder().encode(`%PDF-${version}`), 0);
 

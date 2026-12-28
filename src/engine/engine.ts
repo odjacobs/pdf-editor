@@ -1170,7 +1170,13 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       if (pendingSecurity !== undefined) throw new Error("Save the document before converting it: its protection has been changed and not yet saved");
       const copy = openAt(position);
       try {
-        return standards.convertToStandard(copy, options, (bytes) => mupdf.Document.openDocument(bytes, "application/pdf").asPDF()!);
+        // The copy is read back from where it lies, piece by piece: a large one would not fit in the engine's memory a second time.
+        const reopen = (bytes: Uint8Array) => {
+          const file = bytesAccess(bytes);
+          const stream = new mupdf.Stream({ fileSize: () => file.size, read: (memory, offset, length, at) => file.read(memory, offset, length, at), close() {} });
+          return mupdf.Document.openDocument(stream, "application/pdf").asPDF()!;
+        };
+        return standards.convertToStandard(copy, options, reopen);
       } finally {
         copy.destroy();
       }
