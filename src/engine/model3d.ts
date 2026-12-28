@@ -26,6 +26,8 @@ const FITS = ["W", "H", "Min", "Max"] as const;
 /** The largest model taken in: beyond this the document and its undo history would not fit in memory. */
 const LARGEST_MODEL = 256 * 1024 * 1024;
 
+/** What a dictionary or array holds at a place; nothing (rather than a failure) when it is not there to ask. */
+const get = (o: Obj, key: string | number): Obj => (o.isNull() ? o : o.get(key));
 const number = (o: Obj): number | undefined => (o.isNumber() ? o.asNumber() : undefined);
 const name = (o: Obj): string | undefined => (o.isName() ? o.asName() : undefined);
 const text = (o: Obj): string | undefined => (o.isString() ? o.asString() : undefined);
@@ -33,13 +35,13 @@ function numbers(o: Obj, count: number): number[] | undefined {
   if (!o.isArray() || o.length < count) return undefined;
   const out: number[] = [];
   for (let i = 0; i < count; i++) {
-    const n = number(o.get(i));
+    const n = number(get(o, i));
     if (n === undefined || !Number.isFinite(n)) return undefined;
     out.push(n);
   }
   return out;
 }
-const items = (o: Obj): Obj[] => (o.isArray() ? Array.from({ length: o.length }, (_, i) => o.get(i)) : []);
+const items = (o: Obj): Obj[] => (o.isArray() ? Array.from({ length: o.length }, (_, i) => get(o, i)) : []);
 const same = (a: Obj, b: Obj) => a.isIndirect() && b.isIndirect() && a.asIndirect() === b.asIndirect();
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
@@ -47,73 +49,76 @@ const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
 function readProjection(p: Obj): ModelProjection | undefined {
   if (!p.isDictionary()) return undefined;
-  const fit = (key: string) => FITS.find((f) => f === name(p.get(key)));
-  if (name(p.get("Subtype")) === "O") {
-    const binding = name(p.get("OB"));
-    return { kind: "orthographic", scale: number(p.get("OS")) ?? 1, fit: binding === undefined || binding === "Absolute" ? "Absolute" : (fit("OB") ?? "Min") };
+  const fit = (key: string) => FITS.find((f) => f === name(get(p, key)));
+  if (name(get(p, "Subtype")) === "O") {
+    const binding = name(get(p, "OB"));
+    return { kind: "orthographic", scale: number(get(p, "OS")) ?? 1, fit: binding === undefined || binding === "Absolute" ? "Absolute" : (fit("OB") ?? "Min") };
   }
   // A missing field of view is the whole half-space in the standard; no viewer shows that, and 90 is what they use.
-  return { kind: "perspective", fov: number(p.get("FOV")) ?? 90, fit: fit("PS") ?? "W" };
+  return { kind: "perspective", fov: number(get(p, "FOV")) ?? 90, fit: fit("PS") ?? "W" };
 }
 
 function readSection(s: Obj): ModelSection | null {
   if (!s.isDictionary()) return null;
-  const o = s.get("O");
-  const angle = (i: number) => (o.isArray() && i < o.length ? (number(o.get(i)) ?? null) : i === 0 ? null : 0);
+  const o = get(s, "O");
+  const angle = (i: number) => (o.isArray() && i < o.length ? (number(get(o, i)) ?? null) : i === 0 ? null : 0);
   const orientation: ModelSection["orientation"] = [angle(0), angle(1), angle(2)];
   // Exactly one of the three is null; anything else is read as the usual plane facing along x.
   if (orientation.filter((a) => a === null).length !== 1) orientation.splice(0, 3, null, orientation[1] ?? 0, orientation[2] ?? 0);
-  const iv = s.get("IV");
+  const iv = get(s, "IV");
   return {
-    center: (numbers(s.get("C"), 3) as [number, number, number] | undefined) ?? [0, 0, 0],
+    center: (numbers(get(s, "C"), 3) as [number, number, number] | undefined) ?? [0, 0, 0],
     orientation,
-    opacity: clamp01(number(s.get("PO")) ?? 0.5),
+    opacity: clamp01(number(get(s, "PO")) ?? 0.5),
     showIntersection: iv.isBoolean() ? iv.asBoolean() : false,
   };
 }
 
 function readNode(n: Obj): ModelNodeState | null {
-  const called = n.isDictionary() ? text(n.get("N")) : undefined;
+  const called = n.isDictionary() ? text(get(n, "N")) : undefined;
   if (called === undefined) return null;
   const state: ModelNodeState = { name: called };
-  const v = n.get("V");
+  const v = get(n, "V");
   if (v.isBoolean()) state.visible = v.asBoolean();
-  const opacity = number(n.get("O"));
+  const opacity = number(get(n, "O"));
   if (opacity !== undefined) state.opacity = clamp01(opacity);
-  const matrix = numbers(n.get("M"), 12);
+  const matrix = numbers(get(n, "M"), 12);
   if (matrix) state.matrix = matrix;
   return state;
 }
 
+/** The kind a dictionary says it is; nothing for what is not a dictionary. */
+const subtype = (o: Obj) => (o.isDictionary() ? name(get(o, "Subtype")) : undefined);
+
 function readView(v: Obj, n: number): ModelView {
-  const view: ModelView = { name: text(v.get("XN")) || text(v.get("IN")) || `View ${n + 1}` };
-  const internal = text(v.get("IN"));
+  const view: ModelView = { name: text(get(v, "XN")) || text(get(v, "IN")) || `View ${n + 1}` };
+  const internal = text(get(v, "IN"));
   if (internal) view.internalName = internal;
-  const source = name(v.get("MS"));
-  const c2w = numbers(v.get("C2W"), 12);
+  const source = name(get(v, "MS"));
+  const c2w = numbers(get(v, "C2W"), 12);
   if (source === "M" && c2w) view.c2w = c2w;
   else if (source === "U3D") {
-    const path = v.get("U3DPath");
-    const node = text(path) ?? (path.isArray() && path.length ? text(path.get(path.length - 1)) : undefined);
+    const path = get(v, "U3DPath");
+    const node = text(path) ?? (path.isArray() && path.length ? text(get(path, path.length - 1)) : undefined);
     if (node) view.cameraNode = node;
   }
-  const orbit = number(v.get("CO"));
+  const orbit = number(get(v, "CO"));
   if (orbit !== undefined && orbit > 0) view.orbit = orbit;
-  const projection = readProjection(v.get("P"));
+  const projection = readProjection(get(v, "P"));
   if (projection) view.projection = projection;
-  const bg = v.get("BG");
+  const bg = get(v, "BG");
   if (bg.isDictionary()) {
-    const c = numbers(bg.get("C"), 3);
+    const c = numbers(get(bg, "C"), 3);
     // Only RGB backgrounds are allowed there.
     view.background = c ? (c.map(clamp01) as Rgb) : [1, 1, 1];
   }
-  const mode = RENDER_MODES.find((m) => m === name(v.get("RM").get("Subtype")));
+  const mode = RENDER_MODES.find((m) => m === subtype(get(v, "RM")));
   if (mode) view.renderMode = mode;
-  const lighting = LIGHTINGS.find((l) => l === name(v.get("LS").get("Subtype")));
+  const lighting = LIGHTINGS.find((l) => l === subtype(get(v, "LS")));
   if (lighting) view.lighting = lighting;
-  const sections = items(v.get("SA")).map(readSection).filter((s): s is ModelSection => !!s);
+  const sections = items(get(v, "SA")).map(readSection).filter((s): s is ModelSection => !!s);
   if (sections.length) view.sections = sections;
-  if (v.get("NA").isArray()) view.nodes = items(v.get("NA")).map(readNode).filter((s): s is ModelNodeState => !!s);
+  if (get(v, "NA").isArray()) view.nodes = items(get(v, "NA")).map(readNode).filter((s): s is ModelNodeState => !!s);
   return view;
 }
 
@@ -214,9 +219,9 @@ function writeView(d: Doc, view: ModelView): Obj {
 
 /** The first 3D instance of a RichMedia annotation's content; null when it has none (it is sound, video or Flash). */
 function richInstance(annot: Obj): Obj | null {
-  for (const configuration of items(annot.get("RichMediaContent").get("Configurations"))) {
-    for (const instance of items(configuration.get("Instances"))) {
-      if ((name(instance.get("Subtype")) ?? name(configuration.get("Subtype"))) === "3D" && instance.get("Asset").isDictionary()) return instance;
+  for (const configuration of items(get(get(annot, "RichMediaContent"), "Configurations"))) {
+    for (const instance of items(get(configuration, "Instances"))) {
+      if ((name(get(instance, "Subtype")) ?? name(get(configuration, "Subtype"))) === "3D" && get(instance, "Asset").isDictionary()) return instance;
     }
   }
   return null;
@@ -224,7 +229,7 @@ function richInstance(annot: Obj): Obj | null {
 
 /** What kind of model annotation this is, if any. */
 function modelKind(annot: Obj): "3D" | "RichMedia" | null {
-  const subtype = name(annot.get("Subtype"));
+  const subtype = name(get(annot, "Subtype"));
   if (subtype === "3D") return "3D";
   return subtype === "RichMedia" && richInstance(annot) ? "RichMedia" : null;
 }
@@ -232,17 +237,17 @@ function modelKind(annot: Obj): "3D" | "RichMedia" | null {
 /** The stream holding the model's file, and how it says it is stored. */
 function modelStream(annot: Obj, kind: "3D" | "RichMedia"): { stream: Obj | null; format: ModelFormat; fileName?: string } {
   if (kind === "3D") {
-    let stream = annot.get("3DD");
+    let stream = get(annot, "3DD");
     // A reference dictionary stands between the annotation and a stream shared by several.
-    if (stream.isDictionary() && !stream.isStream() && name(stream.get("Type")) === "3DRef") stream = stream.get("3DD");
+    if (stream.isDictionary() && !stream.isStream() && name(get(stream, "Type")) === "3DRef") stream = get(stream, "3DD");
     if (!stream.isStream()) return { stream: null, format: "other" };
-    const subtype = name(stream.get("Subtype"));
+    const subtype = name(get(stream, "Subtype"));
     return { stream, format: subtype === "U3D" || subtype === "PRC" ? subtype : "other" };
   }
-  const asset = richInstance(annot)!.get("Asset");
-  const fileName = text(asset.get("UF")) ?? text(asset.get("F"));
-  const ef = asset.get("EF");
-  const stream = ef.get("F").isStream() ? ef.get("F") : ef.get("UF");
+  const asset = get(richInstance(annot)!, "Asset");
+  const fileName = text(get(asset, "UF")) ?? text(get(asset, "F"));
+  const ef = get(asset, "EF");
+  const stream = get(ef, "F").isStream() ? get(ef, "F") : get(ef, "UF");
   const format: ModelFormat = /\.u3d$/i.test(fileName ?? "") ? "U3D" : /\.prc$/i.test(fileName ?? "") ? "PRC" : "other";
   return { stream: stream.isStream() ? stream : null, format, fileName };
 }
@@ -261,13 +266,13 @@ function formatOf(bytes: Uint8Array): ModelFormat {
  */
 function viewList(annot: Obj, kind: "3D" | "RichMedia"): { views: Obj[]; first: number } {
   if (kind === "RichMedia") {
-    const views = items(annot.get("RichMediaContent").get("Views")).filter((v) => v.isDictionary());
-    const chosen = annot.get("RichMediaSettings").get("Activation").get("View");
+    const views = items(get(get(annot, "RichMediaContent"), "Views")).filter((v) => v.isDictionary());
+    const chosen = get(get(get(annot, "RichMediaSettings"), "Activation"), "View");
     const at = chosen.isDictionary() ? views.findIndex((v) => same(v, chosen)) : -1;
     return { views, first: views.length ? Math.max(0, at) : -1 };
   }
   const { stream } = modelStream(annot, kind);
-  const views = stream ? items(stream.get("VA")).filter((v) => v.isDictionary()) : [];
+  const views = stream ? items(get(stream, "VA")).filter((v) => v.isDictionary()) : [];
   const pick = (v: Obj): number | undefined => {
     if (v.isDictionary()) {
       const at = views.findIndex((known) => same(known, v));
@@ -277,23 +282,23 @@ function viewList(annot: Obj, kind: "3D" | "RichMedia"): { views: Obj[]; first: 
     }
     if (v.isNumber()) return v.asNumber() >= 0 && v.asNumber() < views.length ? Math.floor(v.asNumber()) : undefined;
     if (v.isString()) {
-      const at = views.findIndex((known) => text(known.get("IN")) === v.asString());
+      const at = views.findIndex((known) => text(get(known, "IN")) === v.asString());
       return at >= 0 ? at : undefined;
     }
     if (v.isName()) return v.asName() === "L" ? views.length - 1 : 0;
     return undefined;
   };
-  const first = pick(annot.get("3DV")) ?? (stream ? pick(stream.get("DV")) : undefined) ?? 0;
+  const first = pick(get(annot, "3DV")) ?? (stream ? pick(get(stream, "DV")) : undefined) ?? 0;
   return { views, first: views.length ? Math.min(first, views.length - 1) : -1 };
 }
 
 function readActivation(annot: Obj, kind: "3D" | "RichMedia"): ModelActivation {
   if (kind === "RichMedia") {
-    const settings = annot.get("RichMediaSettings");
-    const on = name(settings.get("Activation").get("Condition"));
-    const off = name(settings.get("Deactivation").get("Condition"));
-    const presentation = settings.get("Activation").get("Presentation");
-    const flag = (key: string, usual: boolean) => (presentation.get(key).isBoolean() ? presentation.get(key).asBoolean() : usual);
+    const settings = get(annot, "RichMediaSettings");
+    const on = name(get(get(settings, "Activation"), "Condition"));
+    const off = name(get(get(settings, "Deactivation"), "Condition"));
+    const presentation = get(get(settings, "Activation"), "Presentation");
+    const flag = (key: string, usual: boolean) => (get(presentation, key).isBoolean() ? get(presentation, key).asBoolean() : usual);
     return {
       activate: on === "PO" ? "page-open" : on === "PV" ? "page-visible" : "click",
       deactivate: off === "PC" ? "page-close" : off === "PI" ? "page-hidden" : "explicit",
@@ -301,10 +306,10 @@ function readActivation(annot: Obj, kind: "3D" | "RichMedia"): ModelActivation {
       navigation: flag("NavigationPane", false),
     };
   }
-  const a = annot.get("3DA");
-  const on = name(a.get("A"));
-  const off = name(a.get("D"));
-  const flag = (key: string, usual: boolean) => (a.get(key).isBoolean() ? a.get(key).asBoolean() : usual);
+  const a = get(annot, "3DA");
+  const on = name(get(a, "A"));
+  const off = name(get(a, "D"));
+  const flag = (key: string, usual: boolean) => (get(a, key).isBoolean() ? get(a, key).asBoolean() : usual);
   return {
     activate: on === "PO" ? "page-open" : on === "PV" ? "page-visible" : "click",
     // A plain 3D annotation stops when its page goes out of view unless it says otherwise.
@@ -315,7 +320,7 @@ function readActivation(annot: Obj, kind: "3D" | "RichMedia"): ModelActivation {
 }
 
 /** A stream's length as stored, without unpacking it. */
-const storedLength = (stream: Obj | null) => (stream ? (number(stream.get("Length")) ?? 0) : 0);
+const storedLength = (stream: Obj | null) => (stream ? (number(get(stream, "Length")) ?? 0) : 0);
 
 export function model3dApi(ctx: EngineContext): Model3dApi {
   /** Load a page and its annotations for `run`; nothing of them is kept afterwards. */
@@ -350,11 +355,11 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
       bounds: [x0, y0, x1, y1],
       format,
       size: storedLength(stream),
-      name: fileName || text(object.get("Contents")) || text(object.get("NM")) || "3D model",
+      name: fileName || text(get(object, "Contents")) || text(get(object, "NM")) || "3D model",
       views: views.map(readView),
       defaultView: first,
       activation: readActivation(object, kind),
-      hasPoster: object.get("AP").get("N").isStream() || object.get("AP").get("N").isDictionary(),
+      hasPoster: get(get(object, "AP"), "N").isStream() || get(get(object, "AP"), "N").isDictionary(),
       richMedia: kind === "RichMedia",
     };
   }
@@ -385,10 +390,10 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
           for (const v of views) list.push(v);
           const chosen = views.length ? views[Math.min(Math.max(first, 0), views.length - 1)] : null;
           if (kind === "RichMedia") {
-            object.get("RichMediaContent").put("Views", list);
-            let settings = object.get("RichMediaSettings");
+            get(object, "RichMediaContent").put("Views", list);
+            let settings = get(object, "RichMediaSettings");
             if (!settings.isDictionary()) object.put("RichMediaSettings", (settings = d.newDictionary()));
-            let activation = settings.get("Activation");
+            let activation = get(settings, "Activation");
             if (!activation.isDictionary()) settings.put("Activation", (activation = d.newDictionary()));
             if (chosen) activation.put("View", chosen);
             else activation.delete("View");
@@ -409,6 +414,18 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
     );
   }
 
+  /** A model's file, unpacked. */
+  function modelData(index: number, id: number): { format: ModelFormat; bytes: Uint8Array } {
+    ctx.checkAllowed("copy");
+    return withPage(index, (_page, annots) => {
+      const { object, kind } = findModel(annots, id);
+      const { stream, format } = modelStream(object, kind);
+      if (!stream) throw new Error("This 3D model's data is missing from the file");
+      const bytes = ctx.toBytes(stream.readStream());
+      return { format: format === "other" ? formatOf(bytes) : format, bytes };
+    });
+  }
+
   const checkIndex = (views: Obj[], index: number) => {
     if (!(Number.isInteger(index) && index >= 0 && index < views.length)) throw new Error("That view no longer exists");
   };
@@ -426,15 +443,15 @@ export function model3dApi(ctx: EngineContext): Model3dApi {
       return out;
     },
 
-    modelData(index, id) {
-      ctx.checkAllowed("copy");
-      return withPage(index, (_page, annots) => {
-        const { object, kind } = findModel(annots, id);
-        const { stream, format } = modelStream(object, kind);
-        if (!stream) throw new Error("This 3D model's data is missing from the file");
-        const bytes = ctx.toBytes(stream.readStream());
-        return { format: format === "other" ? formatOf(bytes) : format, bytes };
-      });
+    modelData,
+
+    modelScene(index, id) {
+      const { format, bytes } = modelData(index, id);
+      return readModel(format, bytes);
+    },
+
+    readModelFile(format, bytes) {
+      return readModel(format, bytes);
     },
 
     insertModel(index, model: NewModel) {

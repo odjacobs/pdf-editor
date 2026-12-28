@@ -1,6 +1,7 @@
 /// Types for 3D models: the U3D and PRC models a document carries, their views, and adding new ones. Lengths are in points; page geometry is in page space
 /// (origin at the page's top-left, y down), as in types.ts. A model's own
 /// space is the file's: right-handed, in whatever units its maker used.
+import type { Scene } from "../model3d/scene";
 import type { DocInfo, Rect, Rgb } from "./types";
 
 /** How a model is stored. "other" is anything else a 3D annotation may hold, which is listed but cannot be shown. */
@@ -154,6 +155,14 @@ export interface Model3dApi {
   documentModels(): ModelInfo[];
   /** A model's file, to be read and drawn. Held to the document's protection as copying is. */
   modelData(page: number, id: number): { format: ModelFormat; bytes: Uint8Array };
+  /**
+   * A model read into a scene to draw: its parts, shapes, materials and pictures.
+   * Throws, with a message fit to show, for a model that cannot be read. Held to the
+   * document's protection as copying is.
+   */
+  modelScene(page: number, id: number): Scene;
+  /** The same of a model file not yet in the document, to show before it is added. */
+  readModelFile(format: "U3D" | "PRC", bytes: Uint8Array): Scene;
   /** Put a model on a page. */
   insertModel(page: number, model: NewModel): DocInfo;
   /** Add a saved view at the end of a model's list; with `makeDefault`, as the one shown first. */
