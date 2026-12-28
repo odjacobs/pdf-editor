@@ -314,7 +314,11 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   const featurePanels = features.flatMap((feature) => feature.panels ?? []);
   const panelLabel = (id: Panel) => (PANELS as Record<string, string>)[id] ?? featurePanels.find((p) => p.id === id)?.label ?? PANELS.pages;
   /** The Tools menu: one feature's rows after another's, with a line between. */
-  const tools = features.filter((feature) => feature.menu.length).flatMap((feature, i) => (i ? [{ type: "divider" as const }, ...feature.menu] : feature.menu));
+  const tools = features
+    .filter((feature) => feature.menu.length)
+    .flatMap((feature, i) => (i ? [{ type: "divider" as const }, ...feature.menu] : feature.menu))
+    // Some rows are ticked, so the others are set in line with them.
+    .map((entry) => ("type" in entry || entry.ticked !== undefined ? entry : { ...entry, padded: true }));
   const certs = useSign({ engine, doc, sign, setError, setTool, goTo: view.goTo, listing: panel === "signatures" });
   const forms = useForms({ engine, doc, run, applyInfo, current, selection, tool, setTool, goTo: view.goTo, listing: panel === "fields" });
   /** Comments are read only while their panel is showing. */
