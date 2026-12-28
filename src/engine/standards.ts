@@ -250,7 +250,7 @@ function fileSpecs(doc: Doc, own = false): Obj[] {
 /** The numbers of the attached files the document says belong to it as a whole. */
 const associated = (doc: Doc): Set<number> => new Set(items(doc.getTrailer().get("Root", "AF")).filter((o) => o.isIndirect()).map((o) => o.asIndirect()));
 
-function look(doc: Doc, standard: Standard, options: Partial<StandardOptions> = {}): Found[] {
+export function look(doc: Doc, standard: Standard, options: Partial<StandardOptions> = {}): Found[] {
   const found: Found[] = [];
   const add = (rule: string, message: string, count: number, rest: Partial<Found> = {}) => void (count > 0 && found.push({ rule, message, count, fixable: !!rest.fix, ...rest }));
   const a = isA(standard);
