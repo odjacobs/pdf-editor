@@ -1,0 +1,28 @@
+/* Clips over the page, the list of them, and the dialogs for adding them. Colors are the ones styles.css takes from the theme. */
+
+.media-box { position: absolute; pointer-events: none; display: grid; place-items: center; container-type: size; }
+.media-box.media-on { z-index: 3; }
+.media-box > * { pointer-events: auto; }
+.media-play { width: min(44px, 80cqmin); height: min(44px, 80cqmin); display: grid; place-items: center; padding: 0; border: 1.5px solid #fff; border-radius: 50%; background: #0009; color: #fff; cursor: pointer; }
+.media-play svg { width: 45%; height: 45%; fill: currentColor; }
+.media-play:hover, .media-play:focus-visible { background: #1668dc; }
+.media-element { display: block; }
+.media-video { width: 100%; height: 100%; background: #000; }
+/* A player for sound needs room for its controls, however small the annotation. */
+.media-audio[controls] { position: absolute; left: 0; bottom: 0; width: max(100%, 260px); }
+.media-stop { position: absolute; top: 2px; right: 2px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%; background: #000a; color: #fff; cursor: pointer; line-height: 1; }
+.media-note { padding: 4px 8px; border-radius: 4px; background: #000c; color: #fff; font-size: 12px; text-align: center; overflow-wrap: anywhere; }
+.media-failed { display: flex; flex-direction: column; gap: 6px; align-items: center; position: absolute; width: max(100%, 260px); box-sizing: border-box; background: var(--color-background-surface, #222); color: var(--text); border: 1px solid var(--border); }
+.media-flash .media-note { pointer-events: none; max-width: 100%; }
+
+.media-list { list-style: none; margin: 0; padding: 0; }
+.media-list li { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+.media-detail { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.media-buttons { display: flex; flex-wrap: wrap; gap: 4px; justify-content: center; }
+.media-list .media-buttons { justify-content: flex-start; margin-top: 4px; }
+.media-dialog { display: flex; flex-direction: column; gap: 10px; }
+.media-file { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.media-placing { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 20; display: flex; gap: 10px; align-items: center; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--color-background-surface, #222); color: var(--text); box-shadow: 0 4px 16px #0004; }
+.media-place { position: absolute; inset: 0; z-index: 4; }
+.media-place > * { position: absolute; inset: 0; touch-action: none; }
+.media-place .place-signature-box { inset: auto; }
