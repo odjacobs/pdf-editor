@@ -11,10 +11,10 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 export function parsePages(text: string, pageCount: number): number[] | string {
   const pages = new Set<number>();
   const parts = text.split(/[,;\s]+/).filter(Boolean);
-  if (!parts.length) return "Enter the pages to extract";
+  if (!parts.length) return "Type the pages to extract";
   for (const part of parts) {
     const match = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(part);
-    if (!match) return `"${part}" is not a page number or a range like 2-5`;
+    if (!match) return `"${part}" is not a page number or a page range, for example 2-5`;
     const from = Number(match[1]);
     const to = Number(match[2] ?? match[1]);
     if (from < 1 || to > pageCount || from > to) {
@@ -66,10 +66,10 @@ export function InsertDialog({ pageCount, initialPage, onDone }: InsertProps) {
         }}
       >
         <DialogHeader title="Insert pages" />
-        <p>Choose where the pages of another PDF should go. You pick the file next.</p>
+        <p>Select the position for the pages of the other PDF. Then select the file.</p>
         <div className="modal-row">
           <Selector
-            label="Where"
+            label="Position"
             options={[
               { value: "after", label: "After page" },
               { value: "before", label: "Before page" },
@@ -85,12 +85,12 @@ export function InsertDialog({ pageCount, initialPage, onDone }: InsertProps) {
               width={130}
               value={page}
               onChange={setPage}
-              status={valid ? undefined : { type: "error", message: `Enter 1 to ${pageCount}` }}
+              status={valid ? undefined : { type: "error", message: `Type a number from 1 to ${pageCount}` }}
             />
           )}
         </div>
         <div className="modal-buttons">
-          <Button type="submit" variant="primary" label="Choose PDF…" isDisabled={!valid} />
+          <Button type="submit" variant="primary" label="Select PDF…" isDisabled={!valid} />
           <Button label="Cancel" onClick={() => onDone(null)} />
         </div>
       </form>
@@ -123,7 +123,7 @@ export function ExtractDialog({ pageCount, initialPages, onDone }: ExtractProps)
       >
         <DialogHeader title="Extract pages" />
         <p>
-          The pages are saved as a new PDF; this document is not changed. It has {pageCount}{" "}
+          The program saves the pages as a new PDF. This document does not change. It has {pageCount}{" "}
           {pageCount === 1 ? "page" : "pages"}.
         </p>
         <TextInput

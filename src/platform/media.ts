@@ -32,7 +32,7 @@ export const canReadBeside = (handle?: FileHandle) => native(handle) !== null;
  */
 export async function readBeside(handle: FileHandle | undefined, path: string): Promise<Uint8Array> {
   const file = native(handle);
-  if (!file) throw new Error("A file beside the document cannot be reached from here");
+  if (!file) throw new Error("The program cannot read a file next to the document from here");
   const { invoke } = await import("@tauri-apps/api/core");
   return new Uint8Array(await invoke<ArrayBuffer>("read_beside", { id: file.id, path }));
 }

@@ -145,9 +145,9 @@ export function useAnnotations({
     try {
       content = await readClipboard();
     } catch {
-      return setError(`The clipboard could not be read. Press ${shortcut("Ctrl+V")} instead.`);
+      return setError(`The program cannot read the clipboard. Press ${shortcut("Ctrl+V")}.`);
     }
-    if (!content) return setError("There is no text or picture on the clipboard to paste");
+    if (!content) return setError("The clipboard has no text or image to paste");
     await ("text" in content ? pasteText(content.text) : pasteImage(content.image));
   };
 
@@ -159,7 +159,7 @@ export function useAnnotations({
       try {
         bitmap = await createImageBitmap(picture);
       } catch {
-        throw new Error("The picture on the clipboard is not one this app can read");
+        throw new Error("The program cannot read the image on the clipboard");
       }
       const { width: w, height: h } = bitmap;
       // PDFs hold PNG and JPEG data; anything else is redrawn as a PNG.
@@ -169,7 +169,7 @@ export function useAnnotations({
         [canvas.width, canvas.height] = [w, h];
         canvas.getContext("2d")!.drawImage(bitmap, 0, 0);
         png = await new Promise<Blob>((resolve, reject) =>
-          canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The picture could not be converted"))), "image/png"),
+          canvas.toBlob((b) => (b ? resolve(b) : reject(new Error("The program cannot convert the image"))), "image/png"),
         );
       }
       bitmap.close();
@@ -243,8 +243,8 @@ export function useAnnotations({
         if (!font) {
           throw new Error(
             isDesktop
-              ? `No installed font could be found for: ${chars}`
-              : `These characters need a system font, which only the desktop app can use: ${chars}`,
+              ? `The program cannot find an installed font for: ${chars}`
+              : `A system font is necessary for these characters. Only the desktop program can use system fonts: ${chars}`,
           );
         }
         tried.push(font.file);
@@ -293,7 +293,7 @@ export function useAnnotations({
       const choice = await dialogs.choose({
         title: "Flatten document",
         message:
-          "Make every annotation and form field a permanent part of its page? They can no longer be edited afterwards.",
+          "Make all comments and form fields a permanent part of their pages? After this, you cannot change them.",
         buttons: [
           { id: "flatten", label: "Flatten", kind: "destructive" },
           { id: "cancel", label: "Cancel" },

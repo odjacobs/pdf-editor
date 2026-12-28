@@ -18,7 +18,7 @@ export function decimalPlaces(value: number): number {
  * other way count against the rest.
  */
 export function measure(kind: MeasureKind, points: Point[], scale: MeasureScale): { value: number; label: string } {
-  if (!(scale.pointsPerUnit > 0 && Number.isFinite(scale.pointsPerUnit))) throw new Error("A scale must be more than zero");
+  if (!(scale.pointsPerUnit > 0 && Number.isFinite(scale.pointsPerUnit))) throw new Error("The scale must be more than zero");
   let sum = 0;
   if (kind === "area") {
     points.forEach(([x, y], i) => {

@@ -224,7 +224,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     const pdf = opened.asPDF();
     if (!pdf) {
       opened.destroy();
-      throw new Error("Only PDF files are supported");
+      throw new Error("The program can open only PDF files");
     }
     // Asked once, and before any password is tried: asking again afterwards spoils MuPDF's key.
     const needed = pdf.needsPassword();
@@ -269,21 +269,21 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
   }
 
   const WORDS: Record<security.EditKind, string> = {
-    content: "changing its content",
-    comments: "commenting",
-    "form-fill": "filling in its form",
-    "form-design": "changing its form",
-    pages: "changing its pages",
-    sign: "signing",
-    copy: "copying from it",
-    print: "printing",
+    content: "change its content",
+    comments: "add or change comments",
+    "form-fill": "fill its form",
+    "form-design": "change its form",
+    pages: "change its pages",
+    sign: "sign it",
+    copy: "copy its content",
+    print: "print it",
   };
 
   /** Refuse a change that the document's protection does not allow its reader. */
   function checkAllowed(kind: security.EditKind) {
     if (!access.needed && access.result === undefined && !requireDoc().getTrailer().get("Encrypt").isDictionary()) return;
     if (!security.may(securityNow(), security.needs(kind))) {
-      throw new Error(`This document is protected, and ${WORDS[kind]} is not allowed. With its permissions password (Protect, Protect with a password) that can be lifted.`);
+      throw new Error(`The document has protection. You cannot ${WORDS[kind]}. To remove this limit, type the permissions password (Protect > Protect with a password).`);
     }
   }
 
@@ -432,7 +432,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
 
   function findAnnot(annots: MuPDF.PDFAnnotation[], id: number): MuPDF.PDFAnnotation {
     const annot = annots.find((a) => annotId(a) === id);
-    if (!annot) throw new Error("That annotation no longer exists");
+    if (!annot) throw new Error("That comment no longer exists");
     return annot;
   }
 
@@ -630,9 +630,9 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
 
   function checkIndices(indices: number[], count: number): number[] {
     const unique = [...new Set(indices)].sort((a, b) => a - b);
-    if (!unique.length) throw new Error("No pages given");
+    if (!unique.length) throw new Error("The request has no pages");
     if (unique.some((i) => !Number.isInteger(i) || i < 0 || i >= count)) {
-      throw new Error("Page number out of range");
+      throw new Error("The page number is out of range");
     }
     return unique;
   }
@@ -647,7 +647,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
   function toAccess(source: DocSource): { access: RandomAccess; inMemory: boolean } {
     if (source instanceof Uint8Array) return { access: bytesAccess(source), inMemory: true };
     if ("read" in source) return { access: source, inMemory: false };
-    throw new Error("This kind of file source has to be opened through the engine worker");
+    throw new Error("The engine worker must open this kind of file source");
   }
 
   /** What the features kept in files of their own are lent (see context.ts). */
@@ -664,7 +664,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       const pdf = opened.asPDF();
       if (!pdf) {
         opened.destroy();
-        throw new Error("Only PDF files are supported");
+        throw new Error("The program can open only PDF files");
       }
       if ((pdf.needsPassword() || password) && !pdf.authenticatePassword(password ?? "")) {
         pdf.destroy();
@@ -730,7 +730,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         "Remove hidden information",
         (d) => {
           removed = sanitize.remove(d, kinds);
-          if (!Object.values(removed).some((n) => n)) throw new Error("Nothing of that kind was found to remove");
+          if (!Object.values(removed).some((n) => n)) throw new Error("The program found no data of that kind to remove");
         },
         true,
         sanitize.REMOVAL_LEAVES_TRACES,
@@ -768,7 +768,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
           // Any drawing a mark touches goes whole: MuPDF cannot cut one, and a
           // drawing left in the file under the fill could be uncovered again.
           applied = redact.apply(d, pages, { lineArt: "touched" });
-          if (!applied.applied) throw new Error("Nothing is marked for redaction");
+          if (!applied.applied) throw new Error("There are no redaction marks");
           leftBehind = redact.verify(d, applied);
         },
         false,
@@ -791,7 +791,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
 
     prepareSignature(request) {
       requireDoc();
-      if (position !== savedAt || pendingSecurity !== undefined) throw new Error("Save the document before signing it");
+      if (position !== savedAt || pendingSecurity !== undefined) throw new Error("Save the document first. Then sign it.");
       // A signature covers the file byte for byte, so the engine has to hold
       // exactly what is on disk. A small document is held as it was opened,
       // with its changes beside it, while its file was written afresh: take
@@ -827,7 +827,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
 
     abandonSignature() {
       requireDoc();
-      if (!position || steps[position - 1].name !== "Sign") throw new Error("There is no unfinished signature to take back");
+      if (!position || steps[position - 1].name !== "Sign") throw new Error("There is no incomplete signature to remove");
       api.undo();
       steps.length = position;
       const sections = steps.slice(0, position).map((s) => s.section!);
@@ -866,7 +866,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
 
     setSecurity(settings) {
       requireDoc();
-      if (!securityNow().fullAccess) throw new Error("The document's protection can only be changed with its permissions password");
+      if (!securityNow().fullAccess) throw new Error("You can change the protection of the document only with its permissions password");
       if (settings) {
         const problems = security.checkSettings(settings);
         if (problems.length) throw new Error(problems[0]);
@@ -899,7 +899,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         // A rewritten file numbers its objects afresh, and layers are known by those numbers.
         layerChoices.clear();
       } else {
-        if (next.access.size < baseSize) throw new Error("The file on disk is shorter than the document that was opened");
+        if (next.access.size < baseSize) throw new Error("The file on disk is shorter than the document that you opened");
         base = next.access;
       }
       reload();
@@ -911,13 +911,13 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       const d = requireDoc();
       const known = pageCache ? pageCache[index] : index >= 0 && index < d.countPages() ? pageSize(d, index) : undefined;
       const { width: w, height: h } = known ?? { width: 0, height: 0 };
-      if (!w) throw new Error("Page number out of range");
+      if (!w) throw new Error("The page number is out of range");
       const width = Math.max(1, Math.round(w * scale));
       const height = Math.max(1, Math.round(h * scale));
       const [left, top, right, bottom] = area
         ? [Math.max(0, area[0]), Math.max(0, area[1]), Math.min(width, area[2]), Math.min(height, area[3])]
         : [0, 0, width, height];
-      if (right <= left || bottom <= top) throw new Error("Nothing of the page is in the area to draw");
+      if (right <= left || bottom <= top) throw new Error("The area to draw contains no part of the page");
       const list = displayList(index);
       // Draw onto an RGBA pixmap pre-filled with white so the result is fully
       // opaque and can be handed straight to canvas ImageData.
@@ -953,7 +953,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     deletePages(indices) {
       return edit("Delete pages", (d) => {
         const targets = checkIndices(indices, d.countPages());
-        if (targets.length >= d.countPages()) throw new Error("Cannot delete every page");
+        if (targets.length >= d.countPages()) throw new Error("You cannot delete all the pages");
         for (const index of targets.reverse()) d.deletePage(index);
       }, true, true);
     },
@@ -962,7 +962,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       return edit("Move pages", (d) => {
         const count = d.countPages();
         const moving = checkIndices(indices, count);
-        if (!Number.isInteger(to) || to < 0 || to > count) throw new Error("Page number out of range");
+        if (!Number.isInteger(to) || to < 0 || to > count) throw new Error("The page number is out of range");
         const staying = [];
         for (let i = 0; i < count; i++) if (!moving.includes(i)) staying.push(i);
         const slot = staying.filter((i) => i < to).length;
@@ -975,7 +975,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       try {
         return edit("Insert pages", (d) => {
           if (!Number.isInteger(at) || at < 0 || at > d.countPages()) {
-            throw new Error("Page number out of range");
+            throw new Error("The page number is out of range");
           }
           organize.appendDocument(d, source, at, { bookmarks: !!bookmarks, name: bookmarks?.name });
         });
@@ -1134,7 +1134,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       requireDoc();
       // The smaller copy is a changed copy, and it would be written with the protection the file has now, not one still waiting to be saved.
       checkAllowed("content");
-      if (pendingSecurity !== undefined) throw new Error("Save the document before making a smaller copy of it: its protection has been changed and not yet saved");
+      if (pendingSecurity !== undefined) throw new Error("Save the document first. Its protection changed after the last save. Then create the smaller copy.");
       const measure = (bytes: Uint8Array) => {
         const d = mupdf.Document.openDocument(bytes, "application/pdf").asPDF()!;
         try {
@@ -1172,8 +1172,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       requireDoc();
       // These standards allow no protection, so the copy has none: that is for whoever may take the protection off.
       const now = securityNow();
-      if (now.encrypted && !now.fullAccess) throw new Error("This document is protected, and a copy without its protection can only be made with its permissions password (Protect, Protect with a password)");
-      if (pendingSecurity !== undefined) throw new Error("Save the document before converting it: its protection has been changed and not yet saved");
+      if (now.encrypted && !now.fullAccess) throw new Error("The document has protection. To create a copy without protection, type the permissions password (Protect > Protect with a password).");
+      if (pendingSecurity !== undefined) throw new Error("Save the document first. Its protection changed after the last save.");
       const copy = openAt(position);
       try {
         // The copy is read back from where it lies, piece by piece: a large one would not fit in the engine's memory a second time.
@@ -1265,7 +1265,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
           result = fdf ? importFdf(d, bytes) : importXfdf(d, new TextDecoder().decode(bytes));
           // Nothing taken in: no undo step for it.
           if (!result.added && !result.fieldsSet) {
-            throw new Error(`Nothing in that file could be added${result.skipped.length ? `: ${result.skipped[0]}` : ": it holds no comments or form values"}`);
+            throw new Error(`Nothing in that file could be added${result.skipped.length ? `: ${result.skipped[0]}` : ": it has no comments or form values"}`);
           }
         },
         false,
@@ -1279,7 +1279,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         (d) =>
           withPage(index, (page, annots) => {
             const parent = findAnnot(annots, id);
-            if (!readEntries(page.getObject()).some((e) => e.id === id)) throw new Error("That cannot be replied to");
+            if (!readEntries(page.getObject()).some((e) => e.id === id)) throw new Error("You cannot reply to that item");
             const reply = createAnnot(page, "Text");
             try {
               reply.setRect(parent.getBounds());
@@ -1424,7 +1424,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
               const [x0, y0, x1, y1] = annot.getRect();
               annot.setRect([x0 + dx, y0 + dy, x1 + dx, y1 + dy]);
             } else {
-              throw new Error("This kind of annotation cannot be moved");
+              throw new Error("You cannot move this kind of comment");
             }
             changed(page, annot);
           }),
@@ -1449,13 +1449,13 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
             }
             if (patch.opacity !== undefined) annot.setOpacity(Math.min(Math.max(patch.opacity, 0), 1));
             if (patch.borderWidth !== undefined) {
-              if (!annot.hasBorder()) throw new Error("This kind of annotation has no border");
+              if (!annot.hasBorder()) throw new Error("This kind of comment has no border");
               annot.setBorderWidth(Math.max(0, patch.borderWidth));
             }
             if (patch.fill !== undefined) {
               if (annot.getType() === "FreeText") annot.setColor(patch.fill ?? []);
               else if (annot.hasInteriorColor()) annot.setInteriorColor(patch.fill ?? []);
-              else if (patch.fill) throw new Error("This kind of annotation cannot be filled");
+              else if (patch.fill) throw new Error("You cannot fill this kind of comment");
             }
             if (patch.author !== undefined) putText(d, annot.getObject(), "T", patch.author);
             if (patch.subject !== undefined) putText(d, annot.getObject(), "Subj", patch.subject);
@@ -1478,7 +1478,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     },
 
     resizeAnnotation(index, id, sx, sy) {
-      if (!(sx > 0 && sy > 0)) throw new Error("Invalid size");
+      if (!(sx > 0 && sy > 0)) throw new Error("The size is incorrect");
       return edit(
         "Resize annotation",
         () =>
@@ -1503,7 +1503,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
               const [x0, y0, x1, y1] = annot.getRect();
               annot.setRect([x0, y0, x0 + (x1 - x0) * sx, y0 + (y1 - y0) * sy]);
             } else {
-              throw new Error("This kind of annotation cannot be resized");
+              throw new Error("You cannot resize this kind of comment");
             }
             remeasure(page, annot);
             changed(page, annot);
@@ -1523,7 +1523,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
           // The field's own scripts may change the value on its way in.
           widget.setTextValue(formRun.checkBeforeSet(requireDoc(), widget.getName(), value));
         } else if (widget.isChoice()) widget.setChoiceValue(formRun.checkBeforeSet(requireDoc(), widget.getName(), value));
-        else throw new Error("This kind of form field cannot be typed into");
+        else throw new Error("You cannot type in this kind of form field");
       });
     },
 
@@ -1534,7 +1534,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         id,
         (widget) => {
           if (!widget.isCheckbox() && !widget.isRadioButton()) {
-            throw new Error("This kind of form field cannot be checked");
+            throw new Error("You cannot select this kind of form field");
           }
           widget.toggle();
         },
@@ -1559,7 +1559,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     },
 
     updateFields(page, changes) {
-      if (!changes.length) throw new Error("No change given");
+      if (!changes.length) throw new Error("The request has no change");
       const moves = changes.every((c) => Object.keys(c.patch).every((k) => k === "bounds"));
       const scripts = changes.some((c) => "format" in c.patch || "calculation" in c.patch || "name" in c.patch || "defaultValue" in c.patch);
       return editForm(
@@ -1701,7 +1701,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
           // Nothing changed: no undo step for it.
           if (!result.replaced) {
             const first = result.skipped[0];
-            throw new Error(first ? `Nothing was replaced: “${first.match}” on page ${first.page + 1} ${first.reason}` : "Nothing was found to replace");
+            throw new Error(first ? `The program replaced nothing: “${first.match}” on page ${first.page + 1} ${first.reason}` : "The program found no text to replace");
           }
         },
         false,

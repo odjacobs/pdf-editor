@@ -395,7 +395,7 @@ export function CommentsPanel({ comments, source, selected, onSelect, author }: 
   let status = "";
   // A single stretch of pages is read too quickly to be worth announcing.
   if (loading && (!total || pageCount > STRETCH)) {
-    status = `Loading… ${pagesDone.toLocaleString()} of ${plural(pageCount, "page")}`;
+    status = `Page ${pagesDone.toLocaleString()} of ${pageCount.toLocaleString()}`;
   } else if (total) {
     status = filtered
       ? `${list.comments.toLocaleString()} of ${plural(total, "comment")} on ${onPages}`
@@ -443,16 +443,16 @@ export function CommentsPanel({ comments, source, selected, onSelect, author }: 
       </div>
       {/* Announced once as loading starts and once as it ends, not at every stretch. */}
       <div className="comments-announce" role="status">
-        {loading && pageCount > STRETCH ? "Loading comments…" : status}
+        {loading && pageCount > STRETCH ? "The program reads the comments…" : status}
       </div>
       {error !== null && (
         <p className="comments-note comments-error" role="alert">
-          The comments could not be read: {error}
+          The program cannot read the comments: {error}
         </p>
       )}
       {failed !== null && (
         <p className="comments-note comments-error" role="alert">
-          That did not work: {failed}
+          The action failed: {failed}
         </p>
       )}
       {!total && !loading && error === null && <p className="comments-note">This document has no comments.</p>}

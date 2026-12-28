@@ -30,11 +30,11 @@ export function AttachmentsPanel({ engine, revision, onSave }: Props) {
   if (error) {
     return (
       <p className="panel-note panel-error" role="alert">
-        The attachments could not be read: {error}
+        The program cannot read the attachments: {error}
       </p>
     );
   }
-  if (!data) return <p className="panel-note" role="status">Loading attachments…</p>;
+  if (!data) return <p className="panel-note" role="status">The program reads the attachments…</p>;
   if (!data.length) return <p className="panel-note">This document has no attachments.</p>;
 
   return (
@@ -86,7 +86,7 @@ function AttachmentRow({ engine, file, onSave }: { engine: EngineClient; file: A
       <Button size="sm" label="Save" aria-label={`Save ${file.name}`} isLoading={busy} onClick={() => void save()} />
       {error && (
         <p className="panel-error panel-file-error" role="alert">
-          Not saved: {error}
+          The program did not save the file: {error}
         </p>
       )}
     </li>

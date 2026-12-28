@@ -67,7 +67,7 @@ describe("page tools", () => {
     expect(engine.insertPdf(fixture("form.pdf"), 1).pages).toHaveLength(5);
     const extracted = validatePdf(engine.extractPages([0, 2]));
     expect(order(extracted.text)).toEqual([6, 1]);
-    expect(() => engine.deletePages([0, 1, 2, 3, 4])).toThrow("Cannot delete every page");
+    expect(() => engine.deletePages([0, 1, 2, 3, 4])).toThrow("You cannot delete all the pages");
     expect(() => engine.rotatePages([9], 90)).toThrow("out of range");
   });
 

@@ -83,7 +83,7 @@ export const canOpen = (address: string) => /^(https?:\/\/|mailto:)/i.test(addre
 /** Open a web or mail address in the user's browser or mail program. The caller asks the user first. */
 export async function openExternal(address: string): Promise<void> {
   const url = address.trim();
-  if (!canOpen(url)) throw new Error("This kind of link cannot be opened");
+  if (!canOpen(url)) throw new Error("The program cannot open this kind of link");
   if (isDesktop) {
     const { invoke } = await import("@tauri-apps/api/core");
     return void (await invoke("plugin:opener|open_url", { url }));

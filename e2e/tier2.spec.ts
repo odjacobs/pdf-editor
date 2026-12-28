@@ -72,7 +72,7 @@ test("a note is listed with its author, answered, edited and deleted from the li
   await showComments(page);
   await expect(page.locator(".comments-panel")).toContainText("This document has no comments.");
 
-  await tool(page, "Note");
+  await tool(page, "Sticky note");
   await click(page, 400, 300);
   await type(page, "Check this count");
   await expect(status(page)).toHaveText("1 comment on 1 page");
@@ -129,7 +129,7 @@ test("each markup tool leaves its kind of comment on the page", async ({ page })
   await expect(page.locator(".annot-layer .draft-corner")).toHaveCount(0);
   await count(3);
 
-  await tool(page, "Note", "Callout");
+  await tool(page, "Sticky note", "Callout");
   await drag(page, [200, 138], [330, 200]);
   await type(page, "This line");
   await count(4);
@@ -206,7 +206,7 @@ test("measuring gives lengths and areas to the scale chosen", async ({ page }) =
 test("a file is pinned to the page", async ({ page }) => {
   const errors = await open(page);
   await showComments(page);
-  await tool(page, "Note", "Attach file");
+  await tool(page, "Sticky note", "Attach file");
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), click(page, 450, 600)]);
   await chooser.setFiles({ name: "counts.txt", mimeType: "text/plain", buffer: Buffer.from("A1 40\nB7 12\n") });
   await expect(status(page)).toHaveText("1 comment on 1 page");
@@ -217,7 +217,7 @@ test("a file is pinned to the page", async ({ page }) => {
 test("comments go out as XFDF and a summary, and come back into a clean copy", async ({ page }) => {
   const errors = await open(page);
   await setName(page, "Robin");
-  await tool(page, "Note");
+  await tool(page, "Sticky note");
   await click(page, 400, 300);
   await type(page, "Is <b>this</b> right & proper?");
   await tool(page, "Highlight");
@@ -292,11 +292,11 @@ test("a comment picked in the list is shown and selected on its page", async ({ 
   await expect(page.locator(".annot-hit.selected")).toBeVisible();
   // Selected, it can be made see-through from the color button.
   await page.getByRole("button", { name: "Color and thickness" }).click();
-  const solid = page.getByRole("combobox", { name: "How solid the selected annotation is" });
+  const solid = page.getByRole("combobox", { name: "Opacity of the selected comment" });
   await solid.click();
-  await page.getByRole("option", { name: "50% solid" }).click();
+  await page.getByRole("option", { name: "50% opacity" }).click();
   await expect(page.locator(".app:not([data-behind]) .status")).toContainText("(unsaved)");
-  await expect(solid).toContainText("50% solid");
+  await expect(solid).toContainText("50% opacity");
   // And its line made heavier.
   const thickness = page.getByRole("combobox", { name: "Line thickness for drawing tools" });
   await expect(thickness).toContainText("2 pt");

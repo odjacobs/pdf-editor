@@ -45,7 +45,7 @@ function get(url: string): Uint8Array {
   request.open("GET", url, false);
   request.responseType = "arraybuffer";
   request.send();
-  if (request.status !== 200) throw new Error(`The file could not be read (${request.status})`);
+  if (request.status !== 200) throw new Error(`The program cannot read the file (${request.status})`);
   return new Uint8Array(request.response as ArrayBuffer);
 }
 

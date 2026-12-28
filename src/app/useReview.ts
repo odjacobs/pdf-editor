@@ -17,8 +17,8 @@ const POINTS_PER_INCH = 72;
 /** Scales the measuring tools offer: what a length on the page is given in. */
 export const SCALES: { label: string; scale: MeasureScale }[] = [
   { label: "Inches on the page", scale: DEFAULT_SCALE },
-  { label: "Millimetres on the page", scale: { pointsPerUnit: POINTS_PER_INCH / 25.4, unit: "mm" } },
-  { label: "Centimetres on the page", scale: { pointsPerUnit: POINTS_PER_INCH / 2.54, unit: "cm" } },
+  { label: "Millimeters on the page", scale: { pointsPerUnit: POINTS_PER_INCH / 25.4, unit: "mm" } },
+  { label: "Centimeters on the page", scale: { pointsPerUnit: POINTS_PER_INCH / 2.54, unit: "cm" } },
   { label: "Points", scale: { pointsPerUnit: 1, unit: "pt" } },
 ];
 
@@ -69,7 +69,7 @@ export function useReview({ engine, dialogs, doc, run, setError, applyInfo, sele
   const askAuthor = async () => {
     const name = await dialogs.askText({
       title: "Your name",
-      message: "Comments you add carry this name, so that others can tell whose they are. It is saved in the files you comment on.",
+      message: "Your comments show this name. Other persons can then identify your comments. The program saves the name in each file where you add comments.",
       label: "Your name",
       initial: author,
     });
@@ -123,7 +123,7 @@ export function useReview({ engine, dialogs, doc, run, setError, applyInfo, sele
     run(async () => {
       if (!doc) return;
       const pages = await allComments(doc.pages.length);
-      if (!pages.length) return setError("This document has no comments to summarize");
+      if (!pages.length) return setError("This document has no comments for a summary");
       await save(commentSummary(pages, doc.name), `${baseName(doc.name)} comments.html`);
     });
 
@@ -152,7 +152,7 @@ export function useReview({ engine, dialogs, doc, run, setError, applyInfo, sele
         message:
           parts.join(", ") +
           (skipped.length
-            ? `. ${skipped.length} left out: ${skipped.slice(0, 5).join("; ")}${skipped.length > 5 ? "; and more" : ""}`
+            ? `. Not imported (${skipped.length}): ${skipped.slice(0, 5).join(". ")}${skipped.length > 5 ? ". There are more items." : ""}`
             : "."),
         buttons: [{ id: "ok", label: "OK", kind: "primary" }],
       });
@@ -167,7 +167,7 @@ export function useReview({ engine, dialogs, doc, run, setError, applyInfo, sele
     if (file.size > BIG_ATTACHMENT) {
       const choice = await dialogs.choose({
         title: "Attach this file?",
-        message: `${file.name} is ${Math.round(file.size / 1024 / 1024)} MB. All of it is copied into the PDF, which grows by that much.`,
+        message: `${file.name} is ${Math.round(file.size / 1024 / 1024)} MB. The program copies the full file into the PDF. The PDF becomes larger by that amount.`,
         buttons: [
           { id: "attach", label: "Attach", kind: "primary" },
           { id: "cancel", label: "Cancel" },
@@ -184,14 +184,14 @@ export function useReview({ engine, dialogs, doc, run, setError, applyInfo, sele
   const askScale = async () => {
     const typed = await dialogs.askText({
       title: "Measurement scale",
-      message: "What does one inch on the page stand for? Give a number and a unit, such as 10 ft or 2.5 m.",
+      message: "What length does one inch on the page show? Type a number and a unit, for example 10 ft or 2.5 m.",
       label: "One inch on the page is",
       initial: `${+(POINTS_PER_INCH / scale.pointsPerUnit).toFixed(4)} ${scale.unit}`,
     });
     if (typed === null) return;
     const parsed = parseScale(typed);
     if (parsed) setScale(parsed);
-    else setError(`“${typed.slice(0, 40)}” is not a scale: give a number and a unit, such as 10 ft`);
+    else setError(`“${typed.slice(0, 40)}” is not a scale. Type a number and a unit, for example 10 ft.`);
   };
 
   return { author, askAuthor, source, saveSummary, exportComments, importComments, attachAt, scale, setScale, askScale };

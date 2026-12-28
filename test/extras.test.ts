@@ -58,8 +58,8 @@ describe("attachments", () => {
     expect(new TextDecoder().decode(attachmentBytes(doc, list[2].id))).toBe("hello");
     // The ids still work after another save.
     expect(attachmentBytes(reopen(doc), list[0].id)).toEqual(binary);
-    expect(() => attachmentBytes(doc, "file:0:nothing")).toThrow("not found");
-    expect(() => attachmentBytes(doc, "annot:999999")).toThrow("not found");
+    expect(() => attachmentBytes(doc, "file:0:nothing")).toThrow("cannot find the attachment");
+    expect(() => attachmentBytes(doc, "annot:999999")).toThrow("cannot find the attachment");
   });
 
   it("follows Kids, allows missing entries and skips damaged ones", () => {
@@ -150,7 +150,7 @@ const idOf = (doc: Doc, name: string) => layers(doc).find((l) => l.name === name
 describe("layers", () => {
   it("is empty for a document without any", () => {
     expect(layers(sample())).toEqual([]);
-    expect(() => setLayerVisible(sample(), 0, true)).toThrow("No such layer");
+    expect(() => setLayerVisible(sample(), 0, true)).toThrow("The layer does not exist");
   });
 
   it("lists layers with their names and initial state", () => {

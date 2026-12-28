@@ -91,7 +91,7 @@ test("search finds text, marks it on the page and steps through the results", as
 
   await box.fill("PALLET");
   await page.getByRole("button", { name: "Match case" }).click();
-  await expect(page.locator(".search-status")).toHaveText("No results");
+  await expect(page.locator(".search-status")).toHaveText("The program found no results");
   expect(errors).toEqual([]);
 });
 
@@ -198,7 +198,7 @@ test("pages can be shown two across, one at a time, fitted and turned", async ({
   await expect(pageNumber(page)).toHaveValue("1");
 
   await view(page, /Two pages side by side/);
-  await view(page, /Turn view clockwise/);
+  await view(page, /Rotate view clockwise/);
   const turned = (await page.locator(".viewer .page").first().boundingBox())!;
   expect(turned.width).toBeGreaterThan(turned.height);
   // Still fitted after the turn.
@@ -219,7 +219,7 @@ test("pages can be shown two across, one at a time, fitted and turned", async ({
   expect(Math.abs(box.x + box.width - x1)).toBeLessThan(20);
   expect(Math.abs(box.y + box.height - y1)).toBeLessThan(20);
   // Turned back, it is still on the same part of the page: the turn was only a way of looking.
-  await view(page, /Turn view counterclockwise/);
+  await view(page, /Rotate view counterclockwise/);
   const upright = (await page.locator(".viewer .page").first().boundingBox())!;
   const back = (await drawn.boundingBox())!;
   const k = upright.height / turned.width;
@@ -288,7 +288,7 @@ test("a second document opens in its own tab, and each keeps its place and its c
   await front(page).getByRole("button", { name: "Cancel" }).click();
   await expect(page.getByRole("tab")).toHaveCount(2);
   await page.getByRole("button", { name: "Close sample.pdf" }).click();
-  await front(page).getByRole("button", { name: "Don't save" }).click();
+  await front(page).getByRole("button", { name: "Do not save" }).click();
   await expect(page.getByRole("tab")).toHaveCount(1);
   await expect(front(page).locator(".status")).toHaveText("tier1.pdf");
   await expect(front(page).locator(".page-nav input")).toHaveValue("5");

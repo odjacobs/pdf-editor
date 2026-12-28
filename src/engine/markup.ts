@@ -94,7 +94,7 @@ export function makeCallout(annot: MuPDF.PDFAnnotation, spec: Spec<"Callout">) {
 }
 
 export function makePolygon(annot: MuPDF.PDFAnnotation, spec: Spec<"Polygon" | "PolyLine">) {
-  if (spec.points.length < (spec.type === "Polygon" ? 3 : 2)) throw new Error("Too few points");
+  if (spec.points.length < (spec.type === "Polygon" ? 3 : 2)) throw new Error("There are not sufficient points");
   annot.setVertices(spec.points);
   annot.setColor(spec.color);
   annot.setBorderWidth(spec.width);
@@ -120,7 +120,7 @@ export function makeCaret(annot: MuPDF.PDFAnnotation, at: Point, text: string, c
  */
 export function makeReplace(doc: MuPDF.PDFDocument, strike: MuPDF.PDFAnnotation, caret: MuPDF.PDFAnnotation, spec: Spec<"Replace">) {
   const last = spec.quads.at(-1);
-  if (!last) throw new Error("No text to replace");
+  if (!last) throw new Error("There is no text to replace");
   strike.setQuadPoints(spec.quads);
   strike.setColor(spec.color);
   strike.getObject().put("IT", "StrikeOutTextEdit");
@@ -192,7 +192,7 @@ function putScale(doc: MuPDF.PDFDocument, page: MuPDF.PDFPage, annot: MuPDF.PDFA
 export function makeMeasure(doc: MuPDF.PDFDocument, page: MuPDF.PDFPage, annot: MuPDF.PDFAnnotation, spec: Spec<"Measure">) {
   const { kind, points, scale } = spec;
   if (kind === "distance" ? points.length !== 2 : points.length < (kind === "area" ? 3 : 2)) {
-    throw new Error("Wrong number of points for this measurement");
+    throw new Error("The number of points for this measurement is incorrect");
   }
   const { value, label } = measure(kind, points, scale);
   if (kind === "distance") {

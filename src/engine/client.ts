@@ -38,7 +38,7 @@ class Remote {
   /** Stop the worker. Anything still asked of it fails. */
   terminate() {
     this.worker.terminate();
-    for (const entry of this.pending.values()) entry.reject(new Error("The engine was closed"));
+    for (const entry of this.pending.values()) entry.reject(new Error("The engine closed"));
     this.pending.clear();
   }
 
@@ -171,7 +171,7 @@ export class EngineClient {
       if (this.history) this.follow(this.history);
       return again;
     });
-    this.synced = this.synced.catch((err) => console.error("The drawing engines could not be started again", err));
+    this.synced = this.synced.catch((err) => console.error("The program cannot start the drawing engines again", err));
     void this.pumpRenders();
   }
 
@@ -371,7 +371,7 @@ export class EngineClient {
       await this.editor.call("compareTake", "new", all[1]);
     } catch (err) {
       failed = true;
-      console.warn("The drawing engines could not read the pages to compare", err);
+      console.warn("The drawing engines cannot read the pages to compare", err);
     } finally {
       for (const drawer of holding.keys()) {
         if (this.drawers.includes(drawer)) void drawer.call("compareRelease").catch(() => undefined);

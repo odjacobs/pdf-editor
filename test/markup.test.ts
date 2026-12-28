@@ -244,9 +244,9 @@ describe("changing them", () => {
   it("rejects shapes with too few points", () => {
     const { engine } = openFixture("sample.pdf");
     const line: Point[] = [[0, 0], [9, 9]];
-    expect(() => engine.addAnnotation(0, { type: "Polygon", points: line, color: RED, width: 1 })).toThrow("Too few");
+    expect(() => engine.addAnnotation(0, { type: "Polygon", points: line, color: RED, width: 1 })).toThrow("not sufficient points");
     expect(() => engine.addAnnotation(0, { type: "Measure", kind: "area", points: line, color: RED, width: 1, scale: mm })).toThrow("number of points");
-    expect(() => engine.addAnnotation(0, { type: "Replace", quads: [], text: "x", color: RED })).toThrow("No text");
+    expect(() => engine.addAnnotation(0, { type: "Replace", quads: [], text: "x", color: RED })).toThrow("no text to replace");
     expect(engine.getAnnotations(0)).toHaveLength(0);
   });
 });
@@ -396,7 +396,7 @@ describe("properties", () => {
     const { engine, info } = add(kinds.squiggly.spec);
     expect(info).toMatchObject({ borderWidth: null, fill: null });
     expect(() => engine.updateAnnotation(0, info.id, { author: "x", borderWidth: 2 })).toThrow("no border");
-    expect(() => engine.updateAnnotation(0, info.id, { author: "x", fill: RED })).toThrow("cannot be filled");
+    expect(() => engine.updateAnnotation(0, info.id, { author: "x", fill: RED })).toThrow("cannot fill");
     expect(engine.getAnnotations(0)[0].author).toBe("");
   });
 

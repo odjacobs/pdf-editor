@@ -53,7 +53,7 @@ export function PrintDialog({ engine, pages, current, selection, onClose, willPr
           ? [...selection].sort((a, b) => a - b)
           : range.trim()
             ? parsePages(range, pages.length)
-            : "Enter the pages to print";
+            : "Type the pages to print";
   const chosen = typeof parsed === "string" ? [] : parsed;
   const tooMany = chosen.length > MOST_PAGES;
   const reduced = tooMany ? 0 : chosen.filter((i) => drawingDpi(pages[i], dpi) < dpi).length;
@@ -78,7 +78,7 @@ export function PrintDialog({ engine, pages, current, selection, onClose, willPr
     } catch (err) {
       // A cancelled job has already been dealt with by whoever cancelled it.
       if (abort.signal.aborted) return;
-      setError(`Printing failed: ${err instanceof Error ? err.message : String(err)}`);
+      setError(`The program cannot print: ${err instanceof Error ? err.message : String(err)}`);
       setProgress(null);
     }
   };
@@ -89,7 +89,7 @@ export function PrintDialog({ engine, pages, current, selection, onClose, willPr
     setProgress(null);
   };
 
-  const preparing = progress && `Preparing page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`;
+  const preparing = progress && `Page ${Math.min(progress.done + 1, progress.total)} of ${progress.total}`;
 
   return (
     <Dialog
@@ -151,17 +151,17 @@ export function PrintDialog({ engine, pages, current, selection, onClose, willPr
         <p>{chosen.length === 1 ? "1 page will print." : `${chosen.length} pages will print.`}</p>
         {tooMany ? (
           <p className="modal-error">
-            At most {MOST_PAGES} pages can be printed at once, because each one is held in memory as a picture. Choose a
-            range and print the document in parts.
+            You can print a maximum of {MOST_PAGES} pages at one time. The program holds each page in memory as an image.
+            Select a range and print the document in parts.
           </p>
         ) : (
           chosen.length > MANY_PAGES && (
-            <p>Preparing {chosen.length} pages for printing takes a while and a lot of memory.</p>
+            <p>To prepare {chosen.length} pages for print, the program uses much time and memory.</p>
           )
         )}
         {reduced > 0 && (
           <p>
-            {reduced === 1 ? "1 page is very large and" : `${reduced} pages are very large and`} will be drawn at
+            {reduced === 1 ? "1 page is very large. The program will draw it at" : `${reduced} pages are very large. The program will draw them at`}{" "}
             less than {dpi} dpi.
           </p>
         )}

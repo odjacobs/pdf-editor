@@ -439,11 +439,11 @@ export function OutlinePanel({ engine, revision, current, onGoTo, onOpenUri, onA
   if (error) {
     return (
       <p className="panel-note panel-error" role="alert">
-        The bookmarks could not be read: {error}
+        The program cannot read the bookmarks: {error}
       </p>
     );
   }
-  if (!data) return <p className="panel-note" role="status">Loading bookmarks…</p>;
+  if (!data) return <p className="panel-note" role="status">The program reads the bookmarks…</p>;
   if (!entries.length) {
     const note = <p className="panel-note">This document has no bookmarks.</p>;
     if (!edit) return note;
