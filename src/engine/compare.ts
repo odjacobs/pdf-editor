@@ -96,10 +96,10 @@ export function compareApi(ctx: EngineContext): CompareApi {
 
   /** The comparison under way, still about a document of the same length as the one that is open. */
   function current(): Session {
-    if (!session) throw new Error("No comparison is under way");
+    if (!session) throw new Error("There is no comparison in progress");
     const open = session.options.openIs === "new" ? session.pages.new : session.pages.old;
     // The pages are in order, so the last says it for all. This is asked before every step.
-    if (open[open.length - 1] >= ctx.doc().countPages()) throw new Error("The document has changed since the comparison started. Compare again.");
+    if (open[open.length - 1] >= ctx.doc().countPages()) throw new Error("The document changed after the comparison started. Compare again.");
     return session;
   }
 
@@ -279,7 +279,7 @@ export function compareApi(ctx: EngineContext): CompareApi {
     const sized = Math.abs(p.width - q.width) <= 1 && Math.abs(p.height - q.height) <= 1;
     const [r, t] = [turn(a, oldPage), turn(b, newPage)];
     if (!sized || r !== t) {
-      const say = (size: { width: number; height: number }, turned: number) => `${Math.round(size.width)} × ${Math.round(size.height)} pt${r !== t ? `, turned ${turned}°` : ""}`;
+      const say = (size: { width: number; height: number }, turned: number) => `${Math.round(size.width)} × ${Math.round(size.height)} pt${r !== t ? `, rotated ${turned}°` : ""}`;
       add(s, { ...at, kind: "changed", what: "page", oldText: say(p, r), newText: say(q, t) });
     } else {
       const first = a.loadPage(oldPage);
@@ -390,7 +390,7 @@ export function compareApi(ctx: EngineContext): CompareApi {
       ctx.checkAllowed("copy");
       const other = ctx.openOther(bytes, password);
       try {
-        if (!other.hasPermission("copy")) throw new Error("The other file's protection does not allow its content to be taken out, so it cannot be compared.");
+        if (!other.hasPermission("copy")) throw new Error("The other file has protection. You cannot copy its content. The program cannot compare it.");
         // The last comparison is let go only once the new one is set up.
         const before = session?.other;
         const started = begin(other, options);
@@ -404,7 +404,7 @@ export function compareApi(ctx: EngineContext): CompareApi {
 
     compareRestart(options) {
       ctx.checkAllowed("copy");
-      if (!session) throw new Error("No comparison is under way");
+      if (!session) throw new Error("There is no comparison in progress");
       return begin(session.other, options);
     },
 
@@ -415,7 +415,7 @@ export function compareApi(ctx: EngineContext): CompareApi {
 
     compareTake(side, reads) {
       const s = current();
-      if (s.read[side].length || reads.length !== s.pages[side].length) throw new Error("The pages read do not fit the comparison");
+      if (s.read[side].length || reads.length !== s.pages[side].length) throw new Error("The page data does not agree with the comparison");
       for (const read of reads) take(s, side, read);
     },
 
@@ -437,7 +437,7 @@ export function compareApi(ctx: EngineContext): CompareApi {
     compareResult: () => result(current()),
 
     comparePicture(of, page, scale) {
-      if (of === "other" && !session) throw new Error("No comparison is under way");
+      if (of === "other" && !session) throw new Error("There is no comparison in progress");
       const d = of === "open" ? ctx.doc() : session!.other;
       const { width, height } = ctx.pageSize(d, ctx.checkIndices([page], d.countPages())[0]);
       const [w, h] = [Math.max(1, Math.round(width * scale)), Math.max(1, Math.round(height * scale))];

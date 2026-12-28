@@ -61,8 +61,8 @@ export function ResultsPanel(props: ResultsPanelProps) {
   if (!result) {
     return (
       <div className="panel-scroll preflight-panel">
-        <p className="preflight-note">The document has not been analyzed.</p>
-        <Button label="Choose a profile…" onClick={props.onChoose} />
+        <p className="preflight-note">There are no results for this document.</p>
+        <Button label="Select a profile…" onClick={props.onChoose} />
       </div>
     );
   }
@@ -72,12 +72,12 @@ export function ResultsPanel(props: ResultsPanelProps) {
     <div className="panel-scroll preflight-panel" aria-label="Preflight results">
       <h3>{result.profile}</h3>
       <p role="status">
-        {result.groups.length ? `${sum.error} errors, ${sum.warning} warnings, ${sum.info} for information.` : "Nothing was found."}
-        {result.analyzed < result.pageCount ? ` Stopped after ${result.analyzed} of ${result.pageCount} pages.` : ""}
+        {result.groups.length ? `${sum.error} errors, ${sum.warning} warnings, ${sum.info} for information.` : "The program found no problems."}
+        {result.analyzed < result.pageCount ? ` The analysis stopped after ${result.analyzed} of ${result.pageCount} pages.` : ""}
       </p>
       {stale && (
         <p className="preflight-stale" role="alert">
-          The document has changed since this was analyzed.
+          The document changed after this analysis.
         </p>
       )}
       <div className="preflight-buttons">
@@ -102,8 +102,8 @@ export function ResultsPanel(props: ResultsPanelProps) {
       })}
 
       {(fixes.length > 0 || result.standard) && (
-        <section aria-label="Fix-ups">
-          <h4>Fix-ups</h4>
+        <section aria-label="Corrections">
+          <h4>Corrections</h4>
           {fixes.map((offered) => (
             <div key={offered.label} className="preflight-fix">
               <Button size="sm" label={offered.label} isDisabled={busy || stale} onClick={() => props.onFix(offered)} />
@@ -113,13 +113,13 @@ export function ResultsPanel(props: ResultsPanelProps) {
           {result.standard && (
             <div className="preflight-fix">
               <Button size="sm" label={`Save a ${result.standard} copy…`} isDisabled={busy || stale} onClick={() => props.onConvert(result.standard!)} />
-              <p className="preflight-note">A copy, not a change to this document. It is made only if everything in the way can be put right without losing anything; File, PDF/A and PDF/X offers the rest.</p>
+              <p className="preflight-note">This saves a copy and does not change this document. The program creates the copy only if it can correct all problems without data loss. For other options, use File &gt; PDF/A and PDF/X.</p>
             </div>
           )}
         </section>
       )}
       {props.done.length > 0 && (
-        <ul className="preflight-done" role="status" aria-label="What was done">
+        <ul className="preflight-done" role="status" aria-label="Correction results">
           {props.done.map((line, i) => (
             <li key={i}>{line}</li>
           ))}
@@ -127,17 +127,17 @@ export function ResultsPanel(props: ResultsPanelProps) {
       )}
 
       <details>
-        <summary>What is in the document</summary>
+        <summary>Document contents</summary>
         <h4>Fonts</h4>
         <ul>
           {inv.fonts.map((f) => (
             <li key={f.id}>
-              {f.name}: {f.type}, {f.embedded ? (f.subset ? "in the file (part)" : "in the file (whole)") : "not in the file"}
+              {f.name}: {f.type}, {f.embedded ? (f.subset ? "embedded (subset)" : "embedded (full)") : "not embedded"}
             </li>
           ))}
           {!inv.fonts.length && <li>None</li>}
         </ul>
-        <h4>Pictures</h4>
+        <h4>Images</h4>
         <ul>
           {inv.pictures.slice(0, 100).map((p) => (
             <li key={p.id}>

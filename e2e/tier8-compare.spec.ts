@@ -44,7 +44,7 @@ const dialog = (page: Page) => page.getByRole("dialog");
 
 async function choose(page: Page, bytes: Buffer) {
   await tools(page, /^Compare with another file…/);
-  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Choose file…" }).click()]);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Select file…" }).click()]);
   await chooser.setFiles({ name: "older.pdf", mimeType: "application/pdf", buffer: bytes });
   await dialog(page).getByRole("button", { name: "Compare", exact: true }).click();
 }
@@ -55,7 +55,7 @@ test("lists the differences, marks them, shows them side by side and writes a re
 
   const panel = page.getByRole("region", { name: "Comparison results" });
   await expect(panel.locator(".compare-summary")).toHaveText("2 differences");
-  const replaced = panel.getByRole("button", { name: "“Tuesday” became “Thursday”" });
+  const replaced = panel.getByRole("button", { name: "“Tuesday” changed to “Thursday”" });
   const added = panel.getByRole("button", { name: /^Page added: A new page/ });
   await expect(replaced).toBeVisible();
   await expect(added).toBeVisible();
@@ -75,7 +75,7 @@ test("lists the differences, marks them, shows them side by side and writes a re
   await expect(sides.locator(".compare-mark.selected polygon")).toHaveCount(2);
   await expect.poll(() => sides.locator("canvas").first().evaluate((c: HTMLCanvasElement) => c.width)).toBe(918);
   await sides.getByRole("button", { name: "Next" }).click();
-  await expect(sides).toContainText("Old: no such page");
+  await expect(sides).toContainText("Old: no page");
   await expect(sides).toContainText("New: page 3");
   await sides.getByRole("button", { name: "Close", exact: true }).click();
 
@@ -98,7 +98,7 @@ test("asks for the other file's password, and can be closed", async ({ page }) =
   await dialog(page).locator('input[type="password"]').fill("secret");
   await dialog(page).getByRole("button", { name: "OK" }).click();
   const panel = page.getByRole("region", { name: "Comparison results" });
-  await expect(panel.locator(".compare-summary")).toHaveText("No differences found.");
+  await expect(panel.locator(".compare-summary")).toHaveText("The program found no differences.");
   await panel.getByRole("button", { name: "Close comparison" }).click();
   await expect(panel).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -113,7 +113,7 @@ test("compares a longer document with the help of the drawing engines", async ({
 
   const panel = page.getByRole("region", { name: "Comparison results" });
   await expect(panel.locator(".compare-summary")).toHaveText("1 difference");
-  await panel.getByRole("button", { name: "“Monday” became “Thursday”" }).click();
+  await panel.getByRole("button", { name: "“Monday” changed to “Thursday”" }).click();
   await expect(page.locator(".compare-mark").first()).toBeVisible();
   expect([...errors, ...problems]).toEqual([]);
 });

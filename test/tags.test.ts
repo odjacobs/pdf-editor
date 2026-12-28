@@ -183,7 +183,7 @@ describe("autotag", () => {
     const { engine } = openFixture("sample.pdf");
     engine.autotag();
     const tree = outline(engine.tagTree().nodes);
-    expect(() => engine.autotag()).toThrow(/tagged already/);
+    expect(() => engine.autotag()).toThrow(/already has tags/);
     engine.autotag({ replace: true });
     expect(outline(engine.tagTree().nodes)).toEqual(tree);
     expect(failed(engine.accessibilityCheck())).not.toContain("content");
@@ -328,7 +328,7 @@ describe("a tagged document", () => {
     expect(order()).toEqual(["Head", "Figure", "P"]);
     engine.moveRegion(0, node(engine, "Head").id, 1);
     expect(order()).toEqual(["Figure", "Head", "P"]);
-    expect(() => engine.moveRegion(0, node(engine, "Figure").id, -1)).toThrow(/further/);
+    expect(() => engine.moveRegion(0, node(engine, "Figure").id, -1)).toThrow(/farther/);
 
     engine.setRegionType(node(engine, "P").id, "L");
     expect(outline(engine.tagTree().nodes).slice(-3)).toEqual(["  L", "    LI", "      LBody Starts here and ends here."]);

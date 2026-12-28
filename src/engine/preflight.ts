@@ -46,7 +46,7 @@ class Findings {
       if (this.once.has(key)) return;
       this.once.add(key);
     }
-    const words = { text: "text", picture: "pictures", drawing: "drawings" };
+    const words = { text: "text", picture: "images", drawing: "drawings" };
     const title = check === "color-spot" && rest.name ? `Spot color ${rest.name}` : checkInfo(check).title;
     const key = [check, rest.object, rest.name].filter(Boolean).join(":");
     this.put(key, { check, object: rest.object, severity: setting.severity, title: rest.object ? `${title}: ${words[rest.object]}` : title }, { page, detail, ...(rest.box ? { box: rest.box } : {}) });
@@ -269,7 +269,7 @@ function pageFindings(doc: Doc, index: number, f: Findings, held: Gathered, cach
     const [across, up] = [Math.hypot(m[0], m[1]), Math.hypot(m[2], m[3])];
     if (!w || !h || across < 0.01 || up < 0.01) return;
     const ppi = Math.min(w / across, h / up) * 72;
-    const detail = `${w} x ${h} picture at ${Math.round(ppi)} ppi${suffix}`;
+    const detail = `${w} x ${h} image at ${Math.round(ppi)} ppi${suffix}`;
     const num = object?.isIndirect() ? object.asIndirect() : 0;
     const filters = object ? filtersOf(object) : [];
     const id = num ? String(num) : `inline:${index}:${paint.op.start}`;
@@ -278,7 +278,7 @@ function pageFindings(doc: Doc, index: number, f: Findings, held: Gathered, cach
     else
       held.pictures.set(id, {
         id, page: index, width: w, height: h, ppi: Math.round(ppi), bits,
-        color: mask ? "stencil" : (paint.space?.label ?? "from its data"),
+        color: mask ? "stencil" : (paint.space?.label ?? "from the image data"),
         filter: filters.join(", "), bytes: object ? numberOf(object.get("Length")) : 0,
       });
     if (bits === 1) {
@@ -290,7 +290,7 @@ function pageFindings(doc: Doc, index: number, f: Findings, held: Gathered, cach
     if (f.wants("image-low-quality") && object && num && filters.length === 1 && filters[0] === "DCTDecode") {
       if (!qualities.has(num)) qualities.set(num, jpegQuality(object.readRawStream().asUint8Array()));
       const quality = qualities.get(num);
-      if (quality != null && quality < f.limit("image-low-quality")) f.add("image-low-quality", index, `${w} x ${h} JPEG at about quality ${quality}${suffix}`, { box });
+      if (quality != null && quality < f.limit("image-low-quality")) f.add("image-low-quality", index, `${w} x ${h} JPEG at approximately quality ${quality}${suffix}`, { box });
     }
   };
 
@@ -301,7 +301,7 @@ function pageFindings(doc: Doc, index: number, f: Findings, held: Gathered, cach
       // A shading with no box of its own covers whatever is clipped to: the whole page will do.
       const box = kind === "shading" && paint.box.every((v) => v === 0) ? whole : rounded(paint.box);
       const object: ObjectKind = kind === "text" ? "text" : kind === "image" ? "picture" : "drawing";
-      const what = kind === "text" ? "Text" : kind === "image" ? "Picture" : kind === "shading" ? "Shading" : "Drawing";
+      const what = kind === "text" ? "Text" : kind === "image" ? "Image" : kind === "shading" ? "Shading" : "Drawing";
 
       if (kind === "text" && state.font) {
         font(state.font, box);
@@ -325,11 +325,11 @@ function pageFindings(doc: Doc, index: number, f: Findings, held: Gathered, cach
       }
 
       const seeThrough = state.blend || (paint.fills && state.alphaFill) || (paint.strokes && state.alphaStroke) || (kind === "image" && (state.alphaFill || !!paint.image?.get("SMask").isStream() || numberOf(paint.image?.get("SMaskInData") ?? page.get("SMaskInData")) > 0));
-      if (seeThrough) f.add("transparency", index, `${what} that lets what is under it show through${suffix}`, { box, object });
+      if (seeThrough) f.add("transparency", index, `Transparent ${what.toLowerCase()}${suffix}`, { box, object });
 
       if (kind === "path" && paint.strokes) {
         const width = state.width * scales(state.ctm)[0];
-        if (width < f.limit("hairline") - 0.0005) f.add("hairline", index, `Line ${width ? `${Math.round(width * 1000) / 1000} pt wide` : "as thin as the device can draw"}${suffix}`, { box });
+        if (width < f.limit("hairline") - 0.0005) f.add("hairline", index, `Line ${width ? `${Math.round(width * 1000) / 1000} pt wide` : "with the minimum width of the device"}${suffix}`, { box });
       }
     },
     damaged(what) {
@@ -343,19 +343,19 @@ function pageFindings(doc: Doc, index: number, f: Findings, held: Gathered, cach
       .map((s) => {
         const text = latin1(s.readStream().asUint8Array());
         // MuPDF gives nothing, without complaint, for packed data it cannot unpack. Eight bytes are what packing nothing takes.
-        if (!text && !s.get("Filter").isNull() && numberOf(s.get("Length")) > 8) f.add("damaged", index, "The page's content cannot be decoded", { box: whole });
+        if (!text && !s.get("Filter").isNull() && numberOf(s.get("Length")) > 8) f.add("damaged", index, "The program cannot decode the page content", { box: whole });
         return text;
       })
       .join("\n");
   } catch {
     painted = true;
-    f.add("damaged", index, "The page's content cannot be decoded", { box: whole });
+    f.add("damaged", index, "The program cannot decode the page content", { box: whole });
   }
   const resources = page.getInheritable("Resources");
   try {
     walk({ source, resources, stream: null }, initialState(toPage), visitor, cache);
   } catch {
-    f.add("damaged", index, "The page's content cannot be read", { box: whole });
+    f.add("damaged", index, "The program cannot read the page content", { box: whole });
   }
 
   // Comments and fields, and what is on them.
@@ -384,14 +384,14 @@ function pageFindings(doc: Doc, index: number, f: Findings, held: Gathered, cach
     try {
       walk({ source: latin1(showing.stream.readStream().asUint8Array()), resources: own.isDictionary() ? own : resources, stream: showing.stream }, initialState(appearanceMatrix(annot, showing.stream, toPage)), visitor, cache);
     } catch {
-      f.add("damaged", index, "The look of a comment or field cannot be read", { box });
+      f.add("damaged", index, "The program cannot read the appearance of a comment or field", { box });
     }
     suffix = "";
   }
 
   const pageActions = actionsOf(page);
   if (pageActions.length) f.add("scripts", index, `The page runs ${actionWords(pageActions)}`, { box: whole });
-  if (!painted) f.add("empty-page", index, "Nothing is on the page", { box: whole });
+  if (!painted) f.add("empty-page", index, "The page is empty", { box: whole });
 
   // The page's boxes.
   const [trim, bleed] = [boxOf(page, "TrimBox"), boxOf(page, "BleedBox")];
@@ -412,7 +412,7 @@ function documentFindings(ctx: EngineContext, doc: Doc, profile: PreflightProfil
   const trailer = doc.getTrailer();
   const root = trailer.get("Root");
 
-  if (trailer.get("Encrypt").isDictionary() || ctx.security().encrypted) f.add("encryption", -1, "The file is protected with a password or restrictions");
+  if (trailer.get("Encrypt").isDictionary() || ctx.security().encrypted) f.add("encryption", -1, "The file has a password or protection");
 
   const version = doc.getVersion() / 10;
   const named = nameOf(root.get("Version"));
@@ -428,10 +428,10 @@ function documentFindings(ctx: EngineContext, doc: Doc, profile: PreflightProfil
   }
   for (const detail of scripts) f.add("scripts", -1, detail);
 
-  if (!root.get("Names", "EmbeddedFiles").isNull()) f.add("attachments", -1, "Files are attached to the document");
+  if (!root.get("Names", "EmbeddedFiles").isNull()) f.add("attachments", -1, "The document has attached files");
 
   const layers = items(root.get("OCProperties", "OCGs"));
-  for (const layer of layers) f.add("layers", -1, `Layer "${layer.get("Name").isString() ? layer.get("Name").asString() : "without a name"}"`);
+  for (const layer of layers) f.add("layers", -1, layer.get("Name").isString() ? `Layer "${layer.get("Name").asString()}"` : "Layer with no name");
 
   if (f.wants("page-size") || f.wants("page-rotation")) {
     const count = doc.countPages();
@@ -452,8 +452,8 @@ function documentFindings(ctx: EngineContext, doc: Doc, profile: PreflightProfil
     const size = usual(sizes);
     const turn = usual(turns);
     for (let i = 0; i < count; i++) {
-      if (sizes[i] !== size) f.add("page-size", i, `${sizes[i]}, where most pages are ${size}`);
-      if (turns[i] !== turn) f.add("page-rotation", i, `Turned ${turns[i]} degrees, where most pages are turned ${turn}`);
+      if (sizes[i] !== size) f.add("page-size", i, `${sizes[i]}. Most pages are ${size}.`);
+      if (turns[i] !== turn) f.add("page-rotation", i, `Rotated ${turns[i]} degrees. Most pages are rotated ${turn} degrees.`);
     }
   }
 

@@ -6,7 +6,7 @@ import type { CheckId, CheckSetting, ObjectKind, PreflightFix, PreflightGroup, P
 
 export interface CheckInfo {
   id: CheckId;
-  group: "Fonts and text" | "Pictures" | "Color" | "Lines and printing" | "Pages" | "Document";
+  group: "Fonts and text" | "Images" | "Color" | "Lines and print" | "Pages" | "Document";
   /** What is found, as a heading. */
   title: string;
   /** For a check that holds things to a number: what the number is, and what it is at first. */
@@ -14,28 +14,28 @@ export interface CheckInfo {
 }
 
 export const CHECKS: CheckInfo[] = [
-  { id: "font-not-embedded", group: "Fonts and text", title: "Fonts not in the file" },
-  { id: "font-not-subset", group: "Fonts and text", title: "Fonts stored whole, not cut down to the letters used" },
+  { id: "font-not-embedded", group: "Fonts and text", title: "Fonts that are not embedded" },
+  { id: "font-not-subset", group: "Fonts and text", title: "Fonts embedded in full, not as a subset" },
   { id: "font-type3", group: "Fonts and text", title: "Type 3 fonts" },
   { id: "text-small", group: "Fonts and text", title: "Small text", limit: { label: "Smaller than (points)", initial: 6, min: 0.5, max: 72 } },
-  { id: "image-low-res", group: "Pictures", title: "Color and gray pictures of low resolution", limit: { label: "Below (pixels per inch)", initial: 225, min: 1, max: 4800 } },
-  { id: "image-low-res-bw", group: "Pictures", title: "Black-and-white pictures of low resolution", limit: { label: "Below (pixels per inch)", initial: 600, min: 1, max: 4800 } },
-  { id: "image-high-res", group: "Pictures", title: "Pictures with more resolution than is needed", limit: { label: "Above (pixels per inch)", initial: 450, min: 36, max: 4800 } },
-  { id: "image-low-quality", group: "Pictures", title: "Pictures compressed at low quality", limit: { label: "JPEG quality below (1 to 100)", initial: 50, min: 1, max: 100 } },
+  { id: "image-low-res", group: "Images", title: "Low-resolution color and gray images", limit: { label: "Below (pixels per inch)", initial: 225, min: 1, max: 4800 } },
+  { id: "image-low-res-bw", group: "Images", title: "Low-resolution black-and-white images", limit: { label: "Below (pixels per inch)", initial: 600, min: 1, max: 4800 } },
+  { id: "image-high-res", group: "Images", title: "Images with too much resolution", limit: { label: "Above (pixels per inch)", initial: 450, min: 36, max: 4800 } },
+  { id: "image-low-quality", group: "Images", title: "Images with low compression quality", limit: { label: "JPEG quality below (1 to 100)", initial: 50, min: 1, max: 100 } },
   { id: "color-rgb", group: "Color", title: "RGB color" },
   { id: "color-cmyk", group: "Color", title: "CMYK color" },
   { id: "color-gray", group: "Color", title: "Gray" },
   { id: "color-lab", group: "Color", title: "Lab color" },
-  { id: "color-icc", group: "Color", title: "Color with a profile of its own (ICC-based or calibrated)" },
+  { id: "color-icc", group: "Color", title: "Color with its own color profile (ICC-based or calibrated)" },
   { id: "color-spot", group: "Color", title: "Spot colors" },
-  { id: "hairline", group: "Lines and printing", title: "Very thin lines", limit: { label: "Thinner than (points)", initial: 0.25, min: 0.01, max: 5 } },
-  { id: "transparency", group: "Lines and printing", title: "Transparency" },
-  { id: "overprint", group: "Lines and printing", title: "Set to overprint" },
-  { id: "white-overprint", group: "Lines and printing", title: "White set to overprint (it will not show)" },
+  { id: "hairline", group: "Lines and print", title: "Very thin lines", limit: { label: "Thinner than (points)", initial: 0.25, min: 0.01, max: 5 } },
+  { id: "transparency", group: "Lines and print", title: "Transparency" },
+  { id: "overprint", group: "Lines and print", title: "Objects set to overprint" },
+  { id: "white-overprint", group: "Lines and print", title: "White objects set to overprint (they will not show)" },
   { id: "boxes-missing", group: "Pages", title: "Pages without a trim or bleed box" },
   { id: "bleed-small", group: "Pages", title: "Too little bleed", limit: { label: "Less than (points)", initial: 8.5, min: 0.5, max: 72 } },
   { id: "page-size", group: "Pages", title: "Pages of different sizes" },
-  { id: "page-rotation", group: "Pages", title: "Pages turned differently" },
+  { id: "page-rotation", group: "Pages", title: "Pages with different rotation" },
   { id: "empty-page", group: "Pages", title: "Empty pages" },
   { id: "layers", group: "Document", title: "Layers" },
   { id: "annotations", group: "Document", title: "Comments and form fields" },
@@ -43,7 +43,7 @@ export const CHECKS: CheckInfo[] = [
   { id: "scripts", group: "Document", title: "JavaScript and actions" },
   { id: "attachments", group: "Document", title: "Attached files" },
   { id: "media", group: "Document", title: "Sound, video and 3D" },
-  { id: "encryption", group: "Document", title: "Password or restrictions" },
+  { id: "encryption", group: "Document", title: "Password or protection" },
   { id: "pdf-version", group: "Document", title: "PDF version", limit: { label: "Newer than", initial: 1.6, min: 1, max: 2 } },
   { id: "damaged", group: "Document", title: "Damaged or unreadable page content" },
 ];
@@ -51,7 +51,7 @@ export const CHECKS: CheckInfo[] = [
 export const checkInfo = (id: CheckId): CheckInfo => CHECKS.find((c) => c.id === id)!;
 
 /** What preflight does not look for, said to the user. */
-export const NOT_CHECKED = "Total ink coverage is not measured, nor whether artwork that runs into the bleed reaches its edge.";
+export const NOT_CHECKED = "The program does not measure total ink coverage. It does not make sure that artwork in the bleed goes to the edge of the bleed.";
 
 const of = (checks: [CheckId, Severity, number?][]): PreflightProfile["checks"] =>
   Object.fromEntries(checks.map(([id, severity, limit]) => [id, limit === undefined ? { severity } : { severity, limit }]));
@@ -71,7 +71,7 @@ export const BUILT_IN: readonly PreflightProfile[] = [
     ]),
   },
   {
-    name: "Digital printing (color)",
+    name: "Digital print (color)",
     description: "For a digital press or a copy shop.",
     checks: of([
       ["font-not-embedded", "error"], ["damaged", "error"], ["encryption", "warning"],
@@ -82,7 +82,7 @@ export const BUILT_IN: readonly PreflightProfile[] = [
   },
   {
     name: "Newspaper",
-    description: "For newsprint: coarse screens, ink that spreads.",
+    description: "For newsprint, with coarse screens and ink that spreads.",
     checks: of([
       ["font-not-embedded", "error"], ["damaged", "error"], ["encryption", "error"],
       ["color-rgb", "error"], ["color-lab", "error"], ["color-spot", "error"], ["color-icc", "warning"],
@@ -92,8 +92,8 @@ export const BUILT_IN: readonly PreflightProfile[] = [
     ]),
   },
   {
-    name: "Office printing",
-    description: "For the printer down the hall.",
+    name: "Office print",
+    description: "For an office printer.",
     checks: of([
       ["font-not-embedded", "warning"], ["damaged", "error"], ["image-low-res", "info", 100], ["image-high-res", "info", 600],
       ["text-small", "warning", 6], ["hairline", "info", 0.1], ["page-size", "warning"], ["page-rotation", "info"],
@@ -101,8 +101,8 @@ export const BUILT_IN: readonly PreflightProfile[] = [
     ]),
   },
   {
-    name: "For the screen and web",
-    description: "For reading on a screen and sending about.",
+    name: "Screen and web",
+    description: "For documents that people read on a screen or send to other people.",
     checks: of([
       ["font-not-embedded", "error"], ["font-not-subset", "warning"], ["damaged", "error"], ["encryption", "warning"],
       ["image-low-res", "info", 72], ["image-high-res", "warning", 220], ["color-cmyk", "warning"], ["color-spot", "info"],
@@ -111,7 +111,7 @@ export const BUILT_IN: readonly PreflightProfile[] = [
   },
   ...(["PDF/X-1a", "PDF/X-3", "PDF/A-1b", "PDF/A-2b", "PDF/A-2u", "PDF/A-3b"] as const).map((standard) => ({
     name: standard,
-    description: standard.startsWith("PDF/X") ? "The printing standard, as far as this app checks it." : "The archival standard, as far as this app checks it.",
+    description: standard.startsWith("PDF/X") ? "The print standard. The program examines only a part of it." : "The archive standard. The program examines only a part of it.",
     standard,
     checks: of([["damaged", "error"]]),
   })),
@@ -137,23 +137,23 @@ export function profileFromJson(text: string): PreflightProfile {
   try {
     data = JSON.parse(text);
   } catch {
-    throw new Error("This file is not a preflight profile: it is not JSON");
+    throw new Error("This file is not a preflight profile. It is not a JSON file.");
   }
   return cleanProfile(data);
 }
 
 export function cleanProfile(data: any): PreflightProfile {
-  if (data?.format !== undefined && data.format !== FORMAT) throw new Error("This file is not a preflight profile");
-  if (typeof data?.name !== "string" || !data.name.trim() || typeof data.checks !== "object" || !data.checks) throw new Error("This file is not a preflight profile: it has no name or no checks");
+  if (data?.format !== undefined && data.format !== FORMAT) throw new Error("This file is not a preflight profile.");
+  if (typeof data?.name !== "string" || !data.name.trim() || typeof data.checks !== "object" || !data.checks) throw new Error("This file is not a preflight profile. It has no name or no checks.");
   const checks: PreflightProfile["checks"] = {};
   for (const info of CHECKS) {
     const given = data.checks[info.id] as Partial<CheckSetting> | undefined;
     if (!given) continue;
-    if (!["error", "warning", "info"].includes(given.severity as string)) throw new Error(`The profile gives "${info.title}" no severity (error, warning or info)`);
+    if (!["error", "warning", "info"].includes(given.severity as string)) throw new Error(`The profile has no severity for "${info.title}". Use error, warning or info.`);
     const setting: CheckSetting = { severity: given.severity as Severity };
     if (info.limit) {
       const limit = given.limit ?? info.limit.initial;
-      if (!(typeof limit === "number" && limit >= info.limit.min && limit <= info.limit.max)) throw new Error(`"${info.title}" takes a number from ${info.limit.min} to ${info.limit.max}`);
+      if (!(typeof limit === "number" && limit >= info.limit.min && limit <= info.limit.max)) throw new Error(`"${info.title}" must be a number from ${info.limit.min} to ${info.limit.max}.`);
       setting.limit = limit;
     }
     checks[info.id] = setting;
@@ -234,31 +234,31 @@ export function fixesFor(result: PreflightResult, profile: PreflightProfile): Of
   const offered: OfferedFix[] = [];
   const offer = (fix: PreflightFix, label: string, note: string) => offered.push({ fix, label, note });
   if (found("font-not-embedded") || rule("font-not-embedded"))
-    offer({ kind: "embed-fonts" }, "Put missing fonts in the file", "Only for Helvetica, Times and Courier; other missing fonts have to come from the program the document was made in.");
-  if (found("hairline")) offer({ kind: "thicken-lines", width: limit("hairline") }, `Thicken lines to ${limit("hairline")} pt`, "Lines drawn as outlines of text, and inside Type 3 letters, stay as they are.");
+    offer({ kind: "embed-fonts" }, "Embed missing fonts", "Only for Helvetica, Times and Courier. To embed other fonts, use the program that created the document.");
+  if (found("hairline")) offer({ kind: "thicken-lines", width: limit("hairline") }, `Increase line width to ${limit("hairline")} pt`, "The program does not change text outlines or lines in Type 3 characters.");
   if (found("color-rgb")) {
-    offer({ kind: "convert-color", to: "cmyk", from: "rgb" }, "Convert RGB to CMYK", "Uses the one general CMYK profile built into the app, not your printer's; neutral grays become black ink only. Smooth shadings are not converted.");
-    offer({ kind: "convert-color", to: "gray", from: "rgb" }, "Convert RGB to gray", "Changes how the pages look. Smooth shadings are not converted.");
+    offer({ kind: "convert-color", to: "cmyk", from: "rgb" }, "Convert RGB to CMYK", "This uses the general CMYK profile of the program, not the profile of your printer. Neutral grays change to black ink only. The program does not convert smooth shadings.");
+    offer({ kind: "convert-color", to: "gray", from: "rgb" }, "Convert RGB to gray", "This changes the appearance of the pages. The program does not convert smooth shadings.");
   }
   if (found("color-rgb", "color-cmyk", "color-lab", "color-spot"))
-    offer({ kind: "convert-color", to: "gray", from: "all" }, "Convert everything to gray", "Changes how the pages look. Smooth shadings, and spot colors whose mix cannot be worked out, are not converted.");
-  if (found("annotations", "annotations-printing")) offer({ kind: "flatten-annotations" }, "Flatten comments and form fields", "They become part of the page and can no longer be changed.");
-  if (found("layers")) offer({ kind: "flatten-layers" }, "Flatten layers", "Content in switched-off layers is removed, and layers can no longer be switched.");
-  if (found("scripts") || rule("scripts")) offer({ kind: "remove-scripts" }, "Remove JavaScript and actions", "Forms lose calculations and checks done by script.");
-  if (found("attachments") || rule("attachments")) offer({ kind: "remove-attachments" }, "Remove attached files", "The files are gone from the document.");
+    offer({ kind: "convert-color", to: "gray", from: "all" }, "Convert everything to gray", "This changes the appearance of the pages. The program does not convert smooth shadings, or spot colors with a mix that it cannot calculate.");
+  if (found("annotations", "annotations-printing")) offer({ kind: "flatten-annotations" }, "Flatten comments and form fields", "They become part of the page. You cannot change them after this.");
+  if (found("layers")) offer({ kind: "flatten-layers" }, "Flatten layers", "The program deletes content in hidden layers. You cannot show or hide layers after this.");
+  if (found("scripts") || rule("scripts")) offer({ kind: "remove-scripts" }, "Remove JavaScript and actions", "Forms lose their script calculations and checks.");
+  if (found("attachments") || rule("attachments")) offer({ kind: "remove-attachments" }, "Remove attached files", "The program deletes the files from the document.");
   if (found("boxes-missing", "bleed-small")) {
     const bleed = profile.checks["bleed-small"]?.limit ?? 0;
-    offer({ kind: "set-boxes", bleed }, bleed ? `Set trim and bleed boxes (${bleed} pt bleed)` : "Set trim and bleed boxes", "Says where the page is cut; it draws nothing into the bleed. A page without a trim box is taken to have the bleed inside its edges.");
+    offer({ kind: "set-boxes", bleed }, bleed ? `Set trim and bleed boxes (${bleed} pt bleed)` : "Set trim and bleed boxes", "This sets where the printer cuts the page. It draws nothing in the bleed. If a page has no trim box, the program puts the bleed inside the page edges.");
   }
   if (found("image-high-res")) {
     const above = limit("image-high-res");
     const to = Math.max(72, Math.min(above, Math.round(above * 0.7)));
-    offer({ kind: "downsample", above, to }, `Downsample pictures above ${above} ppi to ${to} ppi`, "Detail is thrown away. Black-and-white pictures, and some kinds of picture, are left.");
+    offer({ kind: "downsample", above, to }, `Decrease images above ${above} ppi to ${to} ppi`, "This deletes image detail. The program does not change black-and-white images and some other image types.");
   }
   return offered;
 }
 
-export const KIND_WORDS: Record<ObjectKind, string> = { text: "text", picture: "pictures", drawing: "drawings" };
+export const KIND_WORDS: Record<ObjectKind, string> = { text: "text", picture: "images", drawing: "drawings" };
 
 /** "Pages 1, 3-5" for zero-based page numbers. */
 export function pagesInWords(pages: number[]): string {
@@ -286,10 +286,10 @@ export function reportLines(result: PreflightResult, documentName: string): { te
   add(`Pages analyzed: ${result.analyzed} of ${result.pageCount}`);
   add(`Errors: ${sum.error}    Warnings: ${sum.warning}    Information: ${sum.info}`);
   add(NOT_CHECKED);
-  if (result.standard) add(`The ${result.standard} check covers what most often keeps a file from the standard; it is not a full validation.`);
+  if (result.standard) add(`The ${result.standard} check examines only the most frequent problems. It is not a full validation.`);
   add("");
   add("Findings", "heading");
-  if (!result.groups.length) add("Nothing was found.");
+  if (!result.groups.length) add("The program found no problems.");
   for (const g of result.groups) {
     add(`${g.severity === "info" ? "Information" : g.severity === "error" ? "Error" : "Warning"}: ${g.title} (${g.count})`, "sub");
     const pages = pagesInWords(g.pages);
@@ -301,11 +301,11 @@ export function reportLines(result: PreflightResult, documentName: string): { te
   add("");
   add("Fonts", "heading");
   if (!inv.fonts.length) add("None.");
-  for (const f of inv.fonts) add(`${f.name}: ${f.type}, ${f.embedded ? (f.subset ? "in the file (part)" : "in the file (whole)") : "not in the file"}`);
+  for (const f of inv.fonts) add(`${f.name}: ${f.type}, ${f.embedded ? (f.subset ? "embedded (subset)" : "embedded (full)") : "not embedded"}`);
   add("");
-  add("Pictures", "heading");
+  add("Images", "heading");
   if (!inv.pictures.length) add("None.");
-  for (const p of inv.pictures.slice(0, 200)) add(`Page ${p.page + 1}: ${p.width} x ${p.height}, ${Math.round(p.ppi)} ppi, ${p.color}, ${p.bits}-bit, ${p.filter || "unpacked"}`);
+  for (const p of inv.pictures.slice(0, 200)) add(`Page ${p.page + 1}: ${p.width} x ${p.height}, ${Math.round(p.ppi)} ppi, ${p.color}, ${p.bits}-bit, ${p.filter || "not compressed"}`);
   if (inv.pictures.length > 200) add(`and ${inv.pictures.length - 200} more`);
   add("");
   add("Color spaces", "heading");
@@ -316,7 +316,7 @@ export function reportLines(result: PreflightResult, documentName: string): { te
   const box = (b: number[] | null) => (b ? `[${b.map((n) => Math.round(n * 100) / 100).join(" ")}]` : "none");
   for (const x of inv.boxes.slice(0, 50)) {
     add(pagesInWords(x.pages), "sub");
-    add(`  Media ${box(x.media)}  Crop ${box(x.crop)}  Trim ${box(x.trim)}  Bleed ${box(x.bleed)}${x.rotate ? `  Turned ${x.rotate}` : ""}`);
+    add(`  Media ${box(x.media)}  Crop ${box(x.crop)}  Trim ${box(x.trim)}  Bleed ${box(x.bleed)}${x.rotate ? `  Rotated ${x.rotate}` : ""}`);
   }
   return lines;
 }

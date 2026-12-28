@@ -44,22 +44,22 @@ export function PreflightDialog(props: PreflightDialogProps) {
       <div className="modal-body organize-body">
         <DialogHeader title="Preflight" />
         <Selector
-          label="Look for"
+          label="Find"
           options={[
-            { value: "profile", label: "Everything in a profile" },
-            { value: "single", label: "One thing" },
+            { value: "profile", label: "All checks in a profile" },
+            { value: "single", label: "One check" },
           ]}
           value={mode}
           onChange={(v) => setMode(v as typeof mode)}
         />
         {mode === "profile" ? (
           <>
-            <Selector label="Profile" options={all.map((p) => ({ value: p.name, label: isBuiltIn(p.name) ? p.name : `${p.name} (yours)` }))} value={profile.name} onChange={(v) => props.onChoose(String(v))} />
+            <Selector label="Profile" options={all.map((p) => ({ value: p.name, label: isBuiltIn(p.name) ? p.name : `${p.name} (your profile)` }))} value={profile.name} onChange={(v) => props.onChoose(String(v))} />
             {profile.description && <p className="preflight-note">{profile.description}</p>}
             <div className="preflight-buttons" role="group" aria-label="Profiles">
               <Button size="sm" label="New profile" onClick={props.onNew} />
               <Button size="sm" label="Copy profile" onClick={() => props.onCopy(profile)} />
-              <Button size="sm" label="Edit profile" isDisabled={isBuiltIn(profile.name)} onClick={() => props.onEdit(profile)} />
+              <Button size="sm" label="Change profile" isDisabled={isBuiltIn(profile.name)} onClick={() => props.onEdit(profile)} />
               <Button size="sm" label="Delete profile" isDisabled={isBuiltIn(profile.name)} onClick={() => props.onDelete(profile)} />
               <Button size="sm" label="Import profile" onClick={props.onImport} />
               <Button size="sm" label="Export profile" onClick={() => props.onExport(profile)} />
@@ -85,14 +85,14 @@ export function PreflightDialog(props: PreflightDialogProps) {
           </>
         )}
         <p className="preflight-note">{NOT_CHECKED}</p>
-        {props.progress && <ProgressBar label={`Analyzing page ${props.progress.done} of ${props.progress.total}`} value={props.progress.done} max={Math.max(1, props.progress.total)} />}
+        {props.progress && <ProgressBar label={`Page ${props.progress.done} of ${props.progress.total}`} value={props.progress.done} max={Math.max(1, props.progress.total)} />}
         <div className="modal-buttons">
           {busy ? (
             <Button label="Stop" onClick={props.onStop} />
           ) : (
             <>
               <Button variant="primary" label="Analyze" isDisabled={badLimit} onClick={() => props.onAnalyze(picked(), false)} />
-              <Button label="Analyze and fix" tooltip="Puts fonts in the file, thickens hairlines and sets page boxes where the profile finds them wanting, then analyzes again" isDisabled={badLimit} onClick={() => props.onAnalyze(picked(), true)} />
+              <Button label="Analyze and correct" tooltip="Embed fonts, make hairlines thicker and set page boxes where the profile finds a problem. Then analyze again." isDisabled={badLimit} onClick={() => props.onAnalyze(picked(), true)} />
               <Button label="Close" onClick={props.onClose} />
             </>
           )}

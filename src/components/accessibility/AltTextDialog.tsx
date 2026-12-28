@@ -74,18 +74,18 @@ export function AltTextDialog({ engine, revision, busy, onSave, onDecoration, on
       <div className="modal-body organize-body">
         <DialogHeader title="Alternate text" />
         {!figures ? (
-          <p role="status">Looking for figures…</p>
+          <p role="status">Search for figures in progress</p>
         ) : !figure ? (
-          <p role="status">No figures are tagged in this document.</p>
+          <p role="status">This document has no tagged figures.</p>
         ) : (
           <>
             <p role="status">
               Figure {index + 1} of {figures.length}
               {place ? `, on page ${place.page + 1}` : ""}
             </p>
-            <div className="a11y-figure">{place ? <canvas ref={canvas} aria-label="The figure" /> : <p>Its place on the page cannot be found.</p>}</div>
+            <div className="a11y-figure">{place ? <canvas ref={canvas} aria-label="The figure" /> : <p>The program cannot find the figure on the page.</p>}</div>
             <label className="a11y-field">
-              What the figure shows, for someone who cannot see it
+              Description of the figure for a person who cannot see it
               <textarea rows={3} value={text} onChange={(e) => setText(e.target.value)} />
             </label>
           </>
@@ -94,7 +94,7 @@ export function AltTextDialog({ engine, revision, busy, onSave, onDecoration, on
           {figure && (
             <>
               <span className="push-right">
-                <Button label="It is only decoration" isDisabled={busy} onClick={() => void onDecoration(figure.id)} />
+                <Button label="Mark as decoration" isDisabled={busy} onClick={() => void onDecoration(figure.id)} />
               </span>
               <Button label="Back" isDisabled={index === 0} onClick={() => setAt(index - 1)} />
               <Button variant="primary" label={index + 1 >= figures!.length ? "Save and close" : "Save and next"} isDisabled={busy} onClick={() => void save()} />

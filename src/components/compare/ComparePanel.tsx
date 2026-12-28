@@ -51,20 +51,20 @@ export function ComparePanel(props: ComparePanelProps) {
   return (
     <section className="compare-panel" aria-label="Comparison results">
       <p className="compare-note">
-        The open document is the {props.openIs === "new" ? "newer" : "older"} version, compared with {props.otherName}.
+        The open document is the {props.openIs === "new" ? "newer" : "older"} version. The other file is {props.otherName}.
       </p>
       {stale && (
         <p className="compare-warning" role="alert">
-          The document has changed since it was compared.
+          The document changed after the comparison.
         </p>
       )}
       {partly && (
         <p className="compare-warning">
-          Stopped early: {partly.pairs ? `${partly.compared} of ${partly.pairs} pages compared.` : "no pages were compared."}
+          The comparison stopped before the end. {partly.pairs ? `It compared ${partly.compared} of ${partly.pairs} pages.` : "It compared no pages."}
         </p>
       )}
       <p className="compare-summary" role="status">
-        {changes.length ? `${changes.length} ${changes.length === 1 ? "difference" : "differences"}` : "No differences found."}
+        {changes.length ? `${changes.length} ${changes.length === 1 ? "difference" : "differences"}` : "The program found no differences."}
       </p>
       {changes.length > 0 && (
         <div className="compare-controls">

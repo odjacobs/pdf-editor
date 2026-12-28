@@ -412,7 +412,7 @@ function removeTags(doc: Doc): void {
 
 /** Tag every page. Returns how many elements of each type were made. */
 export function autotag(mupdf: Lib, doc: Doc, options: { replace?: boolean; language?: string }): Record<string, number> {
-  if (structRoot(doc) && !options.replace) throw new Error("This document is tagged already");
+  if (structRoot(doc) && !options.replace) throw new Error("This document already has tags");
   removeTags(doc);
   const count = doc.countPages();
   const pages = Array.from({ length: count }, (_, i) => i);

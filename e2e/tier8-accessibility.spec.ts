@@ -83,7 +83,7 @@ test("shows and changes the reading order", async ({ page }) => {
   await bar.getByRole("button", { name: "Read earlier" }).click();
   await expect(layer.getByRole("button", { name: "Region 1: P" })).toBeVisible();
   await expect(layer.getByRole("button", { name: "Region 2: H1" })).toBeVisible();
-  await bar.getByLabel("Kind of region").selectOption({ label: "Heading 2" });
+  await bar.getByLabel("Region type").selectOption({ label: "Heading 2" });
   await expect(layer.getByRole("button", { name: "Region 1: H2" })).toBeVisible();
   await tool(page, /Reading order/);
   await expect(layer).toHaveCount(0);

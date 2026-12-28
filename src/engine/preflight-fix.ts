@@ -305,12 +305,12 @@ function convertColor(doc: Doc, mupdf: typeof MuPDF, to: Target, from: "rgb" | "
   }
 
   const notes: string[] = [];
-  const left_ = (n: number, what: string) => void (n && notes.push(`${n} ${what} left as ${n === 1 ? "it was" : "they were"}.`));
-  left_(left.shading.size, "smooth shading(s) cannot be converted and were");
-  left_(left.inline.size, "picture(s) written into page content cannot be converted and were");
-  left_(left.picture, "picture(s) of a kind that cannot be remade were");
-  left_(left.color.size, "color setting(s), of patterns or of spot inks whose mix cannot be worked out, were");
-  if (to === "cmyk") notes.push("Converted with the app's general CMYK profile. For a particular press and paper, ask the print shop which profile they use.");
+  const left_ = (n: number, one: string, many: string) => void (n && notes.push(`The program did not convert ${n} ${n === 1 ? one : many}.`));
+  left_(left.shading.size, "smooth shading", "smooth shadings");
+  left_(left.inline.size, "image that is part of the page content", "images that are part of the page content");
+  left_(left.picture, "image of a type that it cannot create again", "images of a type that it cannot create again");
+  left_(left.color.size, "color setting of a pattern, or of a spot ink with a mix that it cannot calculate", "color settings of patterns, or of spot inks with a mix that it cannot calculate");
+  if (to === "cmyk") notes.push("The program used its general CMYK profile. For a specific press and paper, ask the print shop for their profile.");
   return { changed, notes };
 }
 
@@ -355,7 +355,7 @@ function setBoxes(doc: Doc, bleed: number): { changed: number; notes: string[] }
       page.put("CropBox", array([Math.min(crop[0], fits[0]), Math.min(crop[1], fits[1]), Math.max(crop[2], fits[2]), Math.max(crop[3], fits[3])]));
     changed++;
   }
-  const notes = tight ? [`${tight} page(s) have no room beyond the trim for that much bleed; the document has to be made with it.`] : [];
+  const notes = tight ? [`${tight} ${tight === 1 ? "page does" : "pages do"} not have sufficient space outside the trim box for this bleed. Create the document again with the bleed.`] : [];
   return { changed, notes };
 }
 
@@ -403,15 +403,15 @@ export function applyFix(ctx: EngineContext, fix: PreflightFix): PreflightFixRes
 
   switch (fix.kind) {
     case "embed-fonts":
-      return done("put fonts in the file", embedFonts);
+      return done("embed fonts", embedFonts);
     case "thicken-lines":
-      if (!(fix.width > 0 && fix.width <= 5)) throw new Error("Lines can be thickened to between 0 and 5 points");
-      return done("thicken lines", (d) => ({ changed: thickenLines(d, fix.width) }));
+      if (!(fix.width > 0 && fix.width <= 5)) throw new Error("The line width must be between 0 and 5 points");
+      return done("increase line width", (d) => ({ changed: thickenLines(d, fix.width) }));
     case "convert-color":
       return done(fix.to === "gray" ? "convert to gray" : "convert to CMYK", (d) => convertColor(d, ctx.mupdf, fix.to, fix.from), false, true);
     case "flatten-annotations":
       return done(
-        "flatten forms and notes",
+        "flatten comments and form fields",
         (d) => {
           let count = 0;
           for (let i = 0; i < d.countPages(); i++) count += markups(d.findPage(i)).length;
@@ -431,9 +431,9 @@ export function applyFix(ctx: EngineContext, fix: PreflightFix): PreflightFixRes
       if (!(fix.bleed >= 0 && fix.bleed <= 72)) throw new Error("The bleed must be between 0 and 72 points");
       return done("set trim and bleed boxes", (d) => setBoxes(d, fix.bleed));
     case "downsample":
-      if (!(fix.to >= 36 && fix.to <= 1200 && fix.above >= fix.to)) throw new Error("Pictures can be brought down to between 36 and 1200 pixels per inch, from no less than that");
+      if (!(fix.to >= 36 && fix.to <= 1200 && fix.above >= fix.to)) throw new Error("The new resolution must be between 36 and 1200 ppi. The limit must not be less than the new resolution.");
       return done(
-        "downsample pictures",
+        "decrease image resolution",
         (d) => {
           let count = 0;
           for (const { ref, dpi } of optimize.placedPictures(d).values()) if (optimize.shrink(d, ref, dpi, { downsample: { above: fix.above, to: fix.to } })) count++;

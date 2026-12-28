@@ -61,7 +61,7 @@ export function TagsPanel({ engine, revision, selected, busy, onSelect, onChange
               {node.children.length ? (
                 <button
                   className="a11y-twisty"
-                  aria-label={open ? `Close ${node.type}` : `Open ${node.type}`}
+                  aria-label={open ? `Collapse ${node.type}` : `Expand ${node.type}`}
                   onClick={() => setClosed((c) => new Set(open ? [...c, node.id] : [...c].filter((id) => id !== node.id)))}
                 >
                   {open ? "▾" : "▸"}
@@ -89,16 +89,16 @@ export function TagsPanel({ engine, revision, selected, busy, onSelect, onChange
       {error ? (
         <p className="panel-note panel-error">{error}</p>
       ) : !data ? (
-        <p className="panel-note">Reading the tags…</p>
+        <p className="panel-note">The program reads the tags…</p>
       ) : !data.nodes.length ? (
         <div className="panel-note">
           <p>This document has no tags.</p>
-          <Button size="sm" label="Tag it automatically" isDisabled={busy} onClick={onAutotag} />
+          <Button size="sm" label="Tag the document automatically" isDisabled={busy} onClick={onAutotag} />
         </div>
       ) : (
         <div className="a11y-scroll">
           {rows(data.nodes, 0)}
-          {data.truncated && <p className="panel-note">Only the first tags are listed; there are too many for all.</p>}
+          {data.truncated && <p className="panel-note">There are too many tags. The list shows only the first tags.</p>}
         </div>
       )}
       {place && (

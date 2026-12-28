@@ -35,10 +35,10 @@ test("analyzes, goes to a finding, fixes, undoes and saves a report", async ({ p
   await expect(panel(page)).toContainText("Sheetfed offset (CMYK)", { timeout: 30_000 });
   await expect(dialog(page)).toHaveCount(0);
   const errorsFound = panel(page).getByRole("region", { name: "Errors" });
-  await expect(errorsFound).toContainText("Fonts not in the file");
+  await expect(errorsFound).toContainText("Fonts that are not embedded");
 
   // A finding leads to its page, and the place is marked there.
-  await errorsFound.getByText("Fonts not in the file").click();
+  await errorsFound.getByText("Fonts that are not embedded").click();
   await errorsFound.getByRole("button", { name: /^Page 3:/ }).click();
   await expect(page.locator(".preflight-mark rect")).toHaveCount(1);
   await expect(page.getByRole("textbox", { name: /page/i }).first()).toHaveValue("3");
@@ -55,15 +55,15 @@ test("analyzes, goes to a finding, fixes, undoes and saves a report", async ({ p
   await expect.poll(shape).toBe("tall");
   await page.keyboard.press("Control+Shift+Minus");
 
-  await panel(page).getByRole("button", { name: "Put missing fonts in the file" }).click();
-  await expect(panel(page).getByRole("status", { name: "What was done" })).toContainText("done", { timeout: 30_000 });
-  await expect(panel(page)).not.toContainText("Fonts not in the file");
-  await expect(panel(page)).not.toContainText("has changed since");
+  await panel(page).getByRole("button", { name: "Embed missing fonts" }).click();
+  await expect(panel(page).getByRole("status", { name: "Correction results" })).toContainText("complete", { timeout: 30_000 });
+  await expect(panel(page)).not.toContainText("Fonts that are not embedded");
+  await expect(panel(page)).not.toContainText("changed after this analysis");
 
   await page.keyboard.press("Control+z");
-  await expect(panel(page)).toContainText("The document has changed since this was analyzed.");
+  await expect(panel(page)).toContainText("The document changed after this analysis.");
   await panel(page).getByRole("button", { name: "Analyze again" }).click();
-  await expect(panel(page)).toContainText("Fonts not in the file", { timeout: 30_000 });
+  await expect(panel(page)).toContainText("Fonts that are not embedded", { timeout: 30_000 });
 
   const pdf = await downloaded(page, () => panel(page).getByRole("button", { name: "Save report as PDF" }).click());
   expect(pdf.name).toBe("tier1 preflight.pdf");
@@ -78,7 +78,7 @@ test("makes a profile of one's own, exports it, and analyzes and fixes with it",
   await preflight(page);
   await dialog(page).getByRole("button", { name: "New profile" }).click();
   await dialog(page).getByLabel("Name").fill("Fonts only");
-  await dialog(page).getByRole("checkbox", { name: "Fonts not in the file" }).check();
+  await dialog(page).getByRole("checkbox", { name: "Fonts that are not embedded" }).check();
   await dialog(page).getByRole("button", { name: "Save profile" }).click();
 
   const file = await downloaded(page, () => dialog(page).getByRole("button", { name: "Export profile" }).click());
@@ -87,10 +87,10 @@ test("makes a profile of one's own, exports it, and analyzes and fixes with it",
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Import profile" }).click()]);
   await chooser.setFiles({ name: "fonts.json", mimeType: "application/json", buffer: file.bytes });
-  await expect(dialog(page)).toContainText("Fonts only (yours)");
+  await expect(dialog(page)).toContainText("Fonts only (your profile)");
 
-  await dialog(page).getByRole("button", { name: "Analyze and fix" }).click();
-  await expect(panel(page).getByRole("status", { name: "What was done" })).toContainText("Put missing fonts in the file: done.", { timeout: 30_000 });
-  await expect(panel(page)).toContainText("Nothing was found.");
+  await dialog(page).getByRole("button", { name: "Analyze and correct" }).click();
+  await expect(panel(page).getByRole("status", { name: "Correction results" })).toContainText("Embed missing fonts: complete.", { timeout: 30_000 });
+  await expect(panel(page)).toContainText("The program found no problems.");
   expect(errors).toEqual([]);
 });

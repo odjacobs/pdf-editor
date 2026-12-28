@@ -24,7 +24,7 @@ const TYPES: [RegionType, string][] = [
   ["Figure", "Figure"],
   ["Table", "Table"],
   ["L", "List"],
-  ["Artifact", "Background (not read)"],
+  ["Artifact", "Artifact (not read aloud)"],
 ];
 
 /** Over a page: what a screen reader goes through, numbered in order. A number chosen shows what can be done with its region. */
@@ -60,7 +60,7 @@ export function ReadingOrderLayer({ engine, index, page, revision, selected, bus
           <button disabled={busy || at === regions.length - 1} onClick={() => onMove(chosen.id, 1)}>
             Read later
           </button>
-          <select aria-label="Kind of region" disabled={busy} value={TYPES.some(([t]) => t === chosen.standardType) ? chosen.standardType : ""} onChange={(e) => onType(chosen.id, e.target.value as RegionType)}>
+          <select aria-label="Region type" disabled={busy} value={TYPES.some(([t]) => t === chosen.standardType) ? chosen.standardType : ""} onChange={(e) => onType(chosen.id, e.target.value as RegionType)}>
             <option value="" disabled>
               {chosen.type}
             </option>

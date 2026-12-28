@@ -50,8 +50,8 @@ export function CompareDialog({ name, pageCount, pick, onCompare, onClose }: Com
       onCancel={onClose}
     >
       <div className="compare-file">
-        <Button label="Choose file…" onClick={() => void pick().then((chosen) => chosen && setFile(chosen))} />
-        <span className={file ? "" : "compare-note"}>{file ? file.name : "No file chosen"}</span>
+        <Button label="Select file…" onClick={() => void pick().then((chosen) => chosen && setFile(chosen))} />
+        <span className={file ? "" : "compare-note"}>{file ? file.name : "No file selected"}</span>
       </div>
       <RadioList label={`The open document, ${name}, is`} value={openIs} onChange={(v) => setOpenIs(v as CompareOptions["openIs"])}>
         <RadioListItem label="The newer version" value="new" />
@@ -61,8 +61,8 @@ export function CompareDialog({ name, pageCount, pick, onCompare, onClose }: Com
         <RadioListItem label="Text and appearance" value="all" />
         <RadioListItem label="Text only" value="text" />
       </RadioList>
-      <TextInput label="Pages of the open document" description="Leave empty for all, or give for example 1-5, 8" value={mine} onChange={setMine} status={wrong(openPages)} />
-      <TextInput label="Pages of the other file" description="Leave empty for all" value={theirs} onChange={setTheirs} status={wrong(otherPages)} />
+      <TextInput label="Pages of the open document" description="For all pages, leave this empty. Or type a range, for example 1-5, 8." value={mine} onChange={setMine} status={wrong(openPages)} />
+      <TextInput label="Pages of the other file" description="For all pages, leave this empty." value={theirs} onChange={setTheirs} status={wrong(otherPages)} />
     </Frame>
   );
 }
@@ -72,8 +72,8 @@ export function CompareProgressDialog({ done, total, changes, onStop }: { done: 
   return (
     <Dialog isOpen purpose="form" width={420} onOpenChange={(open) => !open && onStop()}>
       <div className="modal-body">
-        <DialogHeader title="Comparing files" />
-        <ProgressBar label={total ? `${changes} ${changes === 1 ? "difference" : "differences"} so far` : "Reading the file…"} value={done} max={total || 1} hasValueLabel />
+        <DialogHeader title="Comparison in progress" />
+        <ProgressBar label={total ? `${changes} ${changes === 1 ? "difference" : "differences"} found` : "The program reads the file…"} value={done} max={total || 1} hasValueLabel />
         <div className="modal-buttons">
           <Button label="Stop" onClick={onStop} />
         </div>

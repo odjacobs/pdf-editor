@@ -39,8 +39,8 @@ export function ProfileEditor({ profile, taken, onSave, onCancel }: Props) {
 
   const save = () => {
     const trimmed = name.trim();
-    if (!trimmed) return setError("Give the profile a name");
-    if (taken.includes(trimmed)) return setError("Another profile has that name");
+    if (!trimmed) return setError("Type a name for the profile.");
+    if (taken.includes(trimmed)) return setError("Another profile has this name.");
     const checks = Object.fromEntries(CHECKS.filter((c) => rows[c.id].on).map((c) => [c.id, { severity: rows[c.id].severity, ...(c.limit ? { limit: Number(rows[c.id].limit) } : {}) }]));
     try {
       onSave(cleanProfile({ name: trimmed, description, checks, ...(standard === "none" ? {} : { standard: standard as Standard }) }));
@@ -53,11 +53,11 @@ export function ProfileEditor({ profile, taken, onSave, onCancel }: Props) {
   return (
     <Dialog isOpen purpose="form" width={720} maxHeight="90vh" onOpenChange={(open) => !open && onCancel()}>
       <div className="modal-body organize-body">
-        <DialogHeader title="Edit profile" />
+        <DialogHeader title="Change profile" />
         <TextInput label="Name" value={name} onChange={setName} />
         <TextInput label="Description" value={description} onChange={setDescription} />
         <Selector
-          label="Also hold the document to a standard"
+          label="Additional standard"
           options={[{ value: "none", label: "None" }, ...STANDARDS.map((s) => ({ value: s, label: s }))]}
           value={standard}
           onChange={(v) => setStandard(String(v))}

@@ -119,7 +119,7 @@ export function readTree(doc: Doc, change = false): Tree | null {
     element.kids = kidsOf(element, depth);
     if (change) {
       if (own.isNull() && element.page && element.kids.some((k) => k.kind !== "element" && k.raw.isNumber())) dictionary.put("Pg", element.page);
-      if (element.kids.some((k) => k.kind === "element" && !k.raw.isIndirect())) throw new Error("The tags could not be read");
+      if (element.kids.some((k) => k.kind === "element" && !k.raw.isIndirect())) throw new Error("The program cannot read the tags");
       writeKids(doc, element);
     }
     return element;
@@ -132,7 +132,7 @@ export function readTree(doc: Doc, change = false): Tree | null {
     if (child) root.kids.push({ kind: "element", raw: child.object, element: child });
   }
   if (change) {
-    if (truncated) throw new Error("This document's tags are too many to be changed here");
+    if (truncated) throw new Error("This document has too many tags. The program cannot change them.");
     writeKids(doc, root);
   }
   return { root, elements, truncated };

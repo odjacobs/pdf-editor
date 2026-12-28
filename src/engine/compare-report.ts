@@ -84,7 +84,7 @@ const rectQuadBounds = (q: Quad): [number, number, number, number] => [
   Math.max(q[1], q[3], q[5], q[7]),
 ];
 
-const WORDS = { old: "removed or changed", new: "added or changed" };
+const WORDS = { old: "deleted or changed", new: "added or changed" };
 
 /** Mark the differences on a page copied into the report, with a line at its head saying which it is. */
 function mark(out: MuPDF.PDFDocument, at: number, side: "old" | "new", heading: string, changes: CompareChange[]) {
@@ -150,15 +150,15 @@ export function writeReport(mupdf: Mupdf, { old, new: newer, names, result }: Re
     { text: "Comparison report", size: 18, bold: true },
     { text: `Old: ${names.old} (${old.countPages()} pages)`, gap: 10 },
     { text: `New: ${names.new} (${newer.countPages()} pages)` },
-    { text: result.options.content === "all" ? "Compared: text, pictures, drawings, comments, form values and page sizes." : "Compared: text and whole pages only." },
-    ...(result.complete ? [] : [{ text: `Stopped early: ${result.compared} of ${result.pairs.length} pages were compared.`, bold: true }]),
-    { text: changes.length ? `${changes.length} ${changes.length === 1 ? "difference" : "differences"}` : "No differences were found.", size: 13, bold: true, gap: 14 },
+    { text: result.options.content === "all" ? "Compared content: text, images, drawings, comments, form values and page sizes." : "Compared content: text and full pages only." },
+    ...(result.complete ? [] : [{ text: `The comparison stopped before the end. It compared ${result.compared} of ${result.pairs.length} pages.`, bold: true }]),
+    { text: changes.length ? `${changes.length} ${changes.length === 1 ? "difference" : "differences"}` : "The program found no differences.", size: 13, bold: true, gap: 14 },
     ...CATEGORIES.filter((c) => counts[c.id]).map((c) => ({ text: `${c.label}: ${counts[c.id]}`, swatch: MARK_COLORS[c.id] })),
     ...(changes.length
       ? [
           { text: "Marks", size: 13, bold: true, gap: 14 },
-          { text: `On an old page, what was ${WORDS.old} is struck out or boxed; on a new page, what was ${WORDS.new} is highlighted or boxed.` },
-          { text: "The colour of a mark says which of the kinds above it is. A frame around a whole page: the page was added or removed." },
+          { text: `On an old page, a strikethrough or a box marks ${WORDS.old} content. On a new page, a highlight or a box marks ${WORDS.new} content.` },
+          { text: "The color of a mark shows its category in the list above. A frame around a full page shows an added or deleted page." },
           { text: "By page", size: 13, bold: true, gap: 14 },
           ...byPage(changes).map((g) => ({ text: `${g.place}: ${g.changes.length} ${g.changes.length === 1 ? "difference" : "differences"}` })),
         ]
