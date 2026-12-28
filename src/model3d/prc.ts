@@ -19,6 +19,7 @@
 /// from reading Asymptote's PRC writer (prc/, LGPL); no code is taken from it.
 import { BitReader, PrcDataError } from "./prc-bits";
 import { inflateZlib } from "./prc-inflate";
+import { readPackedTess, unpackTess } from "./prc-packed";
 import { emptyScene, IDENTITY, ModelError, type Material, type Matrix4, type Mesh, type MeshGroup, type Rgb3, type Scene } from "./scene";
 
 /** What is said of a PRC model none of whose parts can be drawn. */
@@ -143,7 +144,7 @@ interface FaceRun {
 }
 
 type Tess =
-  | { kind: "faces"; points: number[]; normals: number[]; uvs: number[]; runs: FaceRun[]; colors: Uint8Array[]; rgba: boolean[] }
+  | { kind: "faces"; points: ArrayLike<number>; normals: number[]; uvs: number[]; runs: FaceRun[]; colors: Uint8Array[]; rgba: boolean[] }
   | { kind: "wire"; points: number[]; segments: number[] }
   | { kind: "markup" }
   | { kind: "packed" };
@@ -1015,6 +1016,18 @@ function readWire(s: Section): Tess {
   return { kind: "wire", points, segments };
 }
 
+/** A packed mesh walked out and put in the form the plain ones are read into. */
+function fromPacked(packed: ReturnType<typeof readPackedTess>): Tess {
+  const mesh = unpackTess(packed);
+  const runs = new Map<number, FaceRun>();
+  for (let k = 0; k < mesh.styles.length; k++) {
+    let run = runs.get(mesh.styles[k]);
+    if (!run) runs.set(mesh.styles[k], (run = { style: mesh.styles[k], corners: [] }));
+    for (let c = k * 3; c < k * 3 + 3; c++) run.corners.push(mesh.cornerPoints[c], mesh.cornerNormals[c], mesh.cornerUvs[c], mesh.colors ? c : -1);
+  }
+  return { kind: "faces", points: mesh.points, normals: mesh.normals, uvs: mesh.uvs, runs: [...runs.values()], colors: mesh.colors ? [mesh.colors] : [], rgba: mesh.colors ? [true] : [] };
+}
+
 /** The meshes of a file structure, as far as they can be read: one in the packed form hides the place of those after it. */
 function readTessellation(bytes: Uint8Array, structure: Structure, schema: Schema): void {
   const s = new Section(new BitReader(bytes), schema);
@@ -1042,8 +1055,21 @@ function readTessellation(bytes: Uint8Array, structure: Structure, schema: Schem
       s.extra(type);
       structure.tess[i] = { kind: "markup" };
     } else if (type === T.tessCompressed) {
-      for (let rest = i; rest < count; rest++) structure.tess[rest] = { kind: "packed" };
-      return;
+      // One that cannot be told apart from the bits hides the place of those after it; one whose parts do not fit together is only itself lost.
+      let packed: ReturnType<typeof readPackedTess>;
+      try {
+        packed = readPackedTess(r);
+        s.extra(type);
+      } catch (err) {
+        for (let rest = i; rest < count; rest++) structure.tess[rest] = { kind: "packed" };
+        throw err;
+      }
+      try {
+        structure.tess[i] = fromPacked(packed);
+      } catch (err) {
+        structure.tess[i] = { kind: "packed" };
+        structure.problems.push(`mesh ${i}: ${String(err)}`);
+      }
     } else throw new PrcDataError(`Expected a mesh, found a thing of kind ${type}`);
   }
 }

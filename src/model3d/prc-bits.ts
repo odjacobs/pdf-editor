@@ -54,6 +54,11 @@ export class BitReader {
     return this.at >= this.data.length * 8;
   }
 
+  /** How many bits are still to be read. */
+  get bitsLeft(): number {
+    return this.data.length * 8 - this.at;
+  }
+
   bit(): boolean {
     const byte = this.at >> 3;
     if (byte >= this.data.length) throw new PrcDataError("The data ends early");
