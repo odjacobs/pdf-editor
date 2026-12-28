@@ -60,6 +60,8 @@ interface Props {
   /** Do one of the things in the Protect menu. */
   protect: (kind: ProtectKind) => unknown;
   convert: (kind: ConvertKind) => unknown;
+  /** The rows of the Tools menu, which the Tier 8 features give. */
+  tools: MenuEntry[];
   /** Sign with a certificate (at a place dragged out, or with nothing shown), or show the signatures there are. */
   sign: (kind: "sign" | "invisible" | "panel") => unknown;
 }
@@ -114,6 +116,7 @@ export function TopBar({
   form,
   protect,
   convert,
+  tools,
   sign,
 }: Props) {
   const { fit, pageLayout } = view;
@@ -251,6 +254,7 @@ export function TopBar({
       { label: "Show signatures", description: "Who signed, and whether it still holds", isDisabled: !doc, onClick: () => void sign("panel") },
     ],
   },
+  ...(tools.length ? [{ label: "Tools", width: 320, items: tools }] : []),
   {
     label: "Comment",
     width: 300,

@@ -40,6 +40,15 @@ import { formatValue, readScripts, writeScripts } from "./form-script";
 import type { FormImportResult } from "./form-types";
 import { exportFdf, exportXfdf, importFdf, importXfdf, type ImportResult } from "./xfdf";
 import { searchPages } from "./search";
+import { compareApi } from "./compare";
+import { tagsApi } from "./tags";
+import { preflightApi } from "./preflight";
+import { actionsApi } from "./actions";
+import { scriptsApi } from "./scripts";
+import { portfolioApi } from "./portfolio";
+import { mediaApi } from "./media";
+import { model3dApi } from "./model3d";
+import type { EngineContext } from "./context";
 import type * as MuPDF from "mupdf";
 import {
   PASSWORD_REQUIRED,
@@ -636,7 +645,46 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     throw new Error("This kind of file source has to be opened through the engine worker");
   }
 
+  /** What the features kept in files of their own are lent (see context.ts). */
+  const context: EngineContext = {
+    mupdf,
+    doc: requireDoc,
+    edit,
+    copy: () => {
+      requireDoc();
+      return openAt(position);
+    },
+    openOther(bytes, password) {
+      const opened = mupdf.Document.openDocument(bytes, "application/pdf");
+      const pdf = opened.asPDF();
+      if (!pdf) {
+        opened.destroy();
+        throw new Error("Only PDF files are supported");
+      }
+      if ((pdf.needsPassword() || password) && !pdf.authenticatePassword(password ?? "")) {
+        pdf.destroy();
+        throw new Error(PASSWORD_REQUIRED);
+      }
+      return pdf;
+    },
+    checkAllowed,
+    checkIndices,
+    pageSize,
+    toBytes,
+    security: () => securityNow(),
+    securityPending: () => pendingSecurity !== undefined,
+    info: () => docInfo(),
+  };
+
   const api: EngineApi = {
+    ...compareApi(context),
+    ...tagsApi(context),
+    ...preflightApi(context),
+    ...actionsApi(context),
+    ...scriptsApi(context),
+    ...portfolioApi(context),
+    ...mediaApi(context),
+    ...model3dApi(context),
     open(source, password, measure) {
       const next = toAccess(source);
       const previous = { base, baseSize, baseInMemory, steps, position, docPassword };

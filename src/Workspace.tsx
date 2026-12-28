@@ -1,4 +1,4 @@
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import { Fragment, useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { AnnotationLayer, type Tool } from "./components/AnnotationLayer";
 import { AppShell } from "@astryxdesign/core/AppShell";
 import { Banner } from "@astryxdesign/core/Banner";
@@ -48,6 +48,15 @@ import { CommentsPanel } from "./components/comments/CommentsPanel";
 import { useComments } from "./components/comments/useComments";
 import { useReview } from "./app/useReview";
 import { useConvert } from "./app/useConvert";
+import { useCompare } from "./app/useCompare";
+import { useAccessibility } from "./app/useAccessibility";
+import { usePreflight } from "./app/usePreflight";
+import { useActions } from "./app/useActions";
+import { useScripts } from "./app/useScripts";
+import { usePortfolio } from "./app/usePortfolio";
+import { useMedia } from "./app/useMedia";
+import { useModels } from "./app/useModels";
+import type { Feature, FeatureArgs } from "./app/feature";
 import { useOrganize } from "./app/useOrganize";
 import { reason } from "./app/reason";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
@@ -91,7 +100,8 @@ const RAIL_WIDTH = 48;
 
 /** What the panel beside the pages can show. */
 const PANELS = { pages: "Pages", bookmarks: "Bookmarks", search: "Search", comments: "Comments", fields: "Form fields", signatures: "Signatures", attachments: "Attachments", layers: "Layers" };
-type Panel = keyof typeof PANELS;
+/** One of those, or a panel a Tier 8 feature adds, by the id it gives it. */
+type Panel = keyof typeof PANELS | (string & {});
 
 const sorted = (pages: Iterable<number>) => [...pages].sort((a, b) => a - b);
 
@@ -289,10 +299,31 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   const content = useContentEdit({ engine, doc, run, applyInfo, current, selection, search });
   const protect = useProtect({ engine, doc, run, applyInfo, askPassword: dialogs.askPassword, confirmRewrite, current, selection, tool, setTool });
   const convert = useConvert({ engine, dialogs, doc, run, applyInfo, current, selection, openFile: shell.openFile });
+  // The Tier 8 features: each gives rows for the Tools menu, its dialogs, and where it has them a side panel and a layer over the pages.
+  const featureArgs: FeatureArgs = { engine, dialogs, doc, busy, run, applyInfo, current, selection, openFile: shell.openFile, goTo: view.goTo, panel, showPanel: (id) => showPanel(id), active };
+  const features: Feature[] = [
+    useCompare(featureArgs),
+    useAccessibility(featureArgs),
+    usePreflight(featureArgs),
+    useActions(featureArgs),
+    useScripts(featureArgs),
+    usePortfolio(featureArgs),
+    useMedia(featureArgs),
+    useModels(featureArgs),
+  ];
+  const featurePanels = features.flatMap((feature) => feature.panels ?? []);
+  const panelLabel = (id: Panel) => (PANELS as Record<string, string>)[id] ?? featurePanels.find((p) => p.id === id)?.label ?? PANELS.pages;
+  /** The Tools menu: one feature's rows after another's, with a line between. */
+  const tools = features.filter((feature) => feature.menu.length).flatMap((feature, i) => (i ? [{ type: "divider" as const }, ...feature.menu] : feature.menu));
   const certs = useSign({ engine, doc, sign, setError, setTool, goTo: view.goTo, listing: panel === "signatures" });
   const forms = useForms({ engine, doc, run, applyInfo, current, selection, tool, setTool, goTo: view.goTo, listing: panel === "fields" });
   /** Comments are read only while their panel is showing. */
   const comments = useComments(review.source, panel === "comments" ? pageCount : 0, doc?.revision ?? 0);
+  /** Show a side panel, opening the side if it is folded away. */
+  const showPanel = (id: Panel) => {
+    if (thumbPanel.isCollapsed) thumbPanel.expand?.();
+    setPanel(id);
+  };
   const showComments = () => {
     if (!doc) return;
     if (thumbPanel.isCollapsed) thumbPanel.expand?.();
@@ -576,6 +607,9 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
       {forms.element}
       {protect.element}
       {convert.element}
+      {features.map((feature, i) => (
+        <Fragment key={i}>{feature.element}</Fragment>
+      ))}
       {certs.element}
       {pageDialog === "insert" && doc && (
         <InsertDialog
@@ -661,6 +695,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
             form={forms.open}
             protect={protect.open}
             convert={convert.open}
+            tools={tools}
             sign={(kind) => (kind === "panel" ? setPanel("signatures") : certs.open(kind))}
             showComments={showComments}
           />
@@ -699,9 +734,9 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
               <div className="side-panel">
                 <div className="side-head">
                   <DropdownMenu
-                    button={{ label: PANELS[panel], variant: "ghost", size: "sm" }}
+                    button={{ label: panelLabel(panel), variant: "ghost", size: "sm" }}
                     menuWidth={180}
-                    items={(Object.keys(PANELS) as Panel[]).map((id) => ({ label: PANELS[id], onClick: () => setPanel(id) }))}
+                    items={[...(Object.keys(PANELS) as Panel[]), ...featurePanels.map((p) => p.id)].map((id) => ({ label: panelLabel(id), onClick: () => setPanel(id) }))}
                   />
                 </div>
                 {panel === "pages" && (
@@ -739,6 +774,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                 {panel === "fields" && <FieldsPanel {...forms.panel} />}
                 {panel === "signatures" && <SignaturesPanel {...certs.panel} />}
                 {panel === "layers" && <LayersPanel engine={engine} revision={doc.revision} onChanged={() => setLayerRevision((n) => n + 1)} />}
+                {featurePanels.find((p) => p.id === panel)?.render()}
               </div>
               <ResizeHandle resizable={thumbPanel} direction="horizontal" hasDivider label="Resize the page panel" />
             </div>
@@ -812,6 +848,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                   {tool === "editlinks" && (
                     <PageLinks engine={engine} index={i} page={page} revision={doc.revision} visible={visible} scale={cssScale} turn={view.turn} {...content.linksOn(i)} />
                   )}
+                  {features.map((feature, n) => feature.pageLayer && <Fragment key={n}>{feature.pageLayer(i, page, { scale: cssScale, turn: view.turn, visible })}</Fragment>)}
                   </>
                 )}
               />

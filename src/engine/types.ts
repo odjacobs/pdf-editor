@@ -14,6 +14,14 @@ export type * from "./edit-types";
 export type * from "./form-types";
 export type * from "./protect-types";
 export type * from "./convert-types";
+export type * from "./compare-types";
+export type * from "./tags-types";
+export type * from "./preflight-types";
+export type * from "./actions-types";
+export type * from "./scripts-types";
+export type * from "./portfolio-types";
+export type * from "./media-types";
+export type * from "./model3d-types";
 export { INVALID_VALUE } from "./form-types";
 
 /** Page size in PDF points (1/72 inch), after the page's rotation is applied. */
@@ -300,7 +308,9 @@ export type DocSource = Uint8Array | Blob | RemoteFile | RandomAccess;
  */
 /** The parts of making and converting files that are built so far. */
 type Converting = import("./convert-types").ConvertApi;
-export interface EngineApi extends Converting {
+/** The Tier 8 features, each described in a file of its own. */
+type Advanced = import("./compare-types").CompareApi & import("./tags-types").TagsApi & import("./preflight-types").PreflightApi & import("./actions-types").ActionsApi & import("./scripts-types").ScriptsApi & import("./portfolio-types").PortfolioApi & import("./media-types").MediaApi & import("./model3d-types").Model3dApi;
+export interface EngineApi extends Converting, Advanced {
   /** `measure` false skips finding the page sizes (the result's `pages` is then empty): for engines that only draw. */
   open(source: DocSource, password?: string, measure?: boolean): DocInfo;
   close(): void;

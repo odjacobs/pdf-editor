@@ -39,9 +39,9 @@ function ocrFiles(): Plugin {
 export default defineConfig({
   plugins: [react(), ocrFiles()],
   clearScreen: false,
-  // Port 1420 is what the Tauri shell will expect for its dev URL.
+  // Port 1420 is what the Tauri shell will expect for its dev URL. PORT names another, for a second copy of the tree tested beside this one.
   server: {
-    port: 1420,
+    port: Number(process.env.PORT) || 1420,
     strictPort: true,
     // Rust's build output changes constantly and holds file locks while
     // compiling, which crashes the watcher on Windows.
