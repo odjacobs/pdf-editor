@@ -1,0 +1,33 @@
+/* Preflight: the profile dialog, the editor, the results panel and the mark on the page. Colors are the ones styles.css takes from the theme. */
+.preflight-note { color: var(--muted); margin: 0; font-size: 12px; }
+.preflight-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.preflight-limit { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.preflight-limit input { width: 80px; }
+.preflight-checks { max-height: 340px; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+.preflight-checks fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 0; }
+.preflight-check { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; padding: 2px 0; }
+
+.preflight-panel { padding: 8px 12px; display: flex; flex-direction: column; gap: 8px; }
+.preflight-panel h3, .preflight-panel h4, .preflight-panel p { margin: 0; }
+.preflight-panel h3 { font-size: 14px; }
+.preflight-panel h4 { font-size: 13px; margin: 6px 0 2px; }
+.preflight-panel ul { list-style: none; margin: 0; padding: 0 0 0 14px; }
+.preflight-panel summary { cursor: pointer; padding: 2px 0; }
+.preflight-panel li button {
+  background: none; border: 0; padding: 3px 4px; color: inherit; font: inherit; text-align: left; cursor: pointer; width: 100%; border-radius: 4px;
+}
+.preflight-panel li button:hover, .preflight-panel li button:focus-visible { background: var(--border); }
+.preflight-severity { border-left: 3px solid var(--border); padding-left: 8px; }
+.preflight-severity.error { border-left-color: var(--color-text-error, #c0392b); }
+.preflight-severity.warning { border-left-color: var(--color-warning, #d99a00); }
+.preflight-count { color: var(--muted); font-variant-numeric: tabular-nums; }
+.preflight-stale { color: var(--color-text-error, #c0392b); }
+.preflight-fix { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin-bottom: 8px; }
+.preflight-done { border: 1px solid var(--border); border-radius: 6px; padding: 6px 10px !important; }
+
+.preflight-mark { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.preflight-mark rect { fill: rgba(214, 40, 160, 0.14); stroke: #d628a0; stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+/* The side panel is narrow: a long button label wraps rather than being cut off. */
+.preflight-panel .astryx-button { height: auto; min-height: var(--size-element-sm, 28px); max-width: 100%; }
+.preflight-panel .astryx-button * { white-space: normal; overflow: visible; text-overflow: clip; }

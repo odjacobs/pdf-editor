@@ -114,7 +114,7 @@ interface Placed {
 }
 
 /** Every picture drawn by the pages, with how finely it is shown. */
-function placedPictures(doc: Doc): Map<number, Placed> {
+export function placedPictures(doc: Doc): Map<number, Placed> {
   const found = new Map<number, Placed>();
   const walk = (source: string, resources: Obj, start: Matrix, depth: number, inside: Set<number>) => {
     let ctm = start;
@@ -237,7 +237,7 @@ function replace(doc: Doc, into: Obj, from: Obj, keep: Record<string, Obj | null
 }
 
 /** Bring one picture down, if it is one of a kind that can be and comes out smaller. */
-function shrink(doc: Doc, ref: Obj, dpi: number, options: OptimizeOptions): boolean {
+export function shrink(doc: Doc, ref: Obj, dpi: number, options: OptimizeOptions): boolean {
   const dict = ref;
   const [width, height, bits] = [numberOf(dict.get("Width")), numberOf(dict.get("Height")), numberOf(dict.get("BitsPerComponent"), 8)];
   const filters = filtersOf(ref);
