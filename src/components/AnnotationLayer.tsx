@@ -751,7 +751,12 @@ export function AnnotationLayer(props: Props) {
 
     const { target, rect } = current;
     if ("field" in target) {
-      if (text !== current.text) props.onSetField(target.field.id, text);
+      // The editor goes at once, so that what is typed next lands in whatever is open next. Changes typed here that a
+      // keystroke script is still being asked about are waited for, and the field is given the text as it is after them.
+      const el = editorEl.current as HTMLInputElement | HTMLTextAreaElement | null;
+      const id = target.field.id;
+      if (typing.current.pending && el) void typing.current.done.then(() => el.value !== current.text && props.onSetField(id, el.value));
+      else if (text !== current.text) props.onSetField(id, text);
     } else if ("edit" in target) {
       if (text !== current.text) props.onEditText(target.edit, text);
     } else if ("create" in target && text.trim()) {
@@ -850,11 +855,11 @@ export function AnnotationLayer(props: Props) {
       closeEditor("", 0, true);
     } else if (e.key === "Enter" && (singleLine || e.ctrlKey || e.metaKey)) {
       e.preventDefault();
-      afterTyping(() => closeEditor(el.value, el.scrollHeight));
+      closeEditor(el.value, el.scrollHeight);
     } else if (e.key === "Tab" && editorField) {
       e.preventDefault();
       const next = nextTextField(editorField, e.shiftKey);
-      afterTyping(() => closeEditor(el.value, el.scrollHeight, false, next));
+      closeEditor(el.value, el.scrollHeight, false, next);
     }
   };
 
@@ -1152,7 +1157,7 @@ export function AnnotationLayer(props: Props) {
           onKeyDown={(e) => onEditorKeyDown(e, true)}
           onBlur={(e) => {
             const el = e.currentTarget;
-            afterTyping(() => closeEditor(el.value, 0));
+            closeEditor(el.value, 0);
           }}
         />
       ) : editor && editorStyle ? (
@@ -1200,7 +1205,7 @@ export function AnnotationLayer(props: Props) {
           }}
           onBlur={(e) => {
             const el = e.currentTarget;
-            if (!inFormatBar(e.relatedTarget)) afterTyping(() => closeEditor(el.value, el.scrollHeight));
+            if (!inFormatBar(e.relatedTarget)) closeEditor(el.value, el.scrollHeight);
           }}
         />
       ) : null}
