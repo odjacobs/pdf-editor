@@ -140,7 +140,8 @@ export function tagsApi(ctx: EngineContext): TagsApi {
           standardType: e.standardType,
           title: value("T"),
           alt: value("Alt"),
-          actualText: value("ActualText"),
+          // The words themselves: not given out of a document that may not be copied from.
+          actualText: allowed ? value("ActualText") : undefined,
           lang: value("Lang"),
           pages: read.pagesOf(e),
           text: preview(e),
