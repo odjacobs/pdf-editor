@@ -8,13 +8,13 @@ import type * as MuPDF from "mupdf";
 import * as formData from "./form-data";
 import * as formEdit from "./form-edit";
 import * as formRun from "./form-run";
-import { checkValue, evaluate, formatValue, makeNumber, readMoment, readScripts } from "./form-script";
+import { checkValue, evaluate, formatValue, keystrokeAllowed, makeNumber, readMoment, readScripts } from "./form-script";
 import { INVALID_VALUE, type FieldFormat, type FieldValidation } from "./form-types";
 import { chainScripts, documentScripts } from "./scripts-doc";
 import type { CustomScripts } from "./scripts-hooks";
 import { PRELUDE } from "./scripts-prelude";
 import { newSandbox, scriptsReady, type Sandbox } from "./scripts-runtime";
-import type { ScriptEffect } from "./scripts-types";
+import { NEEDS_ANSWER, type KeyChange, type ScriptAnswer, type ScriptEffect, type ScriptQuestion } from "./scripts-types";
 import { formFields } from "./xfdf";
 
 type Doc = MuPDF.PDFDocument;
@@ -31,7 +31,26 @@ export interface Host {
   timeLimit: number;
   /** Refuse (throw) unless the document lets its reader copy from it. */
   checkCopy(): void;
+  /** The answers to the questions of the run about to be made, in order; null when a script is not to ask. */
+  answers: ScriptAnswer[] | null;
+  /** What `global` held after the last run, as JSON. Kept while the document is open. */
+  globals?: string;
+  /** The timers scripts have set and that have not run out. */
+  timers: Map<number, Timer>;
+  lastTimer: number;
 }
+
+export interface Timer {
+  code: string;
+  delay: number;
+  repeat: boolean;
+}
+
+/** The most timers a document's scripts may have waiting, and the shortest wait one may ask for, in milliseconds. */
+const MAX_TIMERS = 16;
+const MIN_DELAY = 100;
+/** The most questions one run may ask: past it they are answered with their default. */
+const MAX_QUESTIONS = 20;
 
 /** All the scripts of one session together may take this many times the limit for one. */
 const BUDGET = 10;
@@ -47,12 +66,19 @@ export interface ScriptEvent {
   /** The names of the field the event is for, and of the one whose change set it off. */
   target?: string;
   source?: string;
+  /** For a keystroke. */
+  change?: string;
+  selStart?: number;
+  selEnd?: number;
 }
 
 export interface EventResult {
   rc: boolean;
   value: string;
   red: boolean;
+  change: string;
+  selStart: number;
+  selEnd: number;
 }
 
 const str = (o: Obj): string | undefined => (o.isString() ? o.asString() : o.isName() ? o.asName() : undefined);
@@ -153,6 +179,17 @@ export class Session implements CustomScripts {
   private source?: string;
   /** Set once a script has changed anything in the document. */
   changed = false;
+  /**
+   * The question the run stopped at, which the caller is to ask before running
+   * everything again with the answer. The rerun starts from the beginning with
+   * the earlier answers played back in order, so a script whose behaviour does
+   * not repeat (Math.random, a date across a second) may ask other things the
+   * second time, and be given answers meant for the first.
+   */
+  question: ScriptQuestion | null = null;
+  private asked = 0;
+  private newTimers = new Map<number, Timer>();
+  private clearedTimers = new Set<number>();
 
   constructor(
     private host: Host,
@@ -195,10 +232,14 @@ export class Session implements CustomScripts {
     }));
     const before = this.muted;
     this.muted = !announce;
+    const restore = () => this.host.globals !== undefined && box.call("restore", this.host.globals);
     try {
+      // Kept values are there for the document-level scripts to read, and stand over what those set them to again.
+      restore();
       for (const { name, action } of documentScripts(this.doc)) {
         for (const script of chainScripts(action)) this.run(script, `Document script ${name}`, { name: "Open", type: "Doc" });
       }
+      restore();
     } finally {
       this.muted = before;
     }
@@ -221,37 +262,76 @@ export class Session implements CustomScripts {
 
   /** Run a script as the event says. Null when it failed; the failure is among the effects. */
   run(script: string, where: string, event: ScriptEvent): EventResult | null {
+    // A run that is to be thrown away has no more to do.
+    if (this.question) return null;
     const box = this.sandbox && !this.sandbox.broken ? this.sandbox : this.box();
     box.call("begin", JSON.stringify(event));
     const outcome = this.timed(box, script, where);
     const ended = box.call("end");
     if (!outcome.ok) this.error(where, outcome.error);
-    const result = ended ? (JSON.parse(ended) as Partial<EventResult> & { later?: string[] }) : {};
-    this.later(box, result.later, where, event);
     if (!outcome.ok) return null;
-    return { rc: result.rc !== false, value: String(result.value ?? "").slice(0, MAX_VALUE), red: !!result.red };
+    const result = ended ? (JSON.parse(ended) as Partial<EventResult>) : {};
+    return {
+      rc: result.rc !== false,
+      value: String(result.value ?? "").slice(0, MAX_VALUE),
+      red: !!result.red,
+      change: String(result.change ?? "").slice(0, MAX_VALUE),
+      selStart: Number(result.selStart),
+      selEnd: Number(result.selEnd),
+    };
   }
 
-  /** What app.setTimeOut was given runs once, now that the script has ended; what that asks for is left. */
-  private later(box: Sandbox, codes: string[] | undefined, where: string, event: ScriptEvent) {
-    for (const code of codes ?? []) {
-      box.call("begin", JSON.stringify(event));
-      const outcome = this.timed(box, String(code), where);
-      box.call("end");
-      if (!outcome.ok) this.error(where, outcome.error);
-    }
+  /** A field's keystroke script, for a change part-way typed. */
+  keystroke(script: string, name: string, key: KeyChange): EventResult | null {
+    this.source = name;
+    return this.run(script, `Field ${name}: Keystroke`, { name: "Keystroke", type: "Field", willCommit: false, target: name, ...key });
   }
 
   /** Run typed-in code, giving its value as text among the effects. */
   console(code: string) {
     const box = this.box();
-    const event: ScriptEvent = { name: "Exec", type: "Console" };
-    box.call("begin", JSON.stringify(event));
+    box.call("begin", JSON.stringify({ name: "Exec", type: "Console" } satisfies ScriptEvent));
     const outcome = this.timed(box, code, "Console");
-    const ended = box.call("end");
-    this.later(box, ended ? (JSON.parse(ended) as { later?: string[] }).later : undefined, "Console", event);
+    box.call("end");
     if (outcome.ok) this.effect({ kind: "console", text: outcome.value.slice(0, MAX_TEXT) });
     else this.error("Console", outcome.error);
+  }
+
+  /** Stop here, with the question to ask, when the run came to one it had no answer for. */
+  throwIfAsking() {
+    if (this.question) throw new Error(NEEDS_ANSWER + JSON.stringify(this.question));
+  }
+
+  /** The run stands: keep what `global` holds, and set and clear the timers it asked for. */
+  keep() {
+    if (this.sandbox && !this.sandbox.broken) {
+      const held = this.sandbox.call("snapshot");
+      if (held && held.length <= MAX_VALUE) this.host.globals = held;
+    }
+    for (const id of this.clearedTimers) {
+      if (this.host.timers.delete(id)) this.host.effects.push({ kind: "clearTimer", id });
+    }
+    for (const [id, timer] of this.newTimers) {
+      this.host.timers.set(id, timer);
+      this.host.effects.push({ kind: "timer", id, delay: timer.delay, repeat: timer.repeat });
+    }
+    this.newTimers.clear();
+    this.clearedTimers.clear();
+  }
+
+  /** The recorded answer to a question, or null to take the default: none may be asked, or the run now stops to ask it. */
+  private ask(question: ScriptQuestion): { answer: ScriptAnswer } | "default" | "stop" {
+    const answers = this.host.answers;
+    if (this.muted || !answers) return "default";
+    if (this.question) return "stop";
+    if (this.asked >= MAX_QUESTIONS) {
+      this.error("Questions", "A script asked too many questions; the rest were answered with their defaults.");
+      return "default";
+    }
+    if (this.asked < answers.length) return { answer: answers[this.asked++] };
+    this.question = question;
+    this.sandbox?.stop();
+    return "stop";
   }
 
   /** After the last script of a run: the calculations that follow from what was written. */
@@ -585,8 +665,46 @@ export class Session implements CustomScripts {
     const [a, b, c] = args;
     const d = this.doc;
     switch (op) {
-      case "alert":
-        return this.effect({ kind: "alert", message: String(a).slice(0, MAX_TEXT), title: String(b).slice(0, 200) });
+      case "alert": {
+        const message = String(a).slice(0, MAX_TEXT);
+        const title = String(b).slice(0, 200);
+        const type = c === 1 || c === 2 || c === 3 ? c : 0;
+        /* The default button: OK for the first two kinds, Yes for those that ask. */
+        const fallback = type >= 2 ? 4 : 1;
+        // An alert with only OK waits for nothing: it is shown once the run is over.
+        const got = type ? this.ask({ kind: "alert", message, title, type }) : "default";
+        if (got === "default") this.effect({ kind: "alert", message, title });
+        return typeof got === "object" ? Number(got.answer) || fallback : fallback;
+      }
+      case "response": {
+        const message = String(a).slice(0, MAX_TEXT);
+        const initial = String(c).slice(0, MAX_TEXT);
+        const got = this.ask({ kind: "response", message, title: String(b).slice(0, 200), initial });
+        if (got === "default") this.effect({ kind: "console", text: `app.response: ${message} - answered with the default, ${JSON.stringify(initial)}.` });
+        if (typeof got !== "object") return initial;
+        return got.answer === null ? null : String(got.answer);
+      }
+      case "timer": {
+        if (this.muted) return 0;
+        if (this.host.timers.size + this.newTimers.size - this.clearedTimers.size >= MAX_TIMERS) {
+          this.error("Timers", "A script set too many timers; this one was left.");
+          return 0;
+        }
+        const id = ++this.host.lastTimer;
+        this.newTimers.set(id, { code: String(a).slice(0, MAX_VALUE), delay: Math.max(MIN_DELAY, Math.min(2 ** 31 - 1, Number(b) || 0)), repeat: !!c });
+        return id;
+      }
+      case "clearTimer": {
+        const id = Number(a);
+        if (!this.newTimers.delete(id)) this.clearedTimers.add(id);
+        return;
+      }
+      case "persistent":
+        if (this.reported.has("persistent")) return;
+        this.reported.add("persistent");
+        return this.effect({ kind: "console", text: "global.setPersistent was ignored: values are kept only while the document is open." });
+      case "typing":
+        return keystrokeAllowed(a as FieldFormat, String(b));
       case "console":
         return this.effect({ kind: "console", text: String(a).slice(0, MAX_TEXT) });
       case "consoleClear":

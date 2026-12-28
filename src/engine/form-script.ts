@@ -1346,3 +1346,34 @@ export function cycles(calculated: { name: string; uses: string[] }[]): string[]
   for (const group of found) group.sort((a, b) => place.get(a)! - place.get(b)!);
   return found.sort((a, b) => place.get(a[0])! - place.get(b[0])!);
 }
+
+// ---------------------------------------------------------------------------
+// While it is typed
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether text part-way typed may stand, as Acrobat's own keystroke scripts
+ * judge each character (event.willCommit false). `value` is the field's text
+ * as it would be with the change made. A number or a percentage takes a sign,
+ * digits and one decimal mark; a time takes digits, colons and am or pm; the
+ * special formats take digits and their separators, no more of them than the
+ * format holds. A date is judged only once it is committed, as in Acrobat.
+ */
+export function keystrokeAllowed(format: FieldFormat, value: string): boolean {
+  if (value === "") return true;
+  switch (format.kind) {
+    case "number":
+    case "percent":
+      // Acrobat takes either mark in the styles that write a comma (and in the apostrophe style).
+      return (SEPARATORS.indexOf(format.separators) > 1 ? /^[+-]?\d*[.,]?\d*$/ : /^[+-]?\d*\.?\d*$/).test(value);
+    case "time":
+      return /^(\d{0,4}|\d{1,2}(:\d{0,2}){0,2})\s*([ap]\.?(m\.?)?)?$/i.test(value);
+    case "special":
+      if (format.what === "zip") return /^\d{0,5}$/.test(value);
+      if (format.what === "zip4") return /^\d{0,5}[-. ]?\d{0,4}$/.test(value);
+      if (format.what === "ssn") return /^\d{0,3}[-. ]?\d{0,2}[-. ]?\d{0,4}$/.test(value);
+      return /^(\(\d{0,3}(\)[-. ]?\d{0,3})?|\d{0,3}[-. ]?\d{0,3})[-. ]?\d{0,4}$/.test(value);
+    default:
+      return true;
+  }
+}

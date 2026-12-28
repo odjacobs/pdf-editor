@@ -8,7 +8,7 @@
 /// action can be followed by others (/Next): each JavaScript one among them is
 /// listed, edited and removed on its own, and the others are left as they are.
 import type * as MuPDF from "mupdf";
-import type { DocumentTrigger, FieldTrigger, ScriptEntry, ScriptTarget, WidgetTrigger } from "./scripts-types";
+import type { DocumentTrigger, FieldTrigger, ScriptEntry, ScriptPlaces, ScriptTarget, WidgetTrigger } from "./scripts-types";
 import { formFields } from "./xfdf";
 
 type Doc = MuPDF.PDFDocument;
@@ -367,6 +367,65 @@ function keepCalculationOrder(d: Doc, node: Obj): void {
   }
 }
 
+/** A widget's full field name; empty for an annotation that is no field's. */
+export function fieldName(widget: Obj): string {
+  const parts: string[] = [];
+  for (let node = widget, depth = 0; node.isDictionary() && depth < MAX_DEPTH; node = node.get("Parent"), depth++) {
+    const part = str(node.get("T"));
+    if (part !== undefined) parts.unshift(part);
+  }
+  return parts.join(".");
+}
+
+/** Where a script can be put: the document's fields, their widgets, its bookmarks and links. */
+export function scriptPlaces(d: Doc): ScriptPlaces {
+  const out: ScriptPlaces = { pages: d.countPages(), fields: [], widgets: [], bookmarks: [], links: [] };
+  out.fields = [...new Set(formFields(d).map((f) => f.name))];
+  for (let page = 0; page < out.pages; page++) {
+    let links = 0;
+    items(d.findPage(page).get("Annots")).forEach((annot, at) => {
+      if (!annot.isDictionary()) return;
+      const subtype = str(annot.get("Subtype"));
+      const id = annotId(annot, at);
+      if (subtype === "Widget") out.widgets.push({ page, id, label: `${fieldName(annot)} (page ${page + 1})` });
+      else if (subtype === "Link") out.links.push({ page, id, label: `Link ${++links} on page ${page + 1}` });
+    });
+  }
+  out.bookmarks = bookmarks(d).map(({ path, title }) => ({ path, label: title || "Untitled bookmark" }));
+  return out;
+}
+
+/**
+ * A bookmark or link that goes somewhere takes a script after going there,
+ * so that it still goes there for readers that run nothing. False when it
+ * does something else when clicked.
+ */
+function addAfterGoing(d: Doc, dict: Obj, script: string): boolean {
+  const action = dict.get("A");
+  const destination = dict.get("Dest");
+  if (action.isDictionary()) {
+    if (str(action.get("S")) !== "GoTo") return false;
+    action.put("Next", arrayOf(d, [...nextOf(action), newAction(d, script)]));
+  } else if (!destination.isNull()) {
+    const go = d.newDictionary();
+    go.put("S", d.newName("GoTo"));
+    go.put("D", destination);
+    go.put("Next", newAction(d, script));
+    dict.delete("Dest");
+    dict.put("A", go);
+  } else dict.put("A", newAction(d, script));
+  return true;
+}
+
+/** The bookmark or annotation a target names. */
+function holderOf(d: Doc, target: Extract<ScriptTarget, { kind: "bookmark" | "annot" }>): Obj {
+  if (target.kind === "bookmark") {
+    const wanted = target.path.join(".");
+    return need(bookmarks(d).find((b) => b.path.join(".") === wanted)).item;
+  }
+  return need(items(pageObject(d, target.page).get("Annots")).find((a, at) => annotId(a, at) === target.id));
+}
+
 /** Change the script at a place, add one there, or with null remove it. */
 export function setScript(d: Doc, target: ScriptTarget, script: string | null): void {
   if (target.kind === "document") {
@@ -394,6 +453,10 @@ export function setScript(d: Doc, target: ScriptTarget, script: string | null): 
     existing.put("JS", textObject(d, script));
   } else {
     need(part === 0);
+    if (target.kind === "bookmark" || (target.kind === "annot" && target.trigger === "A")) {
+      need(addAfterGoing(d, holderOf(d, target), script), "This already does something else when clicked.");
+      return;
+    }
     const action = newAction(d, script);
     let before = slot.get();
     // The open action may be a place to go to rather than an action: it becomes one that follows.
@@ -404,9 +467,6 @@ export function setScript(d: Doc, target: ScriptTarget, script: string | null): 
       before = go;
     }
     if (before.isDictionary()) action.put("Next", before);
-    if (target.kind === "bookmark" || target.kind === "annot") {
-      need(!before.isDictionary(), "This already does something else when clicked.");
-    }
     slot.set(action);
   }
   if (target.kind === "field" && target.trigger === "C") keepCalculationOrder(d, need(formFields(d).find((f) => f.name === target.name)).node);

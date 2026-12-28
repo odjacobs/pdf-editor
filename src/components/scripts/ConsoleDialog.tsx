@@ -30,8 +30,7 @@ export function ConsoleDialog({ lines, code, onCode, onRun, onClear, enabled, on
       <div className="modal-body">
         <DialogHeader title="JavaScript console" />
         <p>
-          Scripts run sealed off from your computer and the network. They cannot stop to wait for you: an alert is answered with its default button, and a question
-          with its default answer.
+          Scripts run sealed off from your computer and the network. A question a script asks is put to you, and the script runs again with your answer.
         </p>
         <div className="scripts-output" ref={output} role="log" aria-label="Output">
           {lines.map((line, i) => (

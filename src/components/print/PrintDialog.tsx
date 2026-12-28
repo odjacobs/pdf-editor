@@ -26,10 +26,13 @@ interface Props {
   selection: number[];
   /** Called to close the dialog: on cancel, or once the print dialog has been shown. */
   onClose: () => void;
+  /** Run before the pages are drawn, and after they have gone to the system's print dialog: the document's own scripts. */
+  willPrint: () => Promise<void>;
+  didPrint: () => Promise<void>;
 }
 
 /** Ask what to print and how, then prepare the pages and open the print dialog. */
-export function PrintDialog({ engine, pages, current, selection, onClose }: Props) {
+export function PrintDialog({ engine, pages, current, selection, onClose, willPrint, didPrint }: Props) {
   const [which, setWhich] = useState<Which>("all");
   const [range, setRange] = useState("");
   const [scale, setScale] = useState<PrintOptions["scale"]>("fit");
@@ -61,6 +64,8 @@ export function PrintDialog({ engine, pages, current, selection, onClose }: Prop
     setError("");
     setProgress({ done: 0, total: chosen.length });
     try {
+      await willPrint();
+      if (abort.signal.aborted) return;
       await printPages(
         engine,
         chosen.map((index) => ({ index, width: pages[index].width, height: pages[index].height })),
@@ -69,6 +74,7 @@ export function PrintDialog({ engine, pages, current, selection, onClose }: Prop
         abort.signal,
       );
       onClose();
+      await didPrint();
     } catch (err) {
       // A cancelled job has already been dealt with by whoever cancelled it.
       if (abort.signal.aborted) return;
