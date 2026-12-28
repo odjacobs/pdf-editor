@@ -3,6 +3,8 @@
 import type * as MuPDF from "mupdf";
 import { IN_MEMORY_LIMIT, inBlocks } from "./blocks";
 import { createEngine } from "./engine";
+import { prepareScripts } from "./scripts-runtime";
+import scriptsWasm from "@jitl/quickjs-wasmfile-release-sync/wasm?url";
 import type { EngineApi, EngineRequest, EngineResponse, RemoteFile, RenderResult } from "./types";
 import { objectOffsets, smallObjectBlocks } from "./xref";
 
@@ -95,12 +97,29 @@ let api: EngineApi | undefined;
 
 const post = (self as unknown as Worker).postMessage.bind(self);
 
+/** What an engine that only draws is asked for: it runs no scripts, and need not load what runs them. */
+const DRAWING = new Set(["open", "rebase", "renderPage", "searchPages", "follow", "setLayerVisible", "blocksRead", "close"]);
+
+/** Settles when the last message's turn has come: messages are dealt with in the order they arrive, whatever each has to wait for. */
+let turn: Promise<unknown> = Promise.resolve();
+
 self.onmessage = async (event: MessageEvent<EngineRequest>) => {
   const { id, method, args } = event.data;
   let response: EngineResponse;
   const transfer: Transferable[] = [];
   try {
-    api ??= createEngine(await mupdfReady);
+    // Engine methods are synchronous, so what runs document scripts is loaded before any that might.
+    // A document is still worked on when it cannot be; its scripts are then not run.
+    const before = turn;
+    turn = (async () => {
+      await before;
+      await mupdfReady;
+      if (!DRAWING.has(method)) await prepareScripts(scriptsWasm).catch((err) => console.error("Document scripts cannot be run", err));
+    })().catch(() => undefined);
+    await turn;
+    // One engine only, however many messages were waiting for it.
+    const mupdf = await mupdfReady;
+    api ??= createEngine(mupdf);
     if (method === "open" || method === "rebase") {
       if (args[0] instanceof Blob) args[0] = fromBlob(args[0]);
       else if (isRemote(args[0])) {

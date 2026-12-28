@@ -51,7 +51,9 @@ export default defineConfig({
   // mupdf ships an ES module that loads its own .wasm via import.meta.url;
   // pre-bundling it breaks that lookup.
   optimizeDeps: {
-    exclude: ["mupdf"],
+    // The script sandbox is met only inside the engine's worker: found there while running, it would be
+    // bundled then and the page reloaded. Its packages are ES modules as they are.
+    exclude: ["mupdf", "quickjs-emscripten-core", "@jitl/quickjs-wasmfile-release-sync"],
     // Every Astryx entry point the app imports. Listing them makes Vite
     // pre-bundle them together at start-up; one discovered later is bundled
     // with its own copy of React, and the page fails until it is reloaded.

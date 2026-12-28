@@ -842,7 +842,8 @@ function readFreely(parts: Part[], text: string, time: boolean): Moment | null {
   return null;
 }
 
-function readMoment(pattern: string, text: string, time: boolean): Moment | null {
+/** Read a date or time typed for a pattern, or in some common way; null when it is neither. */
+export function readMoment(pattern: string, text: string, time: boolean): Moment | null {
   if (text.length > 200) return null;
   const parts = patternParts(pattern);
   return readInPattern(parts, text) ?? readFreely(parts, text, time);
