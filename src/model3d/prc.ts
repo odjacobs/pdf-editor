@@ -1464,8 +1464,15 @@ export function readPrc(bytes: Uint8Array): Scene {
   };
   // What the assemblies being walked through say of the things under them, the nearest the root first for each thing.
   const overrides = new Map<string, Graphics[]>();
-  /** The graphics of a thing as the assemblies above it would have them: the outermost assembly that speaks of it is heard. */
-  const graphicsOf = (at: number, id: number, own: Graphics): Graphics => overrides.get(`${at}/${id}`)?.[0] ?? own;
+  /**
+   * The graphics of a thing as the assemblies above it would have them: the
+   * outermost assembly that speaks of it is heard, on whether it is shown and,
+   * when it names a style, on that too. `style` is the thing's own.
+   */
+  const graphicsOf = (at: number, id: number, own: Graphics, style = own.style): Graphics => {
+    const said = overrides.get(`${at}/${id}`)?.[0] ?? own;
+    return said.style >= 0 ? said : { ...said, style };
+  };
 
   const addItem = (at: number, item: Item, parent: number, from: Look): void => {
     const graphics = graphicsOf(at, item.id, item.graphics);
@@ -1494,40 +1501,43 @@ export function readPrc(bytes: Uint8Array): Scene {
     const structure = structures[at];
     const product = structure.products[index];
     if (!product || depth > 64) return;
-    const graphics = graphicsOf(at, product.id, product.graphics);
+    // What a product does not say for itself is as the one it copies has it, and so on back; one with nothing
+    // to show, even so, shows what the product that holds its content shows.
+    const chain: { product: Product; at: number }[] = [];
+    for (let next: Product | undefined = product, nextAt = at; next && chain.length < 16 && !chain.some((link) => link.product === next); ) {
+      chain.push({ product: next, at: nextAt });
+      const [index, where]: [number, string | undefined] = next.prototype >= 0 ? [next.prototype, next.prototypeIn] : [next.external, next.externalIn];
+      nextAt = where === undefined ? nextAt : (byId.get(where) ?? -1);
+      next = structures[nextAt]?.products[index];
+    }
+    const own = chain.find((link) => link.product.graphics.style >= 0)?.product.graphics.style ?? -1;
+    const graphics = graphicsOf(at, product.id, product.graphics, own);
     if (graphics.behaviour & REMOVED) return;
     const look = lookOf(graphics, from);
-    if (product.markup) builder.note(NOTE_MARKUP);
-    scene.nodes.push({ name: product.name, parent, matrix: product.matrix ? product.matrix.slice() : IDENTITY.slice(), kind: "group", visible: shown(graphics) });
+    if (chain.some((link) => link.product.markup)) builder.note(NOTE_MARKUP);
+    const matrix = chain.find((link) => link.product.matrix)?.product.matrix;
+    scene.nodes.push({ name: product.name, parent, matrix: matrix ? matrix.slice() : IDENTITY.slice(), kind: "group", visible: shown(graphics) });
     const me = scene.nodes.length - 1;
-    // What this assembly says of things under it holds while they are walked.
-    const said: string[] = [];
-    for (const override of product.overrides) {
-      const where = override.structure === undefined ? at : byId.get(override.structure);
-      if (where === undefined) continue;
-      const key = `${where}/${override.id}`;
-      overrides.set(key, [...(overrides.get(key) ?? []), override.graphics]);
-      said.push(key);
-    }
-    // A product with nothing of its own shows what the one it copies, or the one that holds its content, shows.
-    let content = product;
-    let contentAt = at;
-    for (let hops = 0; hops < 16 && content.part < 0 && !content.sons.length; hops++) {
-      const [next, where] = content.prototype >= 0 ? [content.prototype, content.prototypeIn] : [content.external, content.externalIn];
-      const nextAt = where === undefined ? contentAt : (byId.get(where) ?? -1);
-      const target = structures[nextAt]?.products[next];
-      if (!target || target === content) break;
-      content = target;
-      contentAt = nextAt;
-    }
-    const part = structures[contentAt].parts[content.part];
-    if (part) {
+    // What this assembly says of things under it holds while they are walked; what it says itself comes before what its original says.
+    const keys: string[] = [];
+    for (const link of chain)
+      for (const override of link.product.overrides) {
+        const where = override.structure === undefined ? link.at : byId.get(override.structure);
+        if (where === undefined) continue;
+        const key = `${where}/${override.id}`;
+        overrides.set(key, [...(overrides.get(key) ?? []), override.graphics]);
+        keys.push(key);
+      }
+    const withPart = chain.find((link) => link.product.part >= 0);
+    const part = withPart && structures[withPart.at].parts[withPart.product.part];
+    if (withPart && part) {
       if (part.markup) builder.note(NOTE_MARKUP);
-      const partLook = lookOf(graphicsOf(contentAt, part.id, part.graphics), look);
-      for (const item of part.items) addItem(contentAt, item, me, partLook);
+      const partLook = lookOf(graphicsOf(withPart.at, part.id, part.graphics), look);
+      for (const item of part.items) addItem(withPart.at, item, me, partLook);
     }
-    for (const son of content.sons) addProduct(contentAt, son, me, look, depth + 1);
-    for (const key of said) {
+    const withSons = chain.find((link) => link.product.sons.length);
+    if (withSons) for (const son of withSons.product.sons) addProduct(withSons.at, son, me, look, depth + 1);
+    for (const key of keys.reverse()) {
       const left = overrides.get(key)!.slice(0, -1);
       if (left.length) overrides.set(key, left);
       else overrides.delete(key);

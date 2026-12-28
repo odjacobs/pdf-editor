@@ -332,5 +332,28 @@ describe("PRC's packed meshes", () => {
     const scene = readPrc(writePrc(m));
     expect(scene.nodes.find((n) => n.name === "Sheet")!.visible).toBe(false);
     expect(scene.nodes.find((n) => n.name === "Solid")!.visible).toBe(true);
+    // Hiding a thing without naming a style leaves it the style it had.
+    m.products[0].restyle = [{ item: flat, style: -1, hidden: true }];
+    expect(readPrc(writePrc(m)).nodes.find((n) => n.name === "Sheet")!.visible).toBe(false);
+    expect(colorsOf(writePrc(m), "Sheet")).toEqual([[...BLUE, 18]]);
+  });
+
+  it("places a copy that says nothing of its place where its original is", () => {
+    const { model: m } = model();
+    m.products = [
+      { name: "Original", part: 0, placing: { origin: [5, 0, 0], scale: 2 } },
+      { name: "Copy", prototype: 0 },
+      { name: "Moved copy", prototype: 0, placing: { origin: [0, 9, 0] } },
+      { name: "Top", sons: [0, 1, 2] },
+    ];
+    const scene = readPrc(writePrc(m));
+    const matrix = (name: string) => scene.nodes.find((n) => n.name === name)!.matrix;
+    expect(matrix("Copy")).toEqual(matrix("Original"));
+    expect(matrix("Original").slice(12, 15)).toEqual([5, 0, 0]);
+    expect(matrix("Original")[0]).toBe(2);
+    expect(matrix("Moved copy").slice(12, 15)).toEqual([0, 9, 0]);
+    expect(matrix("Moved copy")[0]).toBe(1);
+    // Each of the three shows the part's two meshes.
+    expect(scene.nodes.filter((n) => n.name === "Solid").length).toBe(3);
   });
 });
