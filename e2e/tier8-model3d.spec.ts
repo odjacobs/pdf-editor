@@ -82,11 +82,11 @@ test("turns a model on, moves it, and changes how it is looked at and drawn", as
   await pick(page, "Views", /^Default view/);
   expect(await probe(canvas, (viewer) => viewer.perspective)).toBe(true);
   const whole = await filled(canvas);
-  await pick(page, "Drawing", "Wireframe");
+  await pick(page, "Rendering mode", "Wireframe");
   const wire = await filled(canvas);
   expect(wire).toBeGreaterThan(100);
   expect(wire).toBeLessThan(whole / 3);
-  await pick(page, "Drawing", "Solid");
+  await pick(page, "Rendering mode", "Solid");
   expect(await filled(canvas)).toBe(whole);
 
   // A cross-section takes part of the model away; flipped, it takes the other part.
@@ -96,7 +96,7 @@ test("turns a model on, moves it, and changes how it is looked at and drawn", as
   expect(cut).toBeGreaterThan(whole * 0.1);
   await page.getByRole("toolbar", { name: "3D model" }).getByRole("button", { name: "Flip" }).click();
   await expect.poll(() => filled(canvas)).not.toBe(cut);
-  await pick(page, "Section", "No cross-section");
+  await pick(page, "Section", "No cross section");
   expect(await filled(canvas)).toBe(whole);
 
   // The way it is looked at now is saved as a view of the document's; the model stays on while the document changes.

@@ -16,13 +16,13 @@ const shorten = (text: string) => (text.length > LONGEST ? `${text.slice(0, LONG
 /** A one-page PDF for `title` listing `names`, as bytes. */
 export function coverPdf(mupdf: typeof MuPDF, title: string, names: string[]): Uint8Array {
   const more = names.length - LISTED;
-  const count = names.length === 1 ? "It holds 1 file:" : names.length ? `It holds ${names.length} files:` : "It holds no files yet.";
+  const count = names.length === 1 ? "It contains 1 file:" : names.length ? `It contains ${names.length} files:` : "It contains no files.";
   const html = `<html><head><style>
       body { font-family: sans-serif; margin: 54pt; }
       h1 { font-size: 20pt; } p { font-size: 11pt; } li { font-size: 10pt; }
     </style></head><body>
     <h1>${escape(shorten(title))}</h1>
-    <p>This is a PDF portfolio: a set of files kept together in one. A reader that shows portfolios lists them; in others, look for the attachments.</p>
+    <p>This is a PDF portfolio. It keeps a set of files in one PDF. A program that can show portfolios lists the files. In other programs, find the files in the attachments.</p>
     <p>${count}</p>
     <ul>${names.slice(0, LISTED).map((name) => `<li>${escape(shorten(name))}</li>`).join("")}</ul>
     ${more > 0 ? `<p>and ${more} more</p>` : ""}

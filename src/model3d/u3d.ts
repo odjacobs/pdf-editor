@@ -106,7 +106,7 @@ const rgb = (r: BitReader): Rgb3 => [r.f32(), r.f32(), r.f32()];
 /** The model in a U3D file, as a scene. Throws ModelError for a file that is not U3D or has nothing in it that can be shown. */
 export function readU3d(bytes: Uint8Array): Scene {
   const top = blocks(bytes);
-  if (!top.length || top[0].type !== HEADER) throw new ModelError("This is not a U3D file");
+  if (!top.length || top[0].type !== HEADER) throw new ModelError("This is not a U3D file.");
   const header = new BitReader(top[0].data);
   header.u32(); // version
   const profile = header.u32();
@@ -128,7 +128,7 @@ export function readU3d(bytes: Uint8Array): Scene {
   const readNode = (r: BitReader, kind: NodeDef["kind"]): NodeDef => {
     const def: NodeDef = { name: r.string(), kind, parents: [], visible: true };
     const count = r.u32();
-    if (count > 10_000) throw new ModelError("The model's data is damaged");
+    if (count > 10_000) throw new ModelError("The model data is damaged.");
     for (let i = 0; i < count; i++) {
       const name = r.string();
       const matrix: Matrix4 = [];
@@ -224,7 +224,7 @@ export function readU3d(bytes: Uint8Array): Scene {
         r.u32(); // which kinds of shape it applies to
         const lists: string[][] = [];
         const count = r.u32();
-        if (count > 1_000_000) throw new ModelError("The model's data is damaged");
+        if (count > 1_000_000) throw new ModelError("The model data is damaged.");
         for (let i = 0; i < count; i++) {
           const list: string[] = [];
           for (let n = r.u32(); n > 0; n--) list.push(r.string());
@@ -247,7 +247,7 @@ export function readU3d(bytes: Uint8Array): Scene {
         const shader: ShaderDef = { lit: !!(attributes & 1), vertexColors: !!(attributes & 4), material: r.string() };
         // The first layer's picture is the one drawn; the rest (blended over it in ways a simple renderer has not) are left.
         if (channels) shader.texture = r.string();
-        if (channels & (channels - 1)) notes.add("Surfaces with several pictures laid over one another are drawn with the first only.");
+        if (channels & (channels - 1)) notes.add("If a surface has more than one image, the program shows only the first image.");
         shaders.set(name, shader);
         break;
       }
@@ -270,7 +270,7 @@ export function readU3d(bytes: Uint8Array): Scene {
         r.u8(); // which channels the finished picture has
         const def: TextureDef = { width, height, images: [] };
         const count = r.u32();
-        if (count > 64) throw new ModelError("The model's data is damaged");
+        if (count > 64) throw new ModelError("The model data is damaged.");
         for (let i = 0; i < count; i++) {
           const compression = r.u8();
           const channels = r.u8();
@@ -306,16 +306,16 @@ export function readU3d(bytes: Uint8Array): Scene {
       case TYPE.motion:
       case TYPE.animation:
       case TYPE.boneWeights:
-        notes.add("The model's animation is not played.");
+        notes.add("The program does not play the animation of the model.");
         break;
       case TYPE.subdivision:
-        notes.add("Smoothing by subdivision is not applied: the surfaces are shown as their plain faces.");
+        notes.add("The program does not apply subdivision to make the surfaces smooth. It shows the plain faces.");
         break;
       case TYPE.glyph:
-        notes.add("Flat text shapes in the model are not shown.");
+        notes.add("The program does not show flat text shapes in the model.");
         break;
       case TYPE.fileReference:
-        notes.add("Parts of the model kept in other files are not loaded.");
+        notes.add("The program does not load model parts that are in other files.");
         break;
       case TYPE.viewResource:
       case TYPE.clod:
@@ -323,7 +323,7 @@ export function readU3d(bytes: Uint8Array): Scene {
       case HEADER:
         break;
       default:
-        notes.add("The file has data of a kind this app does not know, which is left out.");
+        notes.add("The program does not know some of the data in the file. It does not use that data.");
     }
   };
   /** A block that cannot be read is left out; the rest of the model is still wanted. */
@@ -335,7 +335,7 @@ export function readU3d(bytes: Uint8Array): Scene {
     }
   }
   for (const block of top.slice(1)) attempt(block);
-  if (failed) notes.add("Part of the model's data could not be read and is left out.");
+  if (failed) notes.add("The program cannot read part of the model data. It does not show that part.");
 
   // ---- Materials and pictures ------------------------------------------------------
 
@@ -348,7 +348,7 @@ export function readU3d(bytes: Uint8Array): Scene {
     const texture: Texture = { name, width: def.width, height: def.height };
     // The picture that carries colour; a second one holding only the transparency is not combined with it.
     const image = def.images.find((i) => i.channels & 0x1e && i.parts.length) ?? def.images.find((i) => i.parts.length);
-    if (def.images.filter((i) => i.parts.length).length > 1) notes.add("A picture stored as separate colour and transparency is shown without its transparency.");
+    if (def.images.filter((i) => i.parts.length).length > 1) notes.add("An image has its color and its transparency in separate data. The program shows it without the transparency.");
     if (image && (image.compression === 1 || image.compression === 2 || image.compression === 3)) {
       const size = image.parts.reduce((sum, part) => sum + part.length, 0);
       const data = new Uint8Array(size);
@@ -359,8 +359,8 @@ export function readU3d(bytes: Uint8Array): Scene {
       }
       texture.format = image.compression === 2 ? "png" : "jpeg";
       texture.bytes = data;
-    } else if (def.images.some((i) => i.external)) notes.add("Pictures kept in other files are not loaded.");
-    else notes.add("A picture on the model is stored in a way that could not be read, and is left off.");
+    } else if (def.images.some((i) => i.external)) notes.add("The program does not load images that are in other files.");
+    else notes.add("The program cannot read the format of an image on the model. It does not show that image.");
     index = scene.textures.push(texture) - 1;
     textureIndex.set(name, index);
     return index;
@@ -393,9 +393,9 @@ export function readU3d(bytes: Uint8Array): Scene {
     if (reader && !reader.empty) {
       try {
         shape = reader.shape();
-        if (reader.partial) notes.add("Some of the model's finer detail is missing from the file or could not be read; it is shown without it.");
+        if (reader.partial) notes.add("Some fine detail of the model is not in the file, or the program cannot read it. The program shows the model without this detail.");
       } catch {
-        notes.add("Part of the model's data could not be read and is left out.");
+        notes.add("The program cannot read part of the model data. It does not show that part.");
       }
     }
     shapes.set(resource, shape);
@@ -466,7 +466,7 @@ export function readU3d(bytes: Uint8Array): Scene {
 
   scene.notes = [...notes];
   if (!scene.meshes.length) {
-    throw new ModelError(failed ? "This U3D model could not be read: its data is damaged or of a kind this app does not know" : "This U3D file has no shapes in it to show");
+    throw new ModelError(failed ? "The program cannot read this U3D model. Its data is damaged, or the program does not know the data type." : "This U3D file has no shapes to show.");
   }
   return scene;
 }

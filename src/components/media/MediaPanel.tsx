@@ -50,13 +50,13 @@ export function MediaPanel({ engine, revision, pageCount, onGoTo, onPlay, onSave
     };
   }, [engine, revision, pageCount]);
 
-  if (error) return <p className="panel-note panel-error" role="alert">The clips could not be read: {error}</p>;
-  if (!clips) return <p className="panel-note" role="status">Looking for clips…</p>;
-  if (!clips.length) return <p className="panel-note">This document has no audio or video.</p>;
+  if (error) return <p className="panel-note panel-error" role="alert">The program cannot read the clips: {error}</p>;
+  if (!clips) return <p className="panel-note" role="status">The program reads the clips…</p>;
+  if (!clips.length) return <p className="panel-note">This document has no video or sound.</p>;
 
   return (
     <div className="panel-scroll">
-      <ul className="media-list" aria-label="Audio and video">
+      <ul className="media-list" aria-label="Video and sound">
         {clips.map((clip) => {
           const name = clip.title || KIND_WORDS[clip.content];
           return (

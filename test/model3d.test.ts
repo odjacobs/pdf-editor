@@ -141,7 +141,7 @@ describe("reading 3D models", () => {
     expect(scene.nodes.map((n) => n.name)).toEqual(["Assembly", "Cube"]);
     expect(scene.meshes[0].indices).toHaveLength(36);
     expect(() => engine.modelData(0, 999)).toThrow("no longer exists");
-    expect(() => engine.pageModels(5)).toThrow("no such page");
+    expect(() => engine.pageModels(5)).toThrow("does not have this page");
   });
 
   it("holds a model's data to the document's protection", () => {
@@ -228,7 +228,7 @@ describe("adding a 3D model", () => {
     expect(() => engine.insertModel(0, { bytes: new TextEncoder().encode("not a model"), format: "U3D", bounds: [0, 0, 100, 100] })).toThrow("not a U3D file");
     expect(() => engine.insertModel(0, { bytes: cubeFile(), format: "PRC", bounds: [0, 0, 100, 100] })).toThrow("not a PRC file");
     expect(() => engine.insertModel(0, { bytes: cubeFile(), format: "U3D", bounds: [0, 0, 0.5, 100] })).toThrow("too small");
-    expect(() => engine.insertModel(0, { bytes: cubeFile(), format: "U3D", bounds: [0, 0, 100, 100], poster: new Uint8Array([1, 2, 3]) })).toThrow("picture");
+    expect(() => engine.insertModel(0, { bytes: cubeFile(), format: "U3D", bounds: [0, 0, 100, 100], poster: new Uint8Array([1, 2, 3]) })).toThrow("image of the model");
     expect(engine.pageModels(0)).toEqual([]);
     expect(engine.undo().canUndo).toBe(false);
     expect(validatePdf(engine.save().bytes!).pages).toBe(2);
@@ -297,7 +297,7 @@ describe("a model's views", () => {
     expect(first()).toBe(1);
 
     expect(() => engine.deleteModelView(0, id, 7)).toThrow("no longer exists");
-    expect(() => engine.renameModelView(0, id, 0, " ")).toThrow("needs a name");
+    expect(() => engine.renameModelView(0, id, 0, " ")).toThrow("must have a name");
     expect(() => engine.addModelView(0, id, { name: "Bad", c2w: [1, 2, 3] })).toThrow("camera");
 
     const saved = engine.save().bytes!;
@@ -477,8 +477,8 @@ describe("PRC models in a document", () => {
     const [model] = engine.pageModels(0);
     expect(model).toMatchObject({ format: "PRC", name: "part.prc" });
     expect(Array.from(engine.modelData(0, model.id).bytes)).toEqual(Array.from(packed));
-    expect(() => engine.modelScene(0, model.id)).toThrow("This PRC model uses a kind of data this app cannot read yet");
-    expect(() => engine.readModelFile("PRC", packed)).toThrow("cannot read yet");
+    expect(() => engine.modelScene(0, model.id)).toThrow("This PRC model uses a type of data that the program cannot read.");
+    expect(() => engine.readModelFile("PRC", packed)).toThrow("that the program cannot read");
     const saved = engine.save().bytes!;
     validatePdf(saved);
     const doc = mupdf.Document.openDocument(saved, "application/pdf") as Doc;

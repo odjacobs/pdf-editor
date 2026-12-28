@@ -89,8 +89,8 @@ export function usePortfolio({ engine, dialogs, doc, busy, run, applyInfo, selec
     const programs = names.filter(isProgram);
     if (!programs.length) return true;
     const choice = await dialogs.choose({
-      title: "This could be a program",
-      message: `${programs.slice(0, 5).join(", ")} can run code on your computer. Save only if you trust where this document came from.`,
+      title: "This can be a program",
+      message: `${programs.slice(0, 5).join(", ")} can run code on your computer. Save only if you trust the source of this document.`,
       buttons: [
         { id: "cancel", label: "Cancel", kind: "primary" },
         { id: "save", label: "Save anyway" },
@@ -124,7 +124,7 @@ export function usePortfolio({ engine, dialogs, doc, busy, run, applyInfo, selec
           else await writeInFolder(into, safeName(file.name), all[i], folders.map(safeName));
         }
       }
-      await told("Files extracted", `${files.length === 1 ? "1 file" : `${files.length} files`} saved in ${folderName(into)}.`);
+      await told("Files extracted", `The program saved ${files.length === 1 ? "1 file" : `${files.length} files`} in ${folderName(into)}.`);
     }, true);
 
   const actions: PortfolioActions = {
@@ -136,7 +136,7 @@ export function usePortfolio({ engine, dialogs, doc, busy, run, applyInfo, selec
     },
     newFolder(parent) {
       void (async () => {
-        const name = await dialogs.askText({ title: "New folder", message: "A name for the folder.", label: "Name" });
+        const name = await dialogs.askText({ title: "New folder", message: "Type a name for the folder.", label: "Name" });
         if (name?.trim()) await edit(() => engine.call("portfolioAddFolder", name, parent));
       })();
     },
@@ -163,7 +163,7 @@ export function usePortfolio({ engine, dialogs, doc, busy, run, applyInfo, selec
         const target = info?.folders.find((f) => f.id === picked.folders[0]);
         const old = file?.name ?? target?.name;
         if (old === undefined) return;
-        const name = await dialogs.askText({ title: "Rename", message: `A new name for ${old}.`, label: "Name", initial: old });
+        const name = await dialogs.askText({ title: "Rename", message: `Type a new name for ${old}.`, label: "Name", initial: old });
         if (!name?.trim() || name === old) return;
         await edit(() => (file ? engine.call("portfolioRenameFile", file.id, name) : engine.call("portfolioRenameFolder", target!.id, name)));
       })();
@@ -187,7 +187,7 @@ export function usePortfolio({ engine, dialogs, doc, busy, run, applyInfo, selec
         const one = count === 1 ? (info?.files.find((f) => f.id === picked.files[0])?.name ?? info?.folders.find((f) => f.id === picked.folders[0])?.name) : null;
         const choice = await dialogs.choose({
           title: "Delete from the portfolio",
-          message: `Delete ${one ?? `these ${count} items`}?${picked.folders.length ? " What is in a folder goes with it." : ""}`,
+          message: `Delete ${one ?? `these ${count} ${!picked.folders.length ? "files" : picked.files.length ? "files and folders" : "folders"}`}?${picked.folders.length ? " The program also deletes the contents of each folder." : ""}`,
           buttons: [
             { id: "delete", label: "Delete", kind: "destructive" },
             { id: "cancel", label: "Cancel" },
@@ -202,7 +202,7 @@ export function usePortfolio({ engine, dialogs, doc, busy, run, applyInfo, selec
       const files = info.files.filter((f) => picked.files.includes(f.id) || inside(f.folder));
       if (files.length === 1 && !picked.folders.length) void saveOne(files[0]);
       else if (files.length) void saveMany(files);
-      else void told("Nothing to extract", "There are no files in what is selected.");
+      else void told("No files to extract", "The selection contains no files.");
     },
     extractAll: () => void (info && saveMany(info.files)),
     columns: () => setShown({ kind: "columns" }),
@@ -270,8 +270,8 @@ export function usePortfolio({ engine, dialogs, doc, busy, run, applyInfo, selec
     menu: [
       { label: "Create a portfolio…", isDisabled: busy, onClick: () => setShown({ kind: "create" }) },
       info?.isPortfolio
-        ? { label: "Make this portfolio an ordinary PDF", isDisabled: busy, onClick: () => void edit(() => engine.call("portfolioUnmake")) }
-        : { label: "Make this document a portfolio", isDisabled: busy || !doc, onClick: actions.make },
+        ? { label: "Convert this portfolio to an ordinary PDF", isDisabled: busy, onClick: () => void edit(() => engine.call("portfolioUnmake")) }
+        : { label: "Convert this document to a portfolio", isDisabled: busy || !doc, onClick: actions.make },
       { label: "Show portfolio", isDisabled: !info?.isPortfolio, onClick: () => showPanel("portfolio") },
     ],
     element,

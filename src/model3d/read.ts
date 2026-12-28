@@ -7,5 +7,5 @@ import { readU3d } from "./u3d";
 export function readModel(format: string, bytes: Uint8Array): Scene {
   if (format === "U3D") return readU3d(bytes);
   if (format === "PRC") return readPrc(bytes);
-  throw new ModelError("This 3D model is stored in a way this app cannot read");
+  throw new ModelError("The program cannot read the format of this 3D model.");
 }

@@ -108,8 +108,8 @@ function show(mupdf: typeof MuPDF, d: Doc, page: Obj, annot: Obj, content: "vide
 // ---- Writing ------------------------------------------------------------------------
 
 function checkOptions(o: MediaOptions): MediaOptions {
-  if (!(o.volume >= 0 && o.volume <= 1)) throw new Error("The volume is out of range");
-  if (!(Number.isInteger(o.repeat) && o.repeat >= 0)) throw new Error("The number of times to play must be a whole number");
+  if (!(o.volume >= 0 && o.volume <= 1)) throw new Error("The volume is not in the permitted range.");
+  if (!(Number.isInteger(o.repeat) && o.repeat >= 0)) throw new Error("The number of repeats must be a whole number.");
   return o;
 }
 
@@ -159,7 +159,7 @@ function editable(page: Obj, id: number): { screen: Listed; rendition: Obj } {
   const annots = listed(page);
   const screen = annots.find((a) => a.id === id && a.subtype === "Screen");
   const rendition = screen && screenRendition(screen, page, annots);
-  if (!screen || !rendition || id < 0) throw new Error("This clip cannot be changed");
+  if (!screen || !rendition || id < 0) throw new Error("The program cannot change this clip.");
   return { screen, rendition };
 }
 
@@ -180,19 +180,19 @@ export function mediaApi(ctx: EngineContext): MediaApi {
       const d = ctx.doc();
       ctx.checkIndices([page], d.countPages());
       const wanted = pageClips(d, page).find((c) => c.id === id)?.sources[source];
-      if (!wanted) throw new Error("That clip no longer exists");
-      if (!wanted.load) throw new Error("This clip is not inside the document");
+      if (!wanted) throw new Error("That clip no longer exists.");
+      if (!wanted.load) throw new Error("This clip is not in the document.");
       return { name: wanted.name, type: wanted.type, bytes: wanted.load() };
     },
 
     insertMedia(index, bounds, clip: NewClip, options, poster = null) {
       checkOptions(options);
       const format = mediaFormat(clip.name, clip.type) ?? (clip.url ? { type: "video/mp4", content: "video" as const } : null);
-      if (!format) throw new Error(`${clip.name} is not a kind of audio or video file this app knows`);
+      if (!format) throw new Error(`${clip.name} is not a type of video or sound file that the program can use.`);
       const url = clip.url?.trim();
-      if (url !== undefined && !/^https?:\/\/\S+$/i.test(url)) throw new Error("A linked clip needs a web address starting with http:// or https://");
-      if (url === undefined && !clip.bytes?.length) throw new Error("There is nothing in that file");
-      if (!(bounds[2] - bounds[0] >= 1 && bounds[3] - bounds[1] >= 1)) throw new Error("The place for the clip is too small");
+      if (url !== undefined && !/^https?:\/\/\S+$/i.test(url)) throw new Error("A linked clip must have a web address. The address must start with http:// or https://.");
+      if (url === undefined && !clip.bytes?.length) throw new Error("That file is empty.");
+      if (!(bounds[2] - bounds[0] >= 1 && bounds[3] - bounds[1] >= 1)) throw new Error("The area for the clip is too small.");
       return ctx.edit(
         format.content === "video" ? "Add video" : "Add sound",
         (d) => {
@@ -270,7 +270,7 @@ export function mediaApi(ctx: EngineContext): MediaApi {
 
     setMediaPoster(index, id, poster) {
       return ctx.edit(
-        "Change clip picture",
+        "Change clip image",
         (d) => {
           ctx.checkIndices([index], d.countPages());
           const page = d.findPage(index);

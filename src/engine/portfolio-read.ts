@@ -25,7 +25,7 @@ export function isoDate(text: string): string | null {
 /** An ISO 8601 date as a PDF date, in universal time. */
 export function pdfDate(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) throw new Error(`Not a date: ${iso}`);
+  if (Number.isNaN(date.getTime())) throw new Error(`This is not a date: ${iso}.`);
   return `D:${date.toISOString().replace(/[-:T]/g, "").slice(0, 14)}Z`;
 }
 

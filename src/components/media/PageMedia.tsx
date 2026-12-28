@@ -18,7 +18,7 @@ interface Props {
   actions: MediaActions;
 }
 
-const WORDS: Record<MediaOperation, string> = { play: "Play clip", stop: "Stop clip", pause: "Pause clip", resume: "Resume clip" };
+const WORDS: Record<MediaOperation, string> = { play: "Play clip", stop: "Stop clip", pause: "Pause clip", resume: "Continue clip" };
 
 /** What lies over a page's clips: a button to play each, and the player of the one playing. */
 export function PageMedia({ engine, index, page, revision, visible, playing, onPlay, onStop, actions }: Props) {

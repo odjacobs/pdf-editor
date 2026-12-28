@@ -25,7 +25,7 @@ interface Props {
 
 type State = { kind: "loading" } | { kind: "playing"; url: string; index: number } | { kind: "failed"; why: string; index: number };
 
-const cannotPlay = (source: MediaSource) => `This app cannot play this kind of ${source.content === "video" ? "video" : "sound"} (${source.type}).`;
+const cannotPlay = (source: MediaSource) => `The program cannot play this type of ${source.content === "video" ? "video" : "sound"} (${source.type}).`;
 
 /** A clip playing over its place on the page, or the reason it cannot and what can be done instead. */
 export function Player({ clip, actions, onStop, element }: Props) {
@@ -52,7 +52,7 @@ export function Player({ clip, actions, onStop, element }: Props) {
       try {
         let url: string;
         if (source.where === "url") {
-          if (!/^https?:\/\//i.test(source.link!)) throw new Error("This address is not a web page's, and is not opened.");
+          if (!/^https?:\/\//i.test(source.link!)) throw new Error("This address is not a web address. The program will not open it.");
           if (!(await latest.current.actions.allow(source.link!))) {
             if (!stale) latest.current.onStop();
             return;
@@ -74,7 +74,7 @@ export function Player({ clip, actions, onStop, element }: Props) {
     };
   }, [clip.page, clip.id, from]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (state.kind === "loading") return <div className="media-note" role="status">Loading…</div>;
+  if (state.kind === "loading") return <div className="media-note" role="status">The program loads the clip…</div>;
 
   if (state.kind === "failed") {
     const source = clip.sources[state.index];

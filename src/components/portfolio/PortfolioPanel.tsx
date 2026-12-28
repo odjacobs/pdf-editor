@@ -56,13 +56,13 @@ export function PortfolioPanel({ engine, info, revision, busy, folder, onFolder,
   // Ids stand for files only until the next change.
   useEffect(() => setPicked(NOTHING), [revision, folder]);
 
-  if (!info) return <p className="portfolio-note" role="status">Reading the files…</p>;
+  if (!info) return <p className="portfolio-note" role="status">The program reads the files…</p>;
   if (!info.isPortfolio) {
     return (
       <div className="portfolio">
         <p className="portfolio-note">This document is not a portfolio.</p>
         <div className="portfolio-tools">
-          <Button size="sm" label="Make it a portfolio" isDisabled={busy} onClick={actions.make} />
+          <Button size="sm" label="Convert to a portfolio" isDisabled={busy} onClick={actions.make} />
         </div>
       </div>
     );
@@ -122,7 +122,7 @@ export function PortfolioPanel({ engine, info, revision, busy, folder, onFolder,
         <Button size="sm" label="Columns…" isDisabled={busy} onClick={actions.columns} />
         <Button size="sm" label={view === "details" ? "Show tiles" : "Show details"} onClick={() => setLayout(view === "details" ? "tiles" : "details")} />
         <DropdownMenu button={{ label: "Options", size: "sm", variant: "ghost" }} menuWidth={260}>
-          <DropdownMenuCheckboxItem label="Open the first document by itself" value={openFirst} onChange={onOpenFirst} />
+          <DropdownMenuCheckboxItem label="Open the first document automatically" value={openFirst} onChange={onOpenFirst} />
         </DropdownMenu>
       </div>
       {first && (
@@ -207,7 +207,7 @@ export function PortfolioPanel({ engine, info, revision, busy, folder, onFolder,
             ))}
           </ul>
         )}
-        {!files.length && !folders.length && <p className="portfolio-note">No files here. Add some, or drop them here.</p>}
+        {!files.length && !folders.length && <p className="portfolio-note">There are no files here. Add files, or drop them here.</p>}
       </div>
       {count > 0 && (
         <div className="portfolio-selection" role="group" aria-label="Selected">

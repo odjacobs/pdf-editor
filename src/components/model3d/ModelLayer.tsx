@@ -63,7 +63,7 @@ export function ModelLayer({ engine, index, page, revision, scale, turn, visible
             {live === model.id ? (
               <ModelStage engine={engine} model={model} scale={scale} turn={turn} dialogs={dialogs} change={change} onClose={onClose} onLive={onLive} onShowParts={onShowParts} />
             ) : (
-              <button type="button" className="model-start" title={`Turn on the 3D model ${model.name}`} onClick={() => onStart(model.id)}>
+              <button type="button" className="model-start" title={`Show the model ${model.name} in 3D`} onClick={() => onStart(model.id)}>
                 Show in 3D
               </button>
             )}

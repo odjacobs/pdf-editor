@@ -8,7 +8,7 @@ import type { Feature, FeatureArgs } from "./feature";
 
 const PANEL = "models";
 /** What the reader says of a PRC model it cannot draw; such a model can still be added, for other programs to show. */
-const UNREADABLE = "cannot read yet";
+const UNREADABLE = "that the program cannot read";
 
 /** The kind of model a file is, by how it starts; null for anything else. */
 export function modelKind(bytes: Uint8Array): "U3D" | "PRC" | null {
@@ -83,7 +83,7 @@ export function useModels({ engine, dialogs, doc, busy, run, applyInfo, current,
     await run(async () => {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const format = modelKind(bytes);
-      if (!format) throw new Error(`${file.name} is not a U3D or PRC model`);
+      if (!format) throw new Error(`${file.name} is not a U3D or PRC model.`);
       const bounds = placeOnPage(doc.pages[current]);
       let poster: Uint8Array | undefined;
       try {
@@ -93,8 +93,8 @@ export function useModels({ engine, dialogs, doc, busy, run, applyInfo, current,
         if (format !== "PRC" || !why.includes(UNREADABLE)) throw err;
         const answer = await dialogs.choose({
           title: "Add a 3D model",
-          message: `${why}. It can still be added to the page, for programs that can show it; here it will show as a plain box.`,
-          buttons: [{ id: "add", label: "Add it", kind: "primary" }, { id: "cancel", label: "Cancel" }],
+          message: `${why} You can add it to the page for programs that can show it. This program will show it as a plain box.`,
+          buttons: [{ id: "add", label: "Add", kind: "primary" }, { id: "cancel", label: "Cancel" }],
         });
         if (answer !== "add") return;
       }
@@ -105,8 +105,8 @@ export function useModels({ engine, dialogs, doc, busy, run, applyInfo, current,
 
   return {
     menu: [
-      { label: "Add a 3D model…", description: "Put a U3D or PRC model on this page", isDisabled: !doc || busy, onClick: () => void add() },
-      { label: "Show 3D models", description: "List the document's models, and the parts of the one turned on", isDisabled: !doc, onClick: () => showPanel(PANEL) },
+      { label: "Add a 3D model…", description: "Add a U3D or PRC model to this page.", isDisabled: !doc || busy, onClick: () => void add() },
+      { label: "Show 3D models", description: "List the models in the document and the parts of the model shown in 3D.", isDisabled: !doc, onClick: () => showPanel(PANEL) },
     ],
     element: null,
     panels: doc

@@ -13,7 +13,7 @@ export function sizeText(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(bytes < 10240 ? 1 : 0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
-const FORMATS: Record<ModelInfo["format"], string> = { U3D: "U3D", PRC: "PRC", other: "unknown kind" };
+const FORMATS: Record<ModelInfo["format"], string> = { U3D: "U3D", PRC: "PRC", other: "unknown type" };
 /** More parts than this are not listed one by one: the list would be too long to use. */
 const MOST_ROWS = 2000;
 
@@ -35,12 +35,12 @@ export function ModelsPanel({ engine, revision, live, onGoTo }: Props) {
   if (error) {
     return (
       <p className="panel-note panel-error" role="alert">
-        The 3D models could not be listed: {messageOf(error)}
+        The program cannot list the 3D models: {messageOf(error)}
       </p>
     );
   }
-  if (!data) return <p className="panel-note" role="status">Looking for 3D models…</p>;
-  if (!data.length) return <p className="panel-note">This document has no 3D models. Tools &gt; Add a 3D model puts one on the page.</p>;
+  if (!data) return <p className="panel-note" role="status">The program reads the 3D models…</p>;
+  if (!data.length) return <p className="panel-note">This document has no 3D models. To add one, select Tools &gt; Add a 3D model.</p>;
 
   const depths: number[] = [];
   live?.scene.nodes.forEach((node, i) => (depths[i] = node.parent >= 0 ? depths[node.parent] + 1 : 0));
@@ -70,7 +70,7 @@ export function ModelsPanel({ engine, revision, live, onGoTo }: Props) {
             <Button
               size="sm"
               variant="ghost"
-              label="Show only the picked part"
+              label="Show only the selected part"
               isDisabled={chosen < 0}
               onClick={() => {
                 live.viewer.isolate(chosen);
@@ -113,7 +113,7 @@ export function ModelsPanel({ engine, revision, live, onGoTo }: Props) {
               </li>
             ))}
           </ul>
-          {live.scene.nodes.length > MOST_ROWS && <p className="panel-note">The first {MOST_ROWS} of {live.scene.nodes.length} parts are listed.</p>}
+          {live.scene.nodes.length > MOST_ROWS && <p className="panel-note">The list shows the first {MOST_ROWS} of {live.scene.nodes.length} parts.</p>}
           {live.scene.notes.map((note) => (
             <p key={note} className="panel-note">
               {note}
