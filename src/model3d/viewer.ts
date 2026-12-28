@@ -341,7 +341,8 @@ export class ModelViewer {
       const mesh = this.scene.meshes[part.mesh];
       const highlighted = chosen.has(part.node);
       while (part.holder.children.length > 1) part.holder.remove(part.holder.children[1]);
-      const sources = mesh.groups.map((group) => materialOf(group.material));
+      // A material that asks for the corners' own colours, on a shape that has none, is drawn in its own colour.
+      const sources = mesh.groups.map((group) => materialOf(group.material)).map((source) => (source.vertexColors && !mesh.colors ? { ...source, vertexColors: false } : source));
       const own = (make: (c: THREE.Color) => THREE.Material) => sources.map((source) => this.keep(make(highlighted ? new THREE.Color(HIGHLIGHT) : color(source.diffuse))));
 
       if (mesh.kind === "lines") {

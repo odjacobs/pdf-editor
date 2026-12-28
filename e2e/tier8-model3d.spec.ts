@@ -99,6 +99,19 @@ test("turns a model on, moves it, and changes how it is looked at and drawn", as
   await pick(page, "Section", "No cross-section");
   expect(await filled(canvas)).toBe(whole);
 
+  // The way it is looked at now is saved as a view of the document's; the model stays on while the document changes.
+  const views = page.getByRole("toolbar", { name: "3D model" }).getByRole("button", { name: "Views", exact: true });
+  await views.click();
+  await page.getByRole("menuitem", { name: "Save this view…" }).click();
+  await page.getByRole("dialog").getByRole("textbox").fill("From the test");
+  await page.getByRole("dialog").getByRole("button", { name: "OK" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await views.click();
+  await expect(page.getByRole("menuitemcheckbox", { name: "From the test" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByRole("menuitemcheckbox")).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  expect(await filled(canvas)).toBe(whole);
+
   // Turned off, the page shows the model's picture again and the canvas is gone.
   await page.getByRole("toolbar", { name: "3D model" }).getByRole("button", { name: "Close" }).click();
   await expect(canvas).toHaveCount(0);

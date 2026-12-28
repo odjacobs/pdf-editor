@@ -163,8 +163,10 @@ export function ModelStage({ engine, model, scale, turn, dialogs, change, onClos
 
   return (
     <div className="model-stage" data-testid="model-stage">
-      <div className="model-turned" style={{ width, height, marginLeft: -width / 2, marginTop: -height / 2, transform: turn ? `rotate(${turn * 90}deg)` : undefined }}>
-        <canvas ref={canvas} className={`model-canvas${measuring ? " model-picking" : ""}`} aria-label={`3D model ${model.name}. Drag to turn it, drag with Shift to slide it, and scroll to move nearer.`} />
+      <div className="model-clip">
+        <div className="model-turned" style={{ width, height, marginLeft: -width / 2, marginTop: -height / 2, transform: turn ? `rotate(${turn * 90}deg)` : undefined }}>
+          <canvas ref={canvas} className={`model-canvas${measuring ? " model-picking" : ""}`} aria-label={`3D model ${model.name}. Drag to turn it, drag with Shift to slide it, and scroll to move nearer.`} />
+        </div>
       </div>
       {failure ? (
         <div className="model-note" role="alert">
