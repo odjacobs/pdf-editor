@@ -482,10 +482,10 @@ describe("showing dates and times", () => {
     for (const typed of ["2026-02-31", "31 February 2026", "31/02/2026", "2023-02-29", "1900-02-29", "2100-02-29", "2026-04-31", "2026-13-01", "2026-00-10", "2026-01-00", "32/01/2026", "13/13/2026", "yesterday", "12", "2026", "1/2/3/4", "1/2/123", "Dec 2026 23 5", "23 Foo 2026", "2026-12-23 25:00"]) {
       expect(iso(typed), typed).toBe(typed);
       expect(checkValue({ kind: "date", pattern: "yyyy-mm-dd" }, { kind: "none" }, typed), typed).toBe(
-        "This is not a date the field can read; type it like 2026-12-23.",
+        "The field cannot read this date. Type it like 2026-12-23.",
       );
     }
-    expect(checkValue({ kind: "date", pattern: "d mmm yyyy" }, { kind: "none" }, "31/02/2026")).toBe("This is not a date the field can read; type it like 23 Dec 2026.");
+    expect(checkValue({ kind: "date", pattern: "d mmm yyyy" }, { kind: "none" }, "31/02/2026")).toBe("The field cannot read this date. Type it like 23 Dec 2026.");
     expect(checkValue({ kind: "date", pattern: "dd/mm/yyyy" }, { kind: "none" }, "29/02/2024")).toBeNull();
     expect(checkValue({ kind: "date", pattern: "dd/mm/yyyy" }, { kind: "none" }, "29/02/2023")).not.toBeNull();
     // A pattern without a year still knows 29 February.
@@ -514,9 +514,9 @@ describe("showing dates and times", () => {
     expect(time("HH:MM", "2026-12-23 07:05")).toBe("07:05");
     for (const typed of ["25:00", "12:60", "14:30:61", "13:00 pm", "noon", "1:2:3:4", "24:00", "12345"]) {
       expect(time("HH:MM", typed), typed).toBe(typed);
-      expect(checkValue({ kind: "time", pattern: "HH:MM" }, { kind: "none" }, typed), typed).toBe("This is not a time the field can read; type it like 14:30.");
+      expect(checkValue({ kind: "time", pattern: "HH:MM" }, { kind: "none" }, typed), typed).toBe("The field cannot read this time. Type it like 14:30.");
     }
-    expect(checkValue({ kind: "time", pattern: "h:MM tt" }, { kind: "none" }, "x")).toBe("This is not a time the field can read; type it like 2:30 pm.");
+    expect(checkValue({ kind: "time", pattern: "h:MM tt" }, { kind: "none" }, "x")).toBe("The field cannot read this time. Type it like 2:30 pm.");
     expect(checkValue({ kind: "time", pattern: "HH:MM" }, { kind: "none" }, "2:30 pm")).toBeNull();
   });
 });
@@ -586,9 +586,9 @@ describe("checking a value", () => {
   it("wants a number in a number field", () => {
     expect(checkValue(number(), { kind: "none" }, "12.5")).toBeNull();
     expect(checkValue(number(), { kind: "none" }, "-12,5")).toBeNull();
-    expect(checkValue(number(), { kind: "none" }, "twelve")).toBe("This field takes a number, typed like 1234.56.");
-    expect(checkValue(number(), { kind: "none" }, "1,234.56")).toBe("This field takes a number, typed like 1234.56.");
-    expect(checkValue({ kind: "percent", decimals: 0, separators: "comma-dot" }, { kind: "none" }, "5%")).toBe("This field takes a number, typed like 1234.56.");
+    expect(checkValue(number(), { kind: "none" }, "twelve")).toBe("Type a number, for example 1234.56.");
+    expect(checkValue(number(), { kind: "none" }, "1,234.56")).toBe("Type a number, for example 1234.56.");
+    expect(checkValue({ kind: "percent", decimals: 0, separators: "comma-dot" }, { kind: "none" }, "5%")).toBe("Type a number, for example 1234.56.");
   });
 
   it("does not judge by scripts it does not run", () => {
@@ -696,9 +696,9 @@ describe("formulas", () => {
       expect(() => parseFormula(bad), bad).toThrow(/^The formula /);
       expect(evaluate({ kind: "formula", formula: bad }, () => "1"), bad).toBeNull();
     }
-    expect(() => parseFormula("a $ b")).toThrow("The formula has a character it cannot have: $ (in a field's name, put a backslash before it).");
+    expect(() => parseFormula("a $ b")).toThrow("The formula cannot contain this character: $. If it is part of a field name, type a backslash before it.");
     expect(() => parseFormula("(1 + 2")).toThrow("The formula has a bracket that is not closed.");
-    expect(() => parseFormula("a b")).toThrow("The formula is missing + - * or / between two of its parts.");
+    expect(() => parseFormula("a b")).toThrow("The formula has no + - * or / between two of its parts.");
   });
 
   it("carries out Acrobat's simple calculations", () => {

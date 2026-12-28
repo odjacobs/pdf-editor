@@ -681,8 +681,8 @@ describe("checking before a value is set", () => {
     expect(() => checkBeforeSet(doc, "Quantity", "101")).toThrow(new Error("INVALID_VALUE:The value must be between 0 and 100."));
     expect(() => checkBeforeSet(doc, "Quantity", "-1")).toThrow(INVALID_VALUE + "The value must be between 0 and 100.");
     expect(() => checkBeforeSet(doc, "Quantity", "many")).toThrow(INVALID_VALUE + "The value must be a number.");
-    expect(() => checkBeforeSet(doc, "Price", "ten")).toThrow(INVALID_VALUE + "This field takes a number, typed like 1234.56.");
-    expect(() => checkBeforeSet(doc, "when", "31 February 2026")).toThrow(INVALID_VALUE + "This is not a date the field can read; type it like 2026-12-23.");
+    expect(() => checkBeforeSet(doc, "Price", "ten")).toThrow(INVALID_VALUE + "Type a number, for example 1234.56.");
+    expect(() => checkBeforeSet(doc, "when", "31 February 2026")).toThrow(INVALID_VALUE + "The field cannot read this date. Type it like 2026-12-23.");
     expect(() => checkBeforeSet(doc, "zip", "1234")).toThrow(INVALID_VALUE + "A ZIP code has 5 digits, like 12345.");
     for (const [name, text] of [["Quantity", "100"], ["Quantity", "0"], ["Quantity", ""], ["Price", "10"], ["when", "23 Dec 2026"], ["zip", "02134"], ["free", "anything at all"], ["no such field", "x"]]) {
       expect(() => checkBeforeSet(doc, name, text), name + " " + text).not.toThrow();

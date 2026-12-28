@@ -42,7 +42,7 @@ describe("names", () => {
 
   it("warns of a shared value and refuses another type", () => {
     expect(checkName("Price", "text", "Total", others).warning).toContain("share one value");
-    expect(checkName("Agree", "text", "Total", others).error).toBe("A check box already has this name");
+    expect(checkName("Agree", "text", "Total", others).error).toBe("A check box already has this name.");
     expect(checkName("Total", "text", "Total", others)).toEqual({});
   });
 });
@@ -62,9 +62,9 @@ describe("formulas", () => {
 
   it("says what is wrong", () => {
     const problems = (text: string) => checkFormula(text, ["a", "b"]).problems;
-    expect(problems("(a + b")).toEqual(['A "(" is not closed']);
-    expect(problems("a) + b")).toEqual(['A ")" has no "(" before it']);
-    expect(problems("a + c")).toEqual(['There is no field called "c"']);
+    expect(problems("(a + b")).toEqual(['A "(" has no ")" after it.']);
+    expect(problems("a) + b")).toEqual(['A ")" has no "(" before it.']);
+    expect(problems("a + c")).toEqual(['There is no field with the name "c".']);
     expect(problems("a ^ b")[0]).toContain('"^"');
     expect(problems("a\\")[0]).toContain("backslash");
   });
@@ -137,7 +137,7 @@ describe("found fields", () => {
         { page: 2, items: [item("signature")] },
       ]),
     ).toBe("2 text fields, 1 check box, 1 signature on 2 pages");
-    expect(summarizeProposals([])).toBe("No places for fields were found.");
+    expect(summarizeProposals([])).toBe("The program found no places for fields.");
   });
   it("sorts confidence into three levels", () => {
     expect([0.1, 0.5, 0.8].map(confidenceLevel)).toEqual(["Low", "Medium", "High"]);

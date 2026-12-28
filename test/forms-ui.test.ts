@@ -246,7 +246,7 @@ describe("the field layer as first drawn", () => {
       proposals: [{ type: "text", bounds: [0, 0, 90, 20], props: { name: "Date of birth" }, confidence: 0.9, why: "a line" }],
     });
     expect(html).toContain('aria-label="Accept Date of birth"');
-    expect(html).toContain('aria-label="Dismiss Date of birth"');
+    expect(html).toContain('aria-label="Reject Date of birth"');
   });
 });
 

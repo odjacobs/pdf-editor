@@ -61,7 +61,7 @@ export const FIELD_NAMES: Record<FieldType, string> = {
   text: "Text field",
   checkbox: "Check box",
   radio: "Radio button",
-  combo: "Drop-down",
+  combo: "Drop-down list",
   list: "List box",
   button: "Button",
   signature: "Signature field",
@@ -162,7 +162,7 @@ function onPageSide(how: Alignment, turn: Turn): Alignment {
 
 const ALIGNMENTS: [Alignment, string, typeof Type][] = [
   ["left", "Align left", AlignStartVertical],
-  ["center", "Align centres", AlignCenterVertical],
+  ["center", "Align centers", AlignCenterVertical],
   ["right", "Align right", AlignEndVertical],
   ["top", "Align top", AlignStartHorizontal],
   ["middle", "Align middles", AlignCenterHorizontal],
@@ -536,8 +536,8 @@ export function FieldLayer(props: FieldLayerProps) {
               </button>
               <button
                 type="button"
-                aria-label={`Dismiss ${name}`}
-                title="Dismiss"
+                aria-label={`Reject ${name}`}
+                title="Reject"
                 disabled={busy || !props.onRejectProposal}
                 onClick={() => {
                   focusLayer();

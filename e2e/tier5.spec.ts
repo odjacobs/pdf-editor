@@ -230,7 +230,7 @@ test("carries the form's data out to a file and back in", async ({ page }) => {
 
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), menu(page, /Import form data/)]);
   await chooser.setFiles({ name: "people.csv", mimeType: "text/csv", buffer: Buffer.from('Full name,Address,Shoe size\r\n"Hopper, Grace",1 Navy Yard,7\r\n') });
-  await expect(dialog(page)).toContainText("2 fields filled in");
+  await expect(dialog(page)).toContainText("filled 2 fields");
   await expect(dialog(page)).toContainText("Shoe size");
   await page.keyboard.press("Escape");
   const after = await values(page);

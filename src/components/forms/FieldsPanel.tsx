@@ -329,7 +329,7 @@ export function FieldsPanel(props: FieldsPanelProps) {
           >
             {!order && (
               <option value="" disabled>
-                As in file
+                Order in the file
               </option>
             )}
             <option value="rows">By rows</option>
@@ -426,7 +426,7 @@ export function FieldsPanel(props: FieldsPanelProps) {
     return (
       <div className="fields-panel">
         <p className="panel-note">This document has no form fields.</p>
-        <p className="panel-note">Pick a field tool and drag on a page, or run detection to find places for fields.</p>
+        <p className="panel-note">Select a field tool and drag on a page. As an alternative, use Find fields automatically.</p>
       </div>
     );
   }
@@ -494,7 +494,7 @@ export function FieldsPanel(props: FieldsPanelProps) {
               }}
             />
           ) : (
-            <p className="panel-note">No field has that in its name.</p>
+            <p className="panel-note">No field name contains this text.</p>
           )}
         </>
       ) : calcItems.length ? (
@@ -532,7 +532,7 @@ export function FieldsPanel(props: FieldsPanelProps) {
           }}
         />
       ) : (
-        <p className="panel-note">No field is calculated.</p>
+        <p className="panel-note">The document has no calculated fields.</p>
       )}
     </div>
   );

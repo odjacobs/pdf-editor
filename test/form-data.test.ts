@@ -226,7 +226,7 @@ describe("what is left out", () => {
       '"days": it has no choice "x"',
       '"send": this kind of field holds no data',
       '"signature": this kind of field holds no data',
-      '"agree": it takes one value, not 2',
+      '"agree": it can have only one value, but the file gives 2',
       '"person.full.last": its value is not text',
     ]) expect(notes).toContain(line);
     expect(out.skipped).toHaveLength(8);
@@ -238,7 +238,7 @@ describe("what is left out", () => {
     const d = open(formPdf());
     const out = importFormData(d, exportFormData(source, format));
     expect(values(d)["2"]).toEqual(["changed"]);
-    expect(out.skipped).toEqual(['Field "2": it is read-only; it was filled in all the same']);
+    expect(out.skipped).toEqual(['Field "2": it is read-only, but the program filled it.']);
   });
 
   it.each([
@@ -280,7 +280,7 @@ describe("telling the format", () => {
     expect(set(utf16).last).toBe("Ж");
     const ansi = set(Uint8Array.from("person.full.last\r\nZo\xeb\r\n", (c) => c.charCodeAt(0)), "x.csv");
     expect(ansi.last).toBe("Zoë");
-    expect(ansi.out.skipped).toEqual(["The file is not in UTF-8; it was read as Western European (Windows) text"]);
+    expect(ansi.out.skipped).toEqual(["The file is not in UTF-8. The program read it as Western European (Windows) text."]);
   });
 
   it.each([
@@ -293,13 +293,13 @@ describe("telling the format", () => {
     ["<html></html>", "not an XFDF"],
     ["<!DOCTYPE xfdf><xfdf/>", "DOCTYPE"],
     ['{"a": ', "damaged JSON"],
-    ['a,b\n"open,1', "never closed"],
+    ['a,b\n"open,1', "not closed"],
     ['a,b\n"x"y,1', "after a closing"],
     ["a\0b", "not a text file"],
   ])("refuses %j in plain words", (data, why) => {
     const d = open(formPdf());
     const before = values(d);
-    expect(() => importFormData(d, utf8(data))).toThrow("That file is not form data this editor can read: ");
+    expect(() => importFormData(d, utf8(data))).toThrow("The program cannot read form data from this file: ");
     expect(() => importFormData(d, utf8(data))).toThrow(why);
     expect(values(d)).toEqual(before);
   });
@@ -329,8 +329,8 @@ describe("CSV", () => {
   });
 
   it("uses the first row of values and counts the rest", () => {
-    expect(read(HEAD + "\nA,B\nC,D\nE,F\n")).toMatchObject({ first: "A", skipped: ["Only the first row of values was used; 2 further rows were ignored"] });
-    expect(read(HEAD + "\nA,B\nC,D\n").skipped[0]).toContain("1 further row was");
+    expect(read(HEAD + "\nA,B\nC,D\nE,F\n")).toMatchObject({ first: "A", skipped: ["The program used only the first row of values. It ignored 2 more rows."] });
+    expect(read(HEAD + "\nA,B\nC,D\n").skipped[0]).toContain("1 more row.");
   });
 
   it("notes short, long and repeated columns", () => {

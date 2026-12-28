@@ -177,7 +177,7 @@ function PatternChoice({
         <>
           <TextInput
             label="Custom pattern"
-            description={pattern.trim() ? `Today prints as ${formatPattern(today, pattern)}` : undefined}
+            description={pattern.trim() ? `Today shows as ${formatPattern(today, pattern)}` : undefined}
             value={pattern}
             autoComplete="off"
             hasSpellCheck={false}
@@ -192,7 +192,7 @@ function PatternChoice({
 }
 
 const PatternHelp = () => (
-  <p className="fp-note">d day, m month, y year, h or H hour, M minute, s second, t am or pm. Repeat a letter for longer forms.</p>
+  <p className="fp-note">Letters: d = day, m = month, y = year, h or H = hour, M = minute, s = second, t = am or pm. Repeat a letter for a longer form.</p>
 );
 
 function Sample({
@@ -222,7 +222,7 @@ function Sample({
   const red = negative && format.kind === "number" && format.negative.startsWith("red");
   return (
     <>
-      {format.kind === "number" && <CheckboxInput label="Sample a negative number" value={negative} onChange={setNegative} />}
+      {format.kind === "number" && <CheckboxInput label="Show a negative sample" value={negative} onChange={setNegative} />}
       <p className="fp-sample" aria-live="polite">
         Sample: {sample} shows as <output className={red ? "fp-red" : undefined}>{preview(format, sample)}</output>
       </p>
@@ -238,7 +238,7 @@ export function Script({ label, script }: { label: string; script: string }) {
       <label htmlFor={id}>{label}</label>
       <textarea id={id} className="fp-code" readOnly rows={6} value={script} aria-describedby={`${id}-note`} />
       <p id={`${id}-note`} className="fp-note">
-        This editor keeps scripts it did not write in the file, but does not run them.
+        This editor did not create this script. It keeps the script in the file, but does not run it.
       </p>
     </div>
   );

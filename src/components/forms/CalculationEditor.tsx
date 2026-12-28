@@ -43,7 +43,7 @@ export function CalculationEditor({ value, initial, textFields, allFields, onCha
         label="Calculation"
         options={[
           { value: "none", label: "None" },
-          { value: "simple", label: "One operation over fields" },
+          { value: "simple", label: "One operation on fields" },
           { value: "formula", label: "Formula" },
           ...(custom ? [{ value: "custom", label: "Custom script" }] : []),
         ]}
@@ -99,7 +99,7 @@ function Operation({
         onChange={(op) => onChange({ ...value, op: op as Simple["op"] })}
       />
       <TextInput
-        label="Search text fields"
+        label="Find text fields"
         value={search}
         autoComplete="off"
         hasClear
@@ -119,10 +119,10 @@ function Operation({
             }
           />
         ))}
-        {!shown.length && <p className="fp-note">{all.length ? "No field matches." : "There are no other text fields."}</p>}
+        {!shown.length && <p className="fp-note">{all.length ? "The program found no fields." : "There are no other text fields."}</p>}
       </fieldset>
       <p className="fp-note" aria-live="polite">
-        {value.fields.length ? `In this order: ${value.fields.join(", ")}` : "No fields chosen yet."}
+        {value.fields.length ? `Order: ${value.fields.join(", ")}` : "No fields are selected."}
       </p>
     </>
   );
@@ -168,7 +168,7 @@ function Formula({
           aria-describedby={[`${id}-help`, problems.length ? `${id}-problems` : "", errorId ?? ""].join(" ").trim()}
         />
         <p id={`${id}-help`} className="fp-note">
-          Use + - * / ( ), numbers and field names, such as (Price * Quantity) * 1.2
+          Use + - * / ( ), numbers and field names. Example: (Price * Quantity) * 1.2
         </p>
         {problems.length > 0 && (
           <ul id={`${id}-problems`} className="fp-warning" aria-live="polite">

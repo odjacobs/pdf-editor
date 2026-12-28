@@ -331,7 +331,7 @@ function quote(s: string): string {
 }
 
 function numberSource(n: number): string {
-  if (!Number.isFinite(n)) throw new Error("A limit has to be a number");
+  if (!Number.isFinite(n)) throw new Error("A limit must be a number");
   return String(n === 0 ? 0 : n);
 }
 
@@ -342,7 +342,7 @@ function index<T>(list: readonly T[], value: T, what: string): number {
 }
 
 function decimalsOf(n: number): number {
-  if (!Number.isInteger(n) || n < 0 || n > 20) throw new Error("Decimal places have to be a whole number from 0 to 20");
+  if (!Number.isInteger(n) || n < 0 || n > 20) throw new Error("The number of decimal places must be a whole number from 0 to 20");
   return n;
 }
 
@@ -386,11 +386,11 @@ export function writeScripts(spec: { format?: FieldFormat; validation?: FieldVal
         both("AFPercent_Format", "AFPercent_Keystroke", decimalsOf(f.decimals) + ", " + index(SEPARATORS, f.separators, "separators"));
         break;
       case "date":
-        if (!f.pattern) throw new Error("A date format needs a pattern");
+        if (!f.pattern) throw new Error("A date format must have a pattern");
         both("AFDate_FormatEx", "AFDate_KeystrokeEx", quote(f.pattern));
         break;
       case "time": {
-        if (!f.pattern) throw new Error("A time format needs a pattern");
+        if (!f.pattern) throw new Error("A time format must have a pattern");
         const standard = TIME_PATTERNS.indexOf(f.pattern);
         if (standard >= 0) both("AFTime_Format", "AFTime_Keystroke", String(standard));
         else both("AFTime_FormatEx", "AFTime_KeystrokeEx", quote(f.pattern));
@@ -421,7 +421,7 @@ export function writeScripts(spec: { format?: FieldFormat; validation?: FieldVal
       out.calculate = "AFSimple_Calculate(" + quote(OPS[index(OPS, c.op, "operation")]) + ", new Array (" + c.fields.map(quote).join(", ") + "));";
     } else {
       const formula = c.formula.trim();
-      if (formula.includes("EVCALC") || formula.includes("*/") || formula.endsWith("*")) throw new Error("The formula cannot be read");
+      if (formula.includes("EVCALC") || formula.includes("*/") || formula.endsWith("*")) throw new Error("The program cannot read the formula");
       out.calculate = "/** BVCALC " + formula + " EVCALC **/\n" + "event.value=" + source(parseFormula(formula));
     }
   }
@@ -918,16 +918,16 @@ export function checkValue(format: FieldFormat, validation: FieldValidation, val
   switch (format.kind) {
     case "number":
     case "percent":
-      if (!decimal(value)) return "This field takes a number, typed like 1234.56.";
+      if (!decimal(value)) return "Type a number, for example 1234.56.";
       break;
     case "date":
       if (!readMoment(format.pattern, value, false)) {
-        return "This is not a date the field can read; type it like " + show(patternParts(format.pattern), SAMPLE) + ".";
+        return "The field cannot read this date. Type it like " + show(patternParts(format.pattern), SAMPLE) + ".";
       }
       break;
     case "time":
       if (!readMoment(format.pattern, value, true)) {
-        return "This is not a time the field can read; type it like " + show(patternParts(format.pattern), SAMPLE) + ".";
+        return "The field cannot read this time. Type it like " + show(patternParts(format.pattern), SAMPLE) + ".";
       }
       break;
     case "special":
@@ -1006,7 +1006,7 @@ export function parseFormula(text: string): Formula {
       let escaped = false;
       while (i < text.length) {
         if (text[i] === "\\") {
-          if (i + 1 >= text.length) throw new Error("The formula ends in a backslash.");
+          if (i + 1 >= text.length) throw new Error("The formula ends with a backslash.");
           name += text[i + 1];
           escaped = true;
           i += 2;
@@ -1014,9 +1014,9 @@ export function parseFormula(text: string): Formula {
         else break;
       }
       if (!escaped && /^(\d+\.?\d*|\.\d+)$/.test(name)) tokens.push({ number: name });
-      else if (!escaped && /^\.+$/.test(name)) throw new Error("The formula has a point that belongs to nothing.");
+      else if (!escaped && /^\.+$/.test(name)) throw new Error("The formula has a period that is not part of a number or a name.");
       else tokens.push({ name });
-    } else throw new Error("The formula has a character it cannot have: " + c + " (in a field's name, put a backslash before it).");
+    } else throw new Error("The formula cannot contain this character: " + c + ". If it is part of a field name, type a backslash before it.");
   }
 
   let at = 0;
@@ -1041,7 +1041,7 @@ export function parseFormula(text: string): Formula {
     return left;
   };
   const unary = (depth: number): Formula => {
-    if (depth > MAX_DEPTH) throw new Error("The formula is nested too deeply.");
+    if (depth > MAX_DEPTH) throw new Error("The formula has too many levels of brackets.");
     if (isOp("-")) {
       at++;
       return { type: "negate", of: unary(depth + 1) };
@@ -1054,16 +1054,16 @@ export function parseFormula(text: string): Formula {
       return { type: "brackets", of };
     }
     const t = tokens[at];
-    if (t === undefined) throw new Error(tokens.length ? "The formula stops where a number or a field's name should follow." : "The formula is empty.");
+    if (t === undefined) throw new Error(tokens.length ? "The formula is not complete. A number or a field name must come next." : "The formula is empty.");
     at++;
     if ("number" in t) return { type: "number", text: t.number };
     if ("name" in t) return { type: "field", name: t.name };
-    throw new Error("The formula has " + t.op + " where a number or a field's name should be.");
+    throw new Error("The formula has " + t.op + " in a position where a number or a field name must be.");
   };
   const out = sum(0);
   if (at < tokens.length) {
     const t = tokens[at];
-    throw new Error("op" in t && t.op === ")" ? "The formula has a closing bracket too many." : "The formula is missing + - * or / between two of its parts.");
+    throw new Error("op" in t && t.op === ")" ? "The formula has one closing bracket too many." : "The formula has no + - * or / between two of its parts.");
   }
   return out;
 }

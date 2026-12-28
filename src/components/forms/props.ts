@@ -9,7 +9,7 @@ export const TYPE_NAMES: Record<FieldType, string> = {
   text: "Text field",
   checkbox: "Check box",
   radio: "Radio button",
-  combo: "Drop-down",
+  combo: "Drop-down list",
   list: "List box",
   button: "Button",
   signature: "Signature field",
@@ -33,19 +33,19 @@ export function checkName(
   current: string,
   fields: NamedField[],
 ): { error?: string; warning?: string } {
-  if (!name.trim()) return { error: "Enter a name" };
-  if (name.startsWith(".") || name.endsWith(".")) return { error: "A name cannot start or end with a dot" };
-  if (name.includes("..")) return { error: "A name cannot have an empty part between dots" };
+  if (!name.trim()) return { error: "Type a name." };
+  if (name.startsWith(".") || name.endsWith(".")) return { error: "A name cannot start or end with a dot." };
+  if (name.includes("..")) return { error: "A name cannot have an empty part between dots." };
   if (name === current) return {};
   const same = fields.filter((f) => f.name === name);
   const other = same.find((f) => f.type !== type);
-  if (other) return { error: `A ${TYPE_NAMES[other.type].toLowerCase()} already has this name` };
+  if (other) return { error: `A ${TYPE_NAMES[other.type].toLowerCase()} already has this name.` };
   if (same.length) {
     return {
       warning:
         type === "radio"
-          ? "Other radio buttons have this name: they will form one group"
-          : "Another field has this name: the two will share one value",
+          ? "Other radio buttons have this name. They will form one group."
+          : "Another field has this name. The two fields will share one value.",
     };
   }
   return {};
@@ -85,7 +85,7 @@ export function checkFormula(formula: string, names: string[]): { fields: string
         if (chars[i] === "\\") {
           escaped = true;
           if (i + 1 >= chars.length) {
-            add("A backslash at the end has nothing after it");
+            add("The backslash at the end has no character after it.");
             i++;
             break;
           }
@@ -102,13 +102,13 @@ export function checkFormula(formula: string, names: string[]): { fields: string
         }
       } else if (name) {
         if (!fields.includes(name)) fields.push(name);
-        if (!known.has(name)) add(`There is no field called "${name}"`);
+        if (!known.has(name)) add(`There is no field with the name "${name}".`);
       }
       continue;
     }
     if (c === "(") depth++;
     else if (c === ")") {
-      if (depth === 0) add('A ")" has no "(" before it');
+      if (depth === 0) add('A ")" has no "(" before it.');
       else depth--;
     } else if (c === ".") {
       if (/\d/.test(chars[i + 1] ?? "")) {
@@ -116,11 +116,11 @@ export function checkFormula(formula: string, names: string[]): { fields: string
         while (i < chars.length && /\d/.test(chars[i])) i++;
         continue;
       }
-      add('Write a backslash before a "." that is part of a name');
-    } else if (!/[\s+\-*/]/.test(c)) add(`"${c}" is not understood; in a name, write a backslash before it`);
+      add('Type a backslash before a "." that is part of a name.');
+    } else if (!/[\s+\-*/]/.test(c)) add(`"${c}" is not permitted here. If it is part of a name, type a backslash before it.`);
     i++;
   }
-  if (depth > 0) add(depth === 1 ? 'A "(" is not closed' : `${depth} "(" are not closed`);
+  if (depth > 0) add(depth === 1 ? 'A "(" has no ")" after it.' : `${depth} "(" have no ")" after them.`);
   return { fields, problems };
 }
 
@@ -264,19 +264,19 @@ export function propErrors(before: FormField, draft: FieldProps, fields: NamedFi
   const name = checkName(draft.name, before.type, before.name, fields).error;
   if (name && "name" in changed) errors.name = name;
   if ("exportValue" in changed) {
-    if (!draft.exportValue?.trim()) errors.exportValue = "Enter an export value";
-    else if (draft.exportValue === "Off") errors.exportValue = '"Off" is what an unchecked box holds; choose another';
+    if (!draft.exportValue?.trim()) errors.exportValue = "Type an export value.";
+    else if (draft.exportValue === "Off") errors.exportValue = '"Off" is the value of a cleared box. Type a different value.';
   }
   if ("borderWidth" in changed && !(draft.borderWidth >= 0 && Number.isFinite(draft.borderWidth))) {
-    errors.borderWidth = "Enter a width of 0 or more";
+    errors.borderWidth = "Type a width of 0 or more.";
   }
   if ("textSize" in changed && draft.textSize !== 0 && !(draft.textSize >= 2 && draft.textSize <= 144)) {
-    errors.textSize = "Enter a size from 2 to 144";
+    errors.textSize = "Type a size from 2 to 144.";
   }
   if ("maxLength" in changed && draft.maxLength !== 0 && !(Number.isInteger(draft.maxLength) && draft.maxLength! > 0)) {
-    errors.maxLength = "Enter a whole number of 1 or more";
+    errors.maxLength = "Type a whole number of 1 or more.";
   }
-  if ("options" in changed && draft.options?.some((o) => !o.label.trim())) errors.options = "Every item needs a label";
+  if ("options" in changed && draft.options?.some((o) => !o.label.trim())) errors.options = "Each item must have a label.";
 
   const action = draft.action;
   if ("action" in changed && action) {
@@ -284,24 +284,24 @@ export function propErrors(before: FormField, draft: FieldProps, fields: NamedFi
       const parsed = parseAddress(action.uri);
       if ("error" in parsed) errors.action = parsed.error;
     } else if (action.kind === "page" && !(Number.isInteger(action.page) && action.page >= 0)) {
-      errors.action = "Enter a page number of 1 or more";
+      errors.action = "Type a page number of 1 or more.";
     }
   }
 
   const format = draft.format;
   if ("format" in changed && format && (format.kind === "date" || format.kind === "time") && !format.pattern.trim()) {
-    errors.format = "Enter a pattern";
+    errors.format = "Type a pattern.";
   }
   const validation = draft.validation;
   if ("validation" in changed && validation?.kind === "range" && numeric(draft)) {
     const { min, max } = validation;
-    if (Number.isNaN(min) || Number.isNaN(max)) errors.validation = "Enter numbers, or leave a side empty";
-    else if (min !== null && max !== null && min > max) errors.validation = "From must not be more than To";
+    if (Number.isNaN(min) || Number.isNaN(max)) errors.validation = "Type numbers, or keep a side empty.";
+    else if (min !== null && max !== null && min > max) errors.validation = '"From" must not be larger than "To".';
   }
   const calculation = draft.calculation;
   if ("calculation" in changed && calculation) {
-    if (calculation.kind === "simple" && !calculation.fields.length) errors.calculation = "Choose at least one field";
-    if (calculation.kind === "formula" && !calculation.formula.trim()) errors.calculation = "Type a formula";
+    if (calculation.kind === "simple" && !calculation.fields.length) errors.calculation = "Select one or more fields.";
+    if (calculation.kind === "formula" && !calculation.formula.trim()) errors.calculation = "Type a formula.";
   }
   return errors;
 }
@@ -377,7 +377,7 @@ const PLURALS: Record<FieldType, [string, string]> = {
   text: ["text field", "text fields"],
   checkbox: ["check box", "check boxes"],
   radio: ["radio button", "radio buttons"],
-  combo: ["drop-down", "drop-downs"],
+  combo: ["drop-down list", "drop-down lists"],
   list: ["list box", "list boxes"],
   button: ["button", "buttons"],
   signature: ["signature", "signatures"],
@@ -388,7 +388,7 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 /** Such as "14 text fields, 3 check boxes on 2 pages". */
 export function summarizeProposals(proposals: { page: number; items: FieldProposal[] }[]): string {
   const items = proposals.flatMap((p) => p.items);
-  if (!items.length) return "No places for fields were found.";
+  if (!items.length) return "The program found no places for fields.";
   const counts = (Object.keys(PLURALS) as FieldType[])
     .map((type) => [type, items.filter((i) => i.type === type).length] as const)
     .filter(([, n]) => n)
