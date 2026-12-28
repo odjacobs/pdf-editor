@@ -44,6 +44,7 @@
 ///    ISO 32000-2 (Table 31) added for exactly this. A page with /Tabs /S, /A,
 ///    /W or none is read as "manual" in /Annots order.
 import type * as MuPDF from "mupdf";
+import { customScripts } from "./scripts-hooks";
 import type { FieldCalculation, FieldFormat, FieldOption, FieldProps, FieldSummary, FieldType, FieldValidation, FormField, NewField, TabOrder } from "./form-types";
 import type { Rect, Rgb } from "./types";
 
@@ -891,8 +892,9 @@ function drawByMupdf(doc: Doc, pageIndex: number, widgets: Obj[]): void {
       let red: string | null | undefined;
       if (type === "text" && shown === undefined && hooks?.show && value.isString()) {
         const { format } = readScriptSettings(field);
-        if (format.kind !== "none" && format.kind !== "custom") {
-          const formatted = hooks.show(format, value.asString());
+        // A format script of the file's own is run when something is there to run it.
+        const formatted = format.kind === "none" ? null : format.kind === "custom" ? customScripts()?.format(doc, nameOf(field), value.asString()) : hooks.show(format, value.asString());
+        if (formatted) {
           shown = formatted.text;
           if (formatted.red) {
             red = text(widget.get("DA")) ?? null;

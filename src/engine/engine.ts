@@ -44,7 +44,7 @@ import { compareApi } from "./compare";
 import { tagsApi } from "./tags";
 import { preflightApi } from "./preflight";
 import { actionsApi } from "./actions";
-import { scriptsApi } from "./scripts";
+import { documentOpened, duringEdit, scriptsApi } from "./scripts";
 import { portfolioApi } from "./portfolio";
 import { changeScreenRect, mediaApi } from "./media";
 import { model3dApi } from "./model3d";
@@ -400,7 +400,8 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     const pages = changesPages ? null : pageCache;
     dropCaches(changesPages);
     try {
-      run(d);
+      // Field scripts answer for the length of the edit, so that what they change is part of it.
+      duringEdit(context, d, () => run(d));
       commit(name, leavesTraces);
     } catch (err) {
       // Back to the document as it was before the edit began.
@@ -712,6 +713,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       savedAt = 0;
       subsetOnSave = false;
       [pendingSecurity, passwordOnceWritten] = [undefined, null];
+      documentOpened(context);
       return docInfo(measure);
     },
 
@@ -1514,9 +1516,9 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
       return editField("Fill in field", index, id, (widget) => {
         if (widget.isText()) {
           // Refused with the reason when the field's format or range does not allow it.
-          formRun.checkBeforeSet(requireDoc(), widget.getName(), value);
-          widget.setTextValue(value);
-        } else if (widget.isChoice()) widget.setChoiceValue(value);
+          // The field's own scripts may change the value on its way in.
+          widget.setTextValue(formRun.checkBeforeSet(requireDoc(), widget.getName(), value));
+        } else if (widget.isChoice()) widget.setChoiceValue(formRun.checkBeforeSet(requireDoc(), widget.getName(), value));
         else throw new Error("This kind of form field cannot be typed into");
       });
     },

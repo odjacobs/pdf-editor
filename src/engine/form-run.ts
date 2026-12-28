@@ -29,6 +29,7 @@
 import type * as MuPDF from "mupdf";
 import { checkValue, evaluate, fieldsUsed, formatValue, order, readScripts, writeScripts } from "./form-script";
 import { INVALID_VALUE } from "./form-types";
+import { customScripts } from "./scripts-hooks";
 import type { FieldCalculation, FieldFormat, FieldValidation } from "./form-types";
 
 type Doc = MuPDF.PDFDocument;
@@ -399,12 +400,16 @@ function shownFor(field: Field, value: string): { text: string; red: boolean } |
  * validation are checked; a custom script is not run and rejects nothing. A
  * field that does not exist is not checked.
  */
-export function checkBeforeSet(doc: Doc, name: string, value: string): void {
+export function checkBeforeSet(doc: Doc, name: string, value: string): string {
   const field = find(doc, name);
-  if (!field || field.type !== "Tx") return;
+  if (!field || (field.type !== "Tx" && field.type !== "Ch")) return value;
+  // The field's own keystroke and validate scripts, when something is there to run them.
+  value = customScripts()?.commit(doc, field.name, value) ?? value;
+  if (field.type !== "Tx") return value;
   const { format, validation } = readScripts(scriptsOf(field));
   const message = checkValue(format, validation, value);
   if (message !== null) throw new Error(INVALID_VALUE + message);
+  return value;
 }
 
 /**
@@ -517,13 +522,22 @@ export function afterChange(doc: Doc, changed: string[]): { recalculated: string
   /** The fields a name in a simple calculation stands for. */
   const members = (name: string): string[] => (byName.has(name) ? [name] : [...byName.keys()].filter((n) => n.startsWith(name + ".")));
 
+  const custom = customScripts();
   // Worked out first, from the values as they come to be; drawn together afterwards (see draw).
   const drawings: Drawing[] = [];
   for (const name of names) {
     const { field, calculation } = calculations.get(name)!;
-    const result = evaluate(calculation.kind === "simple" ? { ...calculation, fields: calculation.fields.flatMap(members) } : calculation, read);
+    let result: string | null;
+    if (calculation.kind === "custom") {
+      const ran = custom?.calculate(doc, name, read(name));
+      result = ran?.value ?? null;
+      // It may have written other fields: they are read afresh.
+      if (ran?.wrote) values.clear();
+    } else result = evaluate(calculation.kind === "simple" ? { ...calculation, fields: calculation.fields.flatMap(members) } : calculation, read);
     if (result === null || result === read(name)) continue;
     values.set(name, result);
+    // A script reads other fields from the document, so the new value goes there at once.
+    if (custom) field.node.put("V", doc.newString(result));
     recalculated.push(name);
     const shown = field.type === "Tx" ? shownFor(field, result) : null;
     drawings.push({ field, value: result, shown: shown ? shown.text : result, red: shown ? shown.red : false });
