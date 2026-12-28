@@ -389,7 +389,7 @@ describe("hostile and broken input", () => {
     "", "not xml", "<xfdf>", "<xfdf></annots>", "<xfdf><a></b></xfdf>", "<xfdf a=1></xfdf>", '<xfdf a="1" a="2"/>',
     "<xfdf/><xfdf/>", "<xfdf>&unknown;</xfdf>", "<xfdf>a & b</xfdf>", "<xfdf><!-- </xfdf>", '<xfdf a="<"/>',
     '<xfdf><annots><square page="0" rect="0,0,9,9"/></annots></xfdf>trailing',
-  ])("refuses malformed XML %j", (xml) => refused(xml, /Invalid XML|XFDF/));
+  ])("refuses malformed XML %j", (xml) => refused(xml, /The XML is not correct|XFDF/));
 
   it("refuses a DOCTYPE, external entities and an entity bomb", () => {
     refused('<!DOCTYPE xfdf SYSTEM "file:///etc/passwd"><xfdf/>', /DOCTYPE/);
@@ -400,7 +400,7 @@ describe("hostile and broken input", () => {
 
   it("refuses input that is too large, too deep or too crowded", () => {
     refused("<xfdf>" + " ".repeat(50 * 1024 * 1024) + "</xfdf>", /too large/);
-    refused("<a>".repeat(100_000), /nested too deeply/);
+    refused("<a>".repeat(100_000), /too many levels of elements/);
     refused("<xfdf>" + "<a/>".repeat(1_000_000) + "</xfdf>", /too many/);
   });
 
@@ -432,7 +432,7 @@ describe("FDF from another program", () => {
     const d = open(blankPdf());
     const out = importFdf(d, latin(fdf));
     expect(out.added).toBe(2);
-    expect(out.skipped).toEqual(['Annotation 3: unsupported kind "Link"']);
+    expect(out.skipped).toEqual(['Comment 3: the program does not support the kind "Link"']);
     const got = snapshot(d);
     expect(got.a.drawn).toBe(true);
     expect(got.b["IRT.NM"]).toBe("a");

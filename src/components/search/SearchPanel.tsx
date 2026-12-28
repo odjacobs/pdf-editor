@@ -143,11 +143,11 @@ export function SearchPanel({ search, onGoTo, autoFocus, replace }: Props) {
 
   const searched = search.pageCount > 0;
   const short = query.trim().length > 0 && [...query.trim()].length < MIN_QUERY;
-  const found = total ? `${count(total, "result")} on ${count(pages.length, "page")}` : "No results";
+  const found = total ? `${count(total, "result")} on ${count(pages.length, "page")}` : "The program found no results";
   let status = "";
-  if (short) status = `Type at least ${MIN_QUERY} characters`;
-  else if (search.failed) status = total ? `Search stopped early. ${found}` : "Search failed";
-  else if (running) status = `Searching… ${search.pagesDone.toLocaleString()} of ${count(search.pageCount, "page")}`;
+  if (short) status = `Type a minimum of ${MIN_QUERY} characters`;
+  else if (search.failed) status = total ? `The search stopped before the last page. ${found}` : "The search failed";
+  else if (running) status = `Page ${search.pagesDone.toLocaleString()} of ${search.pageCount.toLocaleString()}`;
   else if (searched) status = found;
 
   // Only the rows near the view are in the page.
@@ -258,7 +258,7 @@ export function SearchPanel({ search, onGoTo, autoFocus, replace }: Props) {
       </div>
       {/* Announced once as a search starts and once as it ends, not at every page. */}
       <div className="search-announce" role="status">
-        {running ? "Searching…" : status}
+        {running ? "Search in progress" : status}
       </div>
       <div
         className="search-results"

@@ -177,7 +177,7 @@ export function attachmentBytes(doc: MuPDF.PDFDocument, id: string): Uint8Array 
   const found = annot
     ? annotationFile(doc.newIndirect(Number(annot[1])), null)
     : namedFiles(doc).find((f) => f.info.id === id);
-  if (!found) throw new Error("Attachment not found");
+  if (!found) throw new Error("The program cannot find the attachment");
   const buffer = found.stream.readStream();
   try {
     return buffer.asUint8Array().slice();
@@ -209,7 +209,7 @@ function mupdfLayers(doc: MuPDF.PDFDocument): Map<number, number> {
     const group = groups[i];
     if (!group?.isIndirect() || !group.isDictionary()) continue;
     const name = textOf(group.get("Name"));
-    if (name && doc.getLayerName(i) !== name) throw new Error("Cannot tell this document's layers apart");
+    if (name && doc.getLayerName(i) !== name) throw new Error("The program cannot identify each layer of this document");
     numbers.set(group.asIndirect(), i);
   }
   return numbers;
@@ -275,7 +275,7 @@ export function layers(doc: MuPDF.PDFDocument): LayerInfo[] {
 export function setLayerVisible(doc: MuPDF.PDFDocument, id: number, visible: boolean): LayerInfo[] {
   const numbers = mupdfLayers(doc);
   const index = numbers.get(id);
-  if (index === undefined) throw new Error("No such layer");
+  if (index === undefined) throw new Error("The layer does not exist");
   if (configArray(doc, "Locked").some((g) => g.asIndirect() === id)) throw new Error("This layer is locked");
   if (visible) {
     for (const set of configArray(doc, "RBGroups")) {

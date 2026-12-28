@@ -56,7 +56,7 @@ export async function signFile(
   } catch (err) {
     const why = typeof err === "string" ? err : err instanceof Error ? err.message : String(err);
     const stamp = /^No timestamp could be had: (.*?)\. Nothing was written/.exec(why);
-    throw new Error(stamp ? `${TIMESTAMP_FAILED}: The time authority gave no timestamp: ${stamp[1]}.` : why);
+    throw new Error(stamp ? `${TIMESTAMP_FAILED}: The timestamp server gave no timestamp: ${stamp[1]}.` : why);
   }
 }
 

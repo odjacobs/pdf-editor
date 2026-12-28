@@ -41,7 +41,7 @@ function rows(data: DocumentProperties, { fileName, fileSize, pageSize }: Props)
     ["File size", fileSize === null ? null : formatSize(fileSize)],
     ["Page size", pageSize && formatPageSize(pageSize)],
     ["Number of pages", data.pageCount.toLocaleString()],
-    ["Security", data.encrypted ? "Password protected" : "None"],
+    ["Security", data.encrypted ? "Password protection" : "None"],
     ["Tagged PDF", yesNo(data.tagged)],
     ["Form", yesNo(data.hasForm)],
   ];
@@ -57,10 +57,10 @@ export function PropertiesDialog(props: Props) {
         <DialogHeader title="Document properties" />
         {error ? (
           <p className="panel-error" role="alert">
-            The properties could not be read: {error}
+            The program cannot read the properties: {error}
           </p>
         ) : !data ? (
-          <p role="status">Loading properties…</p>
+          <p role="status">The program reads the properties…</p>
         ) : (
           <table className="panel-properties">
             <tbody>

@@ -156,7 +156,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
 
   /** What the Delete button would remove: the selected annotation, else the pages. */
   const deleteTarget = selectedAnnot
-    ? "annotation"
+    ? "comment"
     : doc && pageCount > targets.length
       ? targets.length === 1
         ? `page ${targets[0] + 1}`
@@ -169,7 +169,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
       if (!deleteTarget) return;
       const choice = await dialogs.choose({
         title: `Delete ${deleteTarget}`,
-        message: `Delete ${selectedAnnot ? "the selected annotation" : deleteTarget}?`,
+        message: `Delete ${selectedAnnot ? "the selected comment" : deleteTarget}?`,
         buttons: [
           { id: "delete", label: "Delete", kind: "destructive" },
           { id: "cancel", label: "Cancel" },
@@ -359,7 +359,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
 
   /** Open a web or mail address from the document, once the user has seen it and agreed. */
   const openLink = async (address: string) => {
-    if (!canOpen(address)) return setError(`This link cannot be opened: ${address.slice(0, 200)}`);
+    if (!canOpen(address)) return setError(`The program cannot open this link: ${address.slice(0, 200)}`);
     const choice = await dialogs.choose({
       title: "Open this link?",
       message: address.length > 300 ? address.slice(0, 300) + "…" : address,
@@ -368,7 +368,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
         { id: "cancel", label: "Cancel" },
       ],
     });
-    if (choice === "open") await openExternal(address).catch((err) => setError(`Could not open the link: ${err.message ?? err}`));
+    if (choice === "open") await openExternal(address).catch((err) => setError(`The program cannot open the link: ${err.message ?? err}`));
   };
   const followLink = (link: PageLink) => {
     if (link.page !== null) view.goTo(link.page, link.at);
@@ -588,7 +588,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     if (url.startsWith("file:")) {
       openPath(url.slice(5))
         .then((file) => handlers.current.load(file))
-        .catch((err) => setError(`Could not open ${url.slice(5)}: ${reason(err)}`));
+        .catch((err) => setError(`The program cannot open ${url.slice(5)}: ${reason(err)}`));
       return;
     }
     fetch(url)
@@ -596,7 +596,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
         if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
         return handlers.current.load({ name: url.split("/").pop() || "document.pdf", data: await res.blob() });
       })
-      .catch((err) => setError(`Could not load ${url}: ${err.message}`));
+      .catch((err) => setError(`The program cannot load ${url}: ${err.message}`));
   }, []);
 
   const [pageDialog, setPageDialog] = useState<"insert" | "extract" | null>(null);
@@ -883,8 +883,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
           ) : (
             <div className="empty">
               <EmptyState
-                title={busy ? "Opening…" : "No document open"}
-                description={busy ? undefined : "Open a PDF, or drop one here."}
+                title={busy ? "Open in progress" : "No document open"}
+                description={busy ? undefined : "Open a PDF or drop a PDF here."}
                 actions={busy ? undefined : <Button variant="primary" label="Open PDF" onClick={open} />}
               />
             </div>

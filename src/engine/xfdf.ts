@@ -74,7 +74,7 @@ function decodeText(text: string): string {
       const code = numeric[1] ? parseInt(numeric[1], 16) : parseInt(numeric[2], 10);
       if (code > 0 && code <= 0x10ffff) value = String.fromCodePoint(code);
     }
-    if (value === undefined) throw new Error("Invalid XML: unknown or malformed entity reference");
+    if (value === undefined) throw new Error("The XML is not correct: an entity reference is unknown or damaged");
     return value;
   });
 }
@@ -92,7 +92,7 @@ function parseXml(input: string): XmlElement {
   let root: XmlElement | null = null;
   const open: XmlElement[] = [];
   const fail = (what: string): never => {
-    throw new Error("Invalid XML: " + what);
+    throw new Error("The XML is not correct: " + what);
   };
   const match = (pattern: RegExp): string => {
     pattern.lastIndex = at;
@@ -102,7 +102,7 @@ function parseXml(input: string): XmlElement {
   };
   const past = (mark: string, from: number): number => {
     const end = text.indexOf(mark, from);
-    if (end < 0) fail("unexpected end of input");
+    if (end < 0) fail("the data stops too soon");
     return end;
   };
   const addText = (value: string) => {
@@ -126,18 +126,18 @@ function parseXml(input: string): XmlElement {
       addText(text.slice(at + 9, end));
       at = end + 3;
     } else if (text.startsWith("<!", at)) {
-      fail("DOCTYPE and entity declarations are not allowed");
+      fail("the program does not accept DOCTYPE or entity declarations");
     } else if (text.startsWith("<?", at)) {
       at = past("?>", at + 2) + 2;
     } else if (text[at + 1] === "/") {
       at += 2;
       const name = match(NAME);
       match(SPACE);
-      if (text[at++] !== ">" || open.pop()?.name !== name) fail("mismatched end tag");
+      if (text[at++] !== ">" || open.pop()?.name !== name) fail("an end tag does not agree with its start tag");
     } else {
       at++;
       const name = match(NAME);
-      if (!name) fail("bad element name");
+      if (!name) fail("incorrect element name");
       const element: XmlElement = { name, attrs: new Map(), children: [] };
       if (++nodes > MAX_NODES) fail("too many nodes");
       let empty = false;
@@ -153,15 +153,15 @@ function parseXml(input: string): XmlElement {
           break;
         }
         const key = match(NAME);
-        if (!gap || !key) fail("bad attribute");
+        if (!gap || !key) fail("incorrect attribute");
         match(SPACE);
         if (text[at++] !== "=") fail("attribute without a value");
         match(SPACE);
         const quote = text[at++];
-        if (quote !== '"' && quote !== "'") fail("unquoted attribute value");
+        if (quote !== '"' && quote !== "'") fail("attribute value without quotation marks");
         const end = past(quote, at);
         const raw = text.slice(at, end);
-        if (raw.includes("<") || element.attrs.has(key)) fail("bad attribute");
+        if (raw.includes("<") || element.attrs.has(key)) fail("incorrect attribute");
         element.attrs.set(key, decodeText(raw.replace(/[\t\r\n]/g, " ")));
         at = end + 1;
       }
@@ -170,11 +170,11 @@ function parseXml(input: string): XmlElement {
       else if (root) fail("more than one root element");
       else root = element;
       if (!empty) {
-        if (open.push(element) > MAX_DEPTH) fail("nested too deeply");
+        if (open.push(element) > MAX_DEPTH) fail("too many levels of elements");
       }
     }
   }
-  if (open.length) fail("unclosed element");
+  if (open.length) fail("element without an end tag");
   return root ?? fail("no root element");
 }
 
@@ -257,7 +257,7 @@ function toHex(bytes: Uint8Array): string {
 
 function fromHex(text: string): Uint8Array {
   const clean = text.replace(/\s+/g, "");
-  if (clean.length % 2 || /[^0-9a-f]/i.test(clean)) throw new Error("bad hexadecimal data");
+  if (clean.length % 2 || /[^0-9a-f]/i.test(clean)) throw new Error("incorrect hexadecimal data");
   const out = new Uint8Array(clean.length / 2);
   for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
   return out;
@@ -383,20 +383,20 @@ export function setFields(d: Doc, wanted: { name: string; values: string[] }[], 
     const skip = (why: string) => skipped.push("Field " + JSON.stringify(name) + ": " + why);
     const found = fields.get(name);
     if (!found) {
-      skip("there is no such field");
+      skip("the form has no field with this name");
       continue;
     }
     let changed = false;
     for (const field of found) {
       const value = values[0] ?? "";
       if (field.type === "Sig" || (field.type === "Btn" && field.flags & PUSHBUTTON)) {
-        skip("this kind of field holds no data");
+        skip("this kind of field has no data");
       } else if (field.type === "Btn") {
         const options = exportOptions(field);
         const index = options.indexOf(value);
         const state = value === "Off" || value === "" ? "Off" : index >= 0 ? (onStates(field.widgets[index] ?? field.node)[0] ?? value) : value;
         if (state !== "Off" && !field.widgets.some((w) => onStates(w).includes(state))) {
-          skip("it has no choice " + JSON.stringify(value));
+          skip("the field has no choice " + JSON.stringify(value));
           continue;
         }
         field.node.put("V", d.newName(state));
@@ -407,7 +407,7 @@ export function setFields(d: Doc, wanted: { name: string; values: string[] }[], 
           const options = exportOptions(field);
           const unknown = values.find((v) => v !== "" && !options.includes(v));
           if (unknown !== undefined && !(field.flags & EDITABLE_COMBO)) {
-            skip("it has no choice " + JSON.stringify(unknown));
+            skip("the field has no choice " + JSON.stringify(unknown));
             continue;
           }
           const indices = values.map((v) => options.indexOf(v)).filter((i) => i >= 0).sort((a, b) => a - b);
@@ -504,7 +504,7 @@ function place(d: Doc, incoming: Incoming[], skipped: string[]): number {
       item.ref.put("IRT", parent.ref);
     } else {
       item.ref.delete("RT");
-      skipped.push("Reply link of " + JSON.stringify(item.name) + ": no annotation named " + JSON.stringify(item.replyTo));
+      skipped.push("Reply link of " + JSON.stringify(item.name) + ": no comment has the name " + JSON.stringify(item.replyTo));
     }
   }
   // Replies already in the document follow their parent to its replacement.
@@ -537,7 +537,7 @@ function place(d: Doc, incoming: Incoming[], skipped: string[]): number {
           annot.setFlags(annot.getFlags());
           annot.update();
         } catch (err) {
-          skipped.push("Picture of " + JSON.stringify(name) + " could not be drawn: " + (err as Error).message);
+          skipped.push("The program cannot draw the image of " + JSON.stringify(name) + ": " + (err as Error).message);
         }
       }
       annot.destroy();
@@ -707,7 +707,7 @@ function annotationXml(found: Found, names: Map<number, string>, budget: Budget)
         body += tag("appearance", [], base64(xml));
         budget.left = trial.left;
       } catch {
-        body += "<!-- appearance left out: too large -->";
+        body += "<!-- The appearance is not included because it is too large -->";
       }
     }
   }
@@ -723,7 +723,7 @@ function annotationXml(found: Found, names: Map<number, string>, budget: Budget)
         if (data.length <= budget.left) {
           budget.left -= data.length;
           body += tag("data", [["MODE", "filtered"], ["encoding", "hex"], ["length", String(data.length)]], toHex(data));
-        } else body += "<!-- file content left out: too large -->";
+        } else body += "<!-- The file content is not included because it is too large -->";
       }
     }
   }
@@ -796,7 +796,7 @@ export function exportXfdf(doc: MuPDF.PDFDocument, options: { fileName?: string;
 
 /** Build PDF objects from Acrobat's XML form of an appearance. */
 function appearanceObject(d: Doc, node: XmlElement, depth: number): Obj {
-  if (depth > 24) throw new Error("appearance nested too deeply");
+  if (depth > 24) throw new Error("the appearance has too many levels");
   const val = node.attrs.get("VAL") ?? "";
   const dictionary = () => {
     const out = d.newDictionary();
@@ -832,7 +832,7 @@ function appearanceObject(d: Doc, node: XmlElement, depth: number): Obj {
     case "INT":
     case "FIXED": {
       const n = Number(val);
-      if (!Number.isFinite(n)) throw new Error("bad number in appearance");
+      if (!Number.isFinite(n)) throw new Error("incorrect number in the appearance");
       return node.name.toUpperCase() === "INT" && Number.isInteger(n) ? d.newInteger(n) : d.newReal(n);
     }
     case "NULL":
@@ -848,7 +848,7 @@ function parseAppearance(d: Doc, encoded: string): Obj {
   const root = parseXml(new TextDecoder().decode(bytes));
   if (root.name.toUpperCase() !== "DICT" || root.attrs.get("KEY") !== "AP") throw new Error("not an appearance");
   const ap = appearanceObject(d, root, 0);
-  if (!ap.get("N").isStream()) throw new Error("appearance without a picture");
+  if (!ap.get("N").isStream()) throw new Error("appearance without an image");
   return ap;
 }
 
@@ -868,7 +868,7 @@ function readAnnotation(d: Doc, node: XmlElement, pageCount: number, skipped: st
   const page = pageText ? Number(pageText) : NaN;
   if (!Number.isInteger(page) || page < 0 || page >= pageCount) throw new Error("page " + (pageText ?? "(none)") + " is not in the document");
   const rect = parseNumbers(attr("rect"));
-  if (rect?.length !== 4) throw new Error("no usable rect");
+  if (rect?.length !== 4) throw new Error("no correct rect");
 
   const dict = d.newDictionary();
   const put = (key: string, value: Obj | undefined) => {
@@ -882,7 +882,7 @@ function readAnnotation(d: Doc, node: XmlElement, pageCount: number, skipped: st
   };
   const nums = (key: string, value: number[] | undefined) => put(key, value ? array(d, value) : undefined);
   const required = (value: number[] | undefined, what: string, test: (n: number) => boolean) => {
-    if (!value || !test(value.length)) throw new Error("no usable " + what);
+    if (!value || !test(value.length)) throw new Error("no correct " + what);
     return value;
   };
 
@@ -924,7 +924,7 @@ function readAnnotation(d: Doc, node: XmlElement, pageCount: number, skipped: st
   if (fringe?.length === 4) nums("RD", fringe);
 
   for (const c of elements(node)) {
-    if (!KNOWN_CHILDREN.includes(localName(c.name))) skipped.push("Unknown element <" + c.name + "> in <" + node.name + "> was ignored");
+    if (!KNOWN_CHILDREN.includes(localName(c.name))) skipped.push("The program ignored the unknown element <" + c.name + "> in <" + node.name + ">");
   }
   const contents = child(node, "contents");
   const rich = child(node, "contents-richtext");
@@ -979,7 +979,7 @@ function readAnnotation(d: Doc, node: XmlElement, pageCount: number, skipped: st
     const strokes = (inklist ? elements(inklist) : [])
       .filter((g) => localName(g.name) === "gesture")
       .map((g) => array(d, required(parseNumbers(textOf(g)), "gesture", (n) => n >= 2 && n % 2 === 0)));
-    if (!strokes.length) throw new Error("no usable inklist");
+    if (!strokes.length) throw new Error("no correct inklist");
     put("InkList", array(d, strokes));
   }
   if (subtype === "Caret" && attr("symbol") === "paragraph") name("Sy", "P");
@@ -997,7 +997,7 @@ function readAnnotation(d: Doc, node: XmlElement, pageCount: number, skipped: st
         const encoding = (data.attrs.get("encoding") ?? data.attrs.get("ENCODING") ?? "hex").toLowerCase();
         const mode = (data.attrs.get("MODE") ?? "filtered").toLowerCase();
         if (data.attrs.get("filter") || (encoding !== "hex" && encoding !== "ascii") || (mode !== "filtered" && encoding !== "hex")) {
-          throw new Error("compressed or unknown encodings are not supported");
+          throw new Error("the program cannot read compressed or unknown encodings");
         }
         const bytes = encoding === "hex" ? fromHex(textOf(data)) : new TextEncoder().encode(textOf(data));
         const now = new Date();
@@ -1060,7 +1060,7 @@ export function importXfdf(doc: MuPDF.PDFDocument, xml: string, options: { field
     for (const c of elements(node)) {
       if (localName(c.name) === "field") readField(c, name);
       else if (localName(c.name) === "value") values.push(textOf(c));
-      else skipped.push("Unknown element <" + c.name + "> in field " + JSON.stringify(name) + " was ignored");
+      else skipped.push("The program ignored the unknown element <" + c.name + "> in field " + JSON.stringify(name));
     }
     if (values.length) wanted.push({ name, values });
   };
@@ -1071,7 +1071,7 @@ export function importXfdf(doc: MuPDF.PDFDocument, xml: string, options: { field
       if (options.fieldsOnly) continue;
       for (const node of elements(section)) {
         if (!Object.hasOwn(SUBTYPES, localName(node.name))) {
-          skipped.push("Unknown annotation element <" + node.name + "> was ignored");
+          skipped.push("The program ignored the unknown comment element <" + node.name + ">");
           continue;
         }
         try {
@@ -1084,10 +1084,10 @@ export function importXfdf(doc: MuPDF.PDFDocument, xml: string, options: { field
     } else if (kind === "fields") {
       for (const node of elements(section)) {
         if (localName(node.name) === "field") readField(node, "");
-        else skipped.push("Unknown element <" + node.name + "> in <fields> was ignored");
+        else skipped.push("The program ignored the unknown element <" + node.name + "> in <fields>");
       }
     } else if (kind !== "f" && kind !== "ids") {
-      skipped.push("Unknown element <" + section.name + "> was ignored");
+      skipped.push("The program ignored the unknown element <" + section.name + ">");
     }
   }
 
@@ -1240,20 +1240,20 @@ export function importFdf(doc: MuPDF.PDFDocument, bytes: Uint8Array, options: { 
   const source = new Pdf(asPdf);
   try {
     const fdf = source.getTrailer().get("Root", "FDF");
-    if (!fdf.isDictionary()) throw new Error("This FDF file is damaged: it has no contents");
+    if (!fdf.isDictionary()) throw new Error("This FDF file is damaged. It has no content.");
     const skipped: string[] = [];
     const pageCount = doc.countPages();
 
     const annots = (options.fieldsOnly ? [] : items(fdf.get("Annots"))).flatMap((ref, i) => {
       if (!ref.isDictionary()) {
-        skipped.push("Annotation " + (i + 1) + ": not a dictionary");
+        skipped.push("Comment " + (i + 1) + ": it is not a dictionary");
         return [];
       }
       const parent = ref.get("IRT");
       const popup = ref.get("Popup");
       return {
         ref,
-        label: "Annotation " + (i + 1),
+        label: "Comment " + (i + 1),
         subtype: str(ref.get("Subtype")) ?? "",
         page: num(ref.get("Page")),
         name: str(ref.get("NM")) ?? "",
@@ -1275,7 +1275,7 @@ export function importFdf(doc: MuPDF.PDFDocument, bytes: Uint8Array, options: { 
     const incoming: Incoming[] = [];
     for (const annot of annots) {
       const { page, subtype, label } = annot;
-      if (!Object.hasOwn(KINDS, subtype)) skipped.push(label + ": unsupported kind " + JSON.stringify(subtype));
+      if (!Object.hasOwn(KINDS, subtype)) skipped.push(label + ": the program does not support the kind " + JSON.stringify(subtype));
       else if (page === undefined || !Number.isInteger(page) || page < 0 || page >= pageCount) {
         skipped.push(label + ": page " + (page ?? "(none)") + " is not in the document");
       } else {

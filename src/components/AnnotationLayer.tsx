@@ -920,7 +920,7 @@ export function AnnotationLayer(props: Props) {
             (l, i) =>
               l.angle === 0 && (
                 <rect key={i} data-width={i} className="line-width" x={l.bounds[2] + 1} y={l.bounds[1]} width={6 / cssScale} height={l.bounds[3] - l.bounds[1]}>
-                  <title>Drag to change the width the paragraph wraps to</title>
+                  <title>Drag to change the wrap width of the paragraph</title>
                 </rect>
               ),
           )}
@@ -1176,7 +1176,7 @@ export function AnnotationLayer(props: Props) {
         <textarea
           key={editorField?.id ?? "annotation"}
           className={editorField ? "annot-editor field" : "annot-editor"}
-          aria-label={editorField?.name ?? "Annotation text"}
+          aria-label={editorField?.name ?? "Comment text"}
           autoFocus
           maxLength={editorField?.maxLength || undefined}
           defaultValue={editor.text}

@@ -121,7 +121,7 @@ export function SignatureDialog({ initial, onDone }: Props) {
       const picture = new Image();
       await new Promise((resolve, reject) => {
         picture.onload = resolve;
-        picture.onerror = () => reject(new Error("That file is not a picture this app can read"));
+        picture.onerror = () => reject(new Error("The program cannot read that file as an image"));
         picture.src = dataUrl;
       });
       setStrokes([]);
@@ -143,7 +143,7 @@ export function SignatureDialog({ initial, onDone }: Props) {
         }}
       >
         <DialogHeader title="Signature" />
-        <p>Draw your signature below, or choose a picture of it. Then click the page to place it.</p>
+        <p>Draw your signature below, or select an image of it. Then click the page to add it.</p>
         <canvas
           ref={canvas}
           className="signature-pad"
@@ -188,10 +188,10 @@ export function SignatureDialog({ initial, onDone }: Props) {
             }}
           />
           <span className="push-right">
-            <Button label="Use picture…" onClick={() => fileInput.current?.click()} />
+            <Button label="Use image…" onClick={() => fileInput.current?.click()} />
           </span>
           <Button label="Cancel" onClick={() => onDone(null, false)} />
-          <Button type="submit" variant="primary" label="Place" isDisabled={!signature} />
+          <Button type="submit" variant="primary" label="Add" isDisabled={!signature} />
         </div>
       </form>
     </Dialog>

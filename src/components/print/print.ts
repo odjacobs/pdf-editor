@@ -180,13 +180,13 @@ export async function printPages(
       const page = pages[i];
       const dpi = drawingDpi(page, options.dpi);
       if (dpi < options.dpi) {
-        notes.push(`Page ${page.index + 1} is very large, so it is drawn at ${Math.floor(dpi)} dpi instead of ${options.dpi}.`);
+        notes.push(`Page ${page.index + 1} is very large. The program draws it at ${Math.floor(dpi)} dpi, not ${options.dpi} dpi.`);
       }
       const picture = await engine.render(page.index, dpi / 72, page, stop);
       // The job may have been given up while this page was being drawn.
       if (stop.aborted) picture?.strips.forEach((strip) => strip.bitmap?.close());
       stop.throwIfAborted();
-      if (!picture) throw new Error(`Page ${page.index + 1} could not be drawn`);
+      if (!picture) throw new Error(`The program cannot draw page ${page.index + 1}`);
       const blob = await toPng(picture);
       stop.throwIfAborted();
       const image = new Image();

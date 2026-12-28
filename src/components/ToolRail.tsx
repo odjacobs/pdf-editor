@@ -85,39 +85,39 @@ interface ToolDef {
 const GROUPS: { title: string; tools: ToolDef[] }[] = [
   {
     title: "Select",
-    tools: [{ id: "select", label: "Select", hint: "Select text and annotations", icon: MousePointer2 }],
+    tools: [{ id: "select", label: "Select", hint: "Select text and comments", icon: MousePointer2 }],
   },
   {
     title: "Comment",
     tools: [
-      { id: "note", label: "Note", hint: "Click to place a sticky note", icon: StickyNote },
-      { id: "textbox", label: "Text box", hint: "Click or drag, then type", icon: Type },
-      { id: "callout", label: "Callout", hint: "Drag from what the note is about to where its box goes, then type", icon: MessageSquareShare },
-      { id: "attach", label: "Attach file", hint: "Click where the file's pin goes, then choose the file", icon: Paperclip },
+      { id: "note", label: "Sticky note", hint: "Click to add a sticky note", icon: StickyNote },
+      { id: "textbox", label: "Text box", hint: "Click or drag. Then type the text", icon: Type },
+      { id: "callout", label: "Callout", hint: "Drag from the item to the position for the text box. Then type the text", icon: MessageSquareShare },
+      { id: "attach", label: "Attach file", hint: "Click the position for the file pin. Then select the file", icon: Paperclip },
     ],
   },
   {
-    title: "Mark up text",
+    title: "Text comments",
     tools: [
       { id: "highlight", label: "Highlight", hint: "Drag over text to highlight it", icon: Highlighter },
       { id: "underline", label: "Underline", hint: "Drag over text to underline it", icon: Underline },
-      { id: "strikeout", label: "Strikeout", hint: "Drag over text to strike it out", icon: Strikethrough },
-      { id: "squiggly", label: "Squiggly underline", hint: "Drag over text to underline it with a wavy line", icon: Waves },
-      { id: "insert", label: "Insert text", hint: "Click where text should be added, then type it", icon: TextCursor },
-      { id: "replace", label: "Replace text", hint: "Drag over the text to replace, then type what should stand there", icon: Replace },
+      { id: "strikeout", label: "Strikeout", hint: "Drag over text to add a line through it", icon: Strikethrough },
+      { id: "squiggly", label: "Squiggly underline", hint: "Drag over text to add a wavy underline", icon: Waves },
+      { id: "insert", label: "Insert text", hint: "Click the position for the new text. Then type it", icon: TextCursor },
+      { id: "replace", label: "Replace text", hint: "Drag over the text to replace. Then type the new text", icon: Replace },
     ],
   },
   {
     title: "Draw",
     tools: [
-      { id: "ink", label: "Draw", hint: "Draw freehand", icon: Pencil },
-      { id: "rect", label: "Rectangle", hint: "Drag out a rectangle", icon: Square },
-      { id: "ellipse", label: "Ellipse", hint: "Drag out an ellipse", icon: Circle },
-      { id: "line", label: "Line", hint: "Drag out a line", icon: Minus },
-      { id: "arrow", label: "Arrow", hint: "Drag out an arrow", icon: MoveUpRight },
-      { id: "polygon", label: "Polygon", hint: "Click each corner; double-click or press Enter to finish", icon: Hexagon },
-      { id: "polyline", label: "Connected lines", hint: "Click each corner; double-click or press Enter to finish", icon: Spline },
-      { id: "cloud", label: "Cloud", hint: "Click each corner of the cloud; double-click or press Enter to finish", icon: Cloud },
+      { id: "ink", label: "Draw", hint: "Draw a freehand line", icon: Pencil },
+      { id: "rect", label: "Rectangle", hint: "Drag to draw a rectangle", icon: Square },
+      { id: "ellipse", label: "Ellipse", hint: "Drag to draw an ellipse", icon: Circle },
+      { id: "line", label: "Line", hint: "Drag to draw a line", icon: Minus },
+      { id: "arrow", label: "Arrow", hint: "Drag to draw an arrow", icon: MoveUpRight },
+      { id: "polygon", label: "Polygon", hint: "Click each corner. To stop, double-click or press Enter", icon: Hexagon },
+      { id: "polyline", label: "Connected lines", hint: "Click each corner. To stop, double-click or press Enter", icon: Spline },
+      { id: "cloud", label: "Cloud", hint: "Click each corner of the cloud. To stop, double-click or press Enter", icon: Cloud },
     ],
   },
   {
@@ -125,7 +125,7 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
     tools: STAMPS.map(([name, label]) => ({
       id: `stamp:${name}` as Tool,
       label,
-      hint: `Click to place a “${label}” stamp`,
+      hint: `Click to add the “${label}” stamp`,
       icon: Stamp,
     })),
   },
@@ -133,8 +133,8 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
     title: "Measure",
     tools: [
       { id: "distance", label: "Distance", hint: "Drag between two points to measure the distance", icon: Ruler },
-      { id: "perimeter", label: "Perimeter", hint: "Click along a path to measure its length; double-click or press Enter to finish", icon: Waypoints },
-      { id: "area", label: "Area", hint: "Click each corner of an area to measure it; double-click or press Enter to finish", icon: Scan },
+      { id: "perimeter", label: "Perimeter", hint: "Click along a path to measure its length. To stop, double-click or press Enter", icon: Waypoints },
+      { id: "area", label: "Area", hint: "Click each corner of an area to measure it. To stop, double-click or press Enter", icon: Scan },
     ],
   },
   {
@@ -143,44 +143,44 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
       {
         id: "edittext",
         label: "Edit line",
-        hint: "Click a line of the page's own text to change it; nothing else moves",
+        hint: "Click a line of page text to change it. Other content does not move",
         icon: TextCursorInput,
       },
       {
         id: "editpara",
         label: "Edit paragraph",
-        hint: "Click a paragraph to rewrite it; the text is re-wrapped to fit",
+        hint: "Click a paragraph to change it. The program wraps the text to fit",
         icon: Pilcrow,
       },
-      { id: "addtext", label: "Add text", hint: "Click or drag where new text should go, then type", icon: Type },
+      { id: "addtext", label: "Add text", hint: "Click or drag to set the position of the new text. Then type it", icon: Type },
     ],
   },
   {
     title: "Edit page content",
     tools: [
-      { id: "editobjects", label: "Pictures and drawings", hint: "Click a picture or drawing to move, resize, turn, crop or delete it", icon: ImageIcon },
-      { id: "addpicture", label: "Add picture", hint: "Choose a picture file to put on this page", icon: ImagePlus },
-      { id: "editlinks", label: "Links", hint: "Drag out a new link, or click one to move or change it", icon: Link2 },
+      { id: "editobjects", label: "Images and drawings", hint: "Click an image or drawing to move, resize, rotate, crop or delete it", icon: ImageIcon },
+      { id: "addpicture", label: "Add image", hint: "Select an image file to add to this page", icon: ImagePlus },
+      { id: "editlinks", label: "Links", hint: "Drag to add a link. Click a link to move or change it", icon: Link2 },
     ],
   },
   {
     title: "Prepare form",
     tools: [
-      { id: "formedit", label: "Arrange fields", hint: "Select, move and resize form fields; double-click one for its properties", icon: SquareMousePointer },
-      { id: "form:text", label: "Text field", hint: "Click or drag where a text field should go", icon: TextCursorInput },
-      { id: "form:checkbox", label: "Check box", hint: "Click where a check box should go", icon: SquareCheck },
-      { id: "form:radio", label: "Radio button", hint: "Click where a radio button should go; buttons of one name form a group", icon: CircleDot },
-      { id: "form:combo", label: "Drop-down", hint: "Click or drag where a drop-down list should go", icon: ChevronsUpDown },
-      { id: "form:list", label: "List box", hint: "Click or drag where a list of choices should go", icon: ListIcon },
-      { id: "form:button", label: "Button", hint: "Click or drag where a button should go", icon: RectangleHorizontal },
-      { id: "form:signature", label: "Signature field", hint: "Click or drag where a signature should go", icon: PenLine },
+      { id: "formedit", label: "Arrange fields", hint: "Select, move and resize form fields. Double-click a field to see its properties", icon: SquareMousePointer },
+      { id: "form:text", label: "Text field", hint: "Click or drag to add a text field", icon: TextCursorInput },
+      { id: "form:checkbox", label: "Check box", hint: "Click to add a check box", icon: SquareCheck },
+      { id: "form:radio", label: "Radio button", hint: "Click to add a radio button. Buttons with the same name make one group", icon: CircleDot },
+      { id: "form:combo", label: "Drop-down list", hint: "Click or drag to add a drop-down list", icon: ChevronsUpDown },
+      { id: "form:list", label: "List box", hint: "Click or drag to add a list box", icon: ListIcon },
+      { id: "form:button", label: "Button", hint: "Click or drag to add a button", icon: RectangleHorizontal },
+      { id: "form:signature", label: "Signature field", hint: "Click or drag to add a signature field", icon: PenLine },
     ],
   },
   {
     title: "Redact",
     tools: [
-      { id: "redacttext", label: "Mark text to redact", hint: "Drag over text to mark it; nothing is removed until the redactions are applied (Protect menu)", icon: EyeOff },
-      { id: "redact", label: "Mark area to redact", hint: "Drag a box over what to remove; select marks to move, restyle or delete them", icon: SquareDashed },
+      { id: "redacttext", label: "Mark text to redact", hint: "Drag over text to mark it. The program removes nothing until you apply the redactions (Protect menu)", icon: EyeOff },
+      { id: "redact", label: "Mark area to redact", hint: "Drag a box over the content to remove. Select marks to move, change or delete them", icon: SquareDashed },
     ],
   },
   {
@@ -189,12 +189,12 @@ const GROUPS: { title: string; tools: ToolDef[] }[] = [
       {
         id: "sign",
         label: "Sign",
-        hint: "Draw or choose a signature, then click to place it",
+        hint: "Draw or select a signature. Then click to add it",
         icon: Signature,
       },
-      { id: "certsign", label: "Sign with a certificate", hint: "Drag out where the signature should show, then choose the digital ID to sign with", icon: FileSignature },
-      { id: "check", label: "Check mark", hint: "Click to place a check mark, for forms without real fields", icon: Check },
-      { id: "cross", label: "Cross", hint: "Click to place a cross", icon: X },
+      { id: "certsign", label: "Sign with a certificate", hint: "Drag a box for the signature. Then select the digital ID", icon: FileSignature },
+      { id: "check", label: "Check mark", hint: "Click to add a check mark. Use it on forms without real fields", icon: Check },
+      { id: "cross", label: "Cross", hint: "Click to add a cross", icon: X },
     ],
   },
 ];
@@ -294,10 +294,10 @@ export function ToolRail(props: Props) {
             />
             {props.opacity !== null && (
               <Selector
-                label="How solid the selected annotation is"
+                label="Opacity of the selected comment"
                 isLabelHidden
                 size="sm"
-                options={OPACITIES.map((o) => ({ value: String(o), label: `${o}% solid` }))}
+                options={OPACITIES.map((o) => ({ value: String(o), label: `${o}% opacity` }))}
                 value={String(OPACITIES.reduce((best, o) => (Math.abs(o - props.opacity! * 100) < Math.abs(best - props.opacity! * 100) ? o : best)))}
                 onChange={(value) => props.onOpacity(Number(value) / 100)}
               />
@@ -309,7 +309,7 @@ export function ToolRail(props: Props) {
       <Button
         variant="destructive"
         label="Delete"
-        tooltip={props.deleteTarget ? `Delete ${props.deleteTarget}` : "Delete: select an annotation or pages first"}
+        tooltip={props.deleteTarget ? `Delete ${props.deleteTarget}` : "Delete: first select a comment or pages"}
         icon={<Trash2 size={18} />}
         isIconOnly
         isDisabled={!props.deleteTarget}
@@ -318,7 +318,7 @@ export function ToolRail(props: Props) {
       <Button
         variant="destructive"
         label="Flatten"
-        tooltip="Flatten: make annotations and form fields permanent"
+        tooltip="Flatten: make comments and form fields a permanent part of the pages"
         icon={<Layers2 size={18} />}
         isIconOnly
         onClick={props.onFlatten}
@@ -350,7 +350,7 @@ function RailGroup({
           <ToggleButton
             ref={trigger.ref}
             label={current.label}
-            tooltip={several ? `${current.label}: ${current.hint}. Click again for more ${title.toLowerCase()} tools.` : current.hint}
+            tooltip={several ? `${current.label}: ${current.hint}. Click again to see more tools.` : current.hint}
             icon={<current.icon size={18} />}
             isIconOnly
             isPressed={isActive}

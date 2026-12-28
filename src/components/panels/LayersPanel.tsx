@@ -43,18 +43,18 @@ export function LayersPanel({ engine, revision, onChanged }: Props) {
   if (error) {
     return (
       <p className="panel-note panel-error" role="alert">
-        The layers could not be read: {error}
+        The program cannot read the layers: {error}
       </p>
     );
   }
-  if (!data) return <p className="panel-note" role="status">Loading layers…</p>;
+  if (!data) return <p className="panel-note" role="status">The program reads the layers…</p>;
   if (!data.length) return <p className="panel-note">This document has no layers.</p>;
 
   return (
     <div className="panel-scroll">
       {failure && (
         <p className="panel-note panel-error" role="alert">
-          The layer could not be changed: {failure}
+          The program cannot change the layer: {failure}
         </p>
       )}
       <div className="panel-layers" role="group" aria-label="Layers">
@@ -70,7 +70,7 @@ export function LayersPanel({ engine, revision, onChanged }: Props) {
                 value={layer.visible}
                 isLoading={busy === layer.id}
                 isDisabled={layer.locked}
-                disabledMessage={layer.locked ? "This layer is locked by the document" : undefined}
+                disabledMessage={layer.locked ? "The document locks this layer" : undefined}
                 labelIcon={layer.locked ? <Lock size={12} aria-hidden="true" /> : undefined}
                 onChange={(visible) => void toggle(layer.id, visible)}
               />

@@ -91,7 +91,7 @@ export function onFileDropped(handler: (file: OpenedFile, at: { x: number; y: nu
 export async function readAll(data: FileData): Promise<Uint8Array> {
   if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer());
   const response = await fetch(data.url);
-  if (!response.ok) throw new Error("The file could not be read");
+  if (!response.ok) throw new Error("The program cannot read the file");
   return new Uint8Array(await response.arrayBuffer());
 }
 
@@ -209,7 +209,7 @@ export async function chooseFolder(): Promise<Folder | null> {
 }
 
 /** Where a folder is, as the user would recognise it. */
-export const folderName = (folder: Folder) => (folder === "downloads" ? "your downloads" : folder.name);
+export const folderName = (folder: Folder) => (folder === "downloads" ? "the downloads folder" : folder.name);
 
 /**
  * Write a new file into a folder, or into the folders `under` it, which are
@@ -242,7 +242,7 @@ export async function writeInFolder(folder: Folder, name: string, bytes: Uint8Ar
     await writable.close();
     return candidate;
   }
-  throw new Error("Too many files with that name are already in the folder");
+  throw new Error("The folder already has too many files with that name");
 }
 
 export async function saveNextTo(path: string): Promise<void> {
@@ -341,7 +341,7 @@ export async function writeSave(
     }
     return contents(target, sameUntil);
   }
-  if (!(original instanceof Blob)) throw new Error("A file opened by the desktop app can only be saved by it");
+  if (!(original instanceof Blob)) throw new Error("Only the desktop program can save a file that it opened");
   const whole = () => savedWhole(save, original);
   if (target === "download") {
     await writePdf(whole(), name, target);

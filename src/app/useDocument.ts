@@ -48,8 +48,8 @@ export async function withPassword<T>(
     } catch (err) {
       if (reason(err) !== PASSWORD_REQUIRED) throw err;
       const entered = await dialogs.askPassword({
-        title: password === undefined ? "Password required" : "Wrong password",
-        message: `Enter the password for ${name}.`,
+        title: password === undefined ? "Password necessary" : "Incorrect password",
+        message: `Type the password for ${name}.`,
       });
       if (entered === null) return null;
       password = entered;
@@ -143,7 +143,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
       message: `Save changes to ${doc.name}?`,
       buttons: [
         { id: "save", label: "Save", kind: "primary" },
-        { id: "discard", label: "Don't save" },
+        { id: "discard", label: "Do not save" },
         { id: "cancel", label: "Cancel" },
       ],
     });
@@ -165,10 +165,10 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     if (why) {
       // The button pressed here is also the click that the file picker wants.
       const choice = await dialogs.choose({
-        title: "It cannot be saved back",
-        message: `${why} Save ${doc.name} as a file of its own instead?`,
+        title: "The program cannot save this file back",
+        message: `${why} Save ${doc.name} as a separate file?`,
         buttons: [
-          { id: "save", label: "Save As…", kind: "primary" },
+          { id: "save", label: "Save as…", kind: "primary" },
           { id: "cancel", label: "Cancel" },
         ],
       });
@@ -206,7 +206,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
         }
       } catch (err) {
         setDoc((d) => d && { ...d, unwritten: true });
-        throw new Error(`Could not ${target ? `write ${name}` : `save ${name} back`}: ${reason(err)}`);
+        throw new Error(`The program cannot ${target ? `write ${name}` : `save ${name} back`}: ${reason(err)}`);
       }
       const handle = !target || target === "download" ? doc.handle : target;
       const data = onDisk ?? doc.data;
@@ -231,9 +231,9 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
     if (!count) return true;
     const choice = await dialogs.choose({
       title: "This document is signed",
-      message: `${what} rewrites the whole file when it is saved. ${count === 1 ? "Its signature" : `Its ${count} signatures`} will then no longer be valid.`,
+      message: `${what}: the program writes the whole file again when you save it. ${count === 1 ? "The signature" : `The ${count} signatures`} will then not be valid.`,
       buttons: [
-        { id: "go", label: "Go on anyway", kind: "primary" },
+        { id: "go", label: "Continue", kind: "primary" },
         { id: "cancel", label: "Cancel" },
       ],
     });
@@ -244,7 +244,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
   const save = async (saveAs = false, optimize = false): Promise<boolean> => {
     let written = false;
     const ok = await run(async () => {
-      if (optimize && !(await confirmRewrite("Saving it optimized"))) return;
+      if (optimize && !(await confirmRewrite("Optimized save"))) return;
       written = !!(await store(saveAs, optimize));
       if (written) await on.trigger("DS");
     }, true);
@@ -270,7 +270,7 @@ export function useDocument(engine: EngineClient, dialogs: Dialogs, on: Events) 
       at = stored;
     }
     const file = at.handle;
-    if (!isSignable(file)) throw new Error("Signing needs the desktop app, and a file on this computer to sign");
+    if (!isSignable(file)) throw new Error("To sign a document, you must use the desktop program and a file on this computer");
     const prepared = await engine.call("prepareSignature", request);
     on.saved(prepared.info);
     return engine.whileStill(async () => {

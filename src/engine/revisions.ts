@@ -129,11 +129,11 @@ interface DictEntry {
 
 /** Read the dictionary whose `<<` is at `i`: where it ends, and where each top-level entry lies. */
 function readDict(b: Uint8Array, i: number): { end: number; entries: DictEntry[] } {
-  if (b[i] !== 60 || b[i + 1] !== 60) throw new Error("Malformed PDF section: expected a dictionary");
+  if (b[i] !== 60 || b[i + 1] !== 60) throw new Error("Damaged PDF section: the program expected a dictionary");
   const entries: DictEntry[] = [];
   i = skipWhite(b, i + 2);
   while (i < b.length && !(b[i] === 62 && b[i + 1] === 62)) {
-    if (b[i] !== 47) throw new Error("Malformed PDF section: expected a dictionary key");
+    if (b[i] !== 47) throw new Error("Damaged PDF section: the program expected a dictionary key");
     const start = i;
     const keyEnd = skipToken(b, i);
     const valueStart = skipWhite(b, keyEnd);
@@ -169,7 +169,7 @@ const INDEX_KEYS = new Set(["Type", "Size", "Prev", "W", "Index", "Length", "Fil
  */
 export function readSection(tail: Uint8Array): Section {
   const mark = lastIndexOf(tail, "startxref");
-  if (mark < 0) throw new Error("Malformed PDF section: no startxref");
+  if (mark < 0) throw new Error("Damaged PDF section: there is no startxref");
   const at = parseInt(latin1(tail, mark + 9, mark + 40), 10);
   /** Object number to [offset or next free, generation, in use]. */
   const index = new Map<number, [number, number, boolean]>();
@@ -213,7 +213,7 @@ export function readSection(tail: Uint8Array): Section {
       const entry = dict.entries.find((e) => e.key === key);
       return entry ? latin1(tail, entry.valueStart, entry.end) : "";
     };
-    if (value("Filter")) throw new Error("Malformed PDF section: compressed object index");
+    if (value("Filter")) throw new Error("Damaged PDF section: the object index is compressed");
     const ints = (text: string) => (text.match(/\d+/g) ?? []).map(Number);
     const widths = ints(value("W"));
     const ranges = ints(value("Index"));
@@ -231,7 +231,7 @@ export function readSection(tail: Uint8Array): Section {
         const type = field(widths[0], 1);
         const second = field(widths[1], 0);
         const third = field(widths[2], 0);
-        if (type > 1) throw new Error("Malformed PDF section: packed objects in an incremental save");
+        if (type > 1) throw new Error("Damaged PDF section: an incremental save contains packed objects");
         index.set(ranges[r] + n, [second, third, type === 1]);
       }
     }
