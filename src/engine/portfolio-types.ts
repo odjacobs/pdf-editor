@@ -115,8 +115,11 @@ export interface PortfolioApi {
   portfolioAddFolder(name: string, parent: number | null): DocInfo;
   portfolioRenameFolder(id: number, name: string): DocInfo;
   portfolioMove(files: string[], folders: number[], to: number | null): DocInfo;
-  /** The columns, in the order to show them. A column left out is removed, with every file's value for it. */
-  portfolioSetSchema(fields: PortfolioFieldSpec[], sort?: PortfolioSort[]): DocInfo;
+  /**
+   * The columns, in the order to show them. A column left out is removed, with
+   * every file's value for it. A sort and a view given are set in the same step.
+   */
+  portfolioSetSchema(fields: PortfolioFieldSpec[], sort?: PortfolioSort[], view?: PortfolioView): DocInfo;
   portfolioSetSort(sort: PortfolioSort[]): DocInfo;
   portfolioSetView(view: PortfolioView): DocInfo;
   portfolioSetInitial(id: string | null): DocInfo;

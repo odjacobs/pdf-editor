@@ -165,8 +165,87 @@ fn plain_name(name: &str) -> bool {
   !name.is_empty() && name.len() <= 200 && name != "." && name != ".." && !name.chars().any(reserved) && !name.ends_with(['.', ' '])
 }
 
-/// Write the request's bytes as a new file called `name` in the folder `dest`.
-/// Nothing is ever written over: a name already taken gets a number after it.
+/// The most folders deep a file is written below the chosen one.
+const DEEPEST: usize = 32;
+
+/// A folder name from a document, made fit to be one folder and nothing more.
+/// What Windows forbids in a name is replaced. A part that is empty, all dots
+/// (as `..` is) or an absolute path is refused.
+fn folder_part(part: &str) -> Option<String> {
+  let drive = matches!(part.as_bytes(), [letter, b':'] | [letter, b':', b'/' | b'\\', ..] if letter.is_ascii_alphabetic());
+  if drive || part.starts_with(['/', '\\']) {
+    return None;
+  }
+  // Windows drops full stops and spaces from the end of a name, so `.. ` would be `..`.
+  let kept = part.trim_end_matches(['.', ' ']);
+  if kept.is_empty() {
+    return None;
+  }
+  let forbidden = |c: char| c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|');
+  let safe: String = kept.chars().map(|c| if forbidden(c) { '_' } else { c }).take(100).collect();
+  let safe = safe.trim_end_matches(['.', ' ']);
+  // Names that stand for devices, whatever follows the first full stop.
+  let stem = safe.split('.').next().unwrap_or("").trim_end().to_ascii_uppercase();
+  let device = matches!(stem.as_str(), "CON" | "PRN" | "AUX" | "NUL")
+    || ((stem.starts_with("COM") || stem.starts_with("LPT")) && stem.len() == 4 && stem.ends_with(|c: char| c.is_ascii_digit()));
+  Some(if device { format!("_{safe}") } else { safe.to_string() })
+}
+
+/// The folder `parts` below `root`, each made where it is not there yet. A
+/// part that is a file's name gets a number after it, and one that leads out
+/// of `root` (a link) is refused.
+pub(crate) fn folder_below(root: &Path, parts: &[String]) -> Result<PathBuf, String> {
+  if parts.len() > DEEPEST {
+    return Err("The folders are nested too deeply".into());
+  }
+  let root = fs::canonicalize(root).map_err(why)?;
+  let mut at = root.clone();
+  for part in parts {
+    let name = folder_part(part).ok_or("That is not a usable folder name")?;
+    let mut attempt = 1;
+    at = loop {
+      let next = at.join(if attempt == 1 { name.clone() } else { format!("{name} ({attempt})") });
+      match fs::create_dir(&next) {
+        Ok(()) => break next,
+        Err(e) if e.kind() != io::ErrorKind::AlreadyExists => return Err(why(e)),
+        Err(_) if next.is_dir() => break next,
+        Err(_) if attempt < 1000 => attempt += 1,
+        Err(e) => return Err(why(e)),
+      }
+    };
+    if !fs::canonicalize(&at).map_err(why)?.starts_with(&root) {
+      return Err("That folder leads outside the chosen one".into());
+    }
+  }
+  Ok(at)
+}
+
+/// Write `bytes` as a new file called `name` in `folder`. Nothing is ever
+/// written over: a name already taken gets a number after it.
+fn save_new(folder: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
+  let (stem, extension) = match name.rfind('.') {
+    Some(dot) if dot > 0 => (&name[..dot], &name[dot..]),
+    _ => (name, ""),
+  };
+  for attempt in 1..1000 {
+    let candidate = if attempt == 1 { name.to_string() } else { format!("{stem} ({attempt}){extension}") };
+    match fs::OpenOptions::new().write(true).create_new(true).open(folder.join(&candidate)) {
+      Ok(mut out) => {
+        out.write_all(bytes).and_then(|_| out.sync_all()).map_err(|e| e.to_string())?;
+        return Ok(candidate);
+      }
+      Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+      // Windows says "access denied" of a name that a folder has.
+      Err(_) if folder.join(&candidate).is_dir() => continue,
+      Err(e) => return Err(e.to_string()),
+    }
+  }
+  Err("Too many files with that name are already in the folder".into())
+}
+
+/// Write the request's bytes as a new file called `name` in the folder `dest`,
+/// or in the folders `under` it (their names joined by `/`, each sent as
+/// `name` is). Nothing is ever written over: a name already taken gets a number after it.
 /// Resolves to the name used.
 #[tauri::command]
 pub async fn save_in_folder(files: State<'_, Files>, request: Request<'_>) -> Result<String, String> {
@@ -175,23 +254,12 @@ pub async fn save_in_folder(files: State<'_, Files>, request: Request<'_>) -> Re
   if !folder.is_dir() {
     return Err("That folder is no longer there".into());
   }
-  let bytes = body(&request)?;
-  let (stem, extension) = match name.rfind('.') {
-    Some(dot) if dot > 0 => (&name[..dot], &name[dot..]),
-    _ => (name.as_str(), ""),
+  let under = match request.headers().get("under") {
+    Some(_) => header::<String>(&request, "under")?.split('/').map(unescaped).collect::<Option<Vec<_>>>().ok_or("That is not a usable folder name")?,
+    None => Vec::new(),
   };
-  for attempt in 1..1000 {
-    let candidate = if attempt == 1 { name.clone() } else { format!("{stem} ({attempt}){extension}") };
-    match fs::OpenOptions::new().write(true).create_new(true).open(folder.join(&candidate)) {
-      Ok(mut out) => {
-        out.write_all(bytes).and_then(|_| out.sync_all()).map_err(|e| e.to_string())?;
-        return Ok(candidate);
-      }
-      Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
-      Err(e) => return Err(e.to_string()),
-    }
-  }
-  Err("Too many files with that name are already in the folder".into())
+  let bytes = body(&request)?;
+  save_new(&folder_below(&folder, &under)?, &name, bytes)
 }
 
 /// What the page is told when the user drops a file on the window.
@@ -383,4 +451,62 @@ pub async fn save_append(app: AppHandle, files: State<'_, Files>, request: Reque
   .map_err(why)?;
   note(&dest);
   Ok(size)
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  /// An empty folder of this test's own.
+  fn scratch(name: &str) -> PathBuf {
+    let folder = std::env::temp_dir().join(format!("pdfed-files-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&folder);
+    fs::create_dir_all(&folder).unwrap();
+    folder
+  }
+
+  #[test]
+  fn refuses_folder_names_that_are_empty_dots_or_absolute() {
+    for part in ["", ".", "..", "...", ".. ", " . ", "/etc", "\\windows", "\\\\server\\share", "C:", "c:\\x", "C:/x"] {
+      assert_eq!(folder_part(part), None, "{part:?}");
+    }
+  }
+
+  #[test]
+  fn makes_folder_names_safe() {
+    let safe = |part: &str| folder_part(part).unwrap();
+    assert_eq!(safe("Old letters"), "Old letters");
+    assert_eq!(safe("a/b\\c"), "a_b_c");
+    assert_eq!(safe("../up"), ".._up");
+    assert_eq!(safe("A: notes?*\"<>|"), "A_ notes______");
+    assert_eq!(safe("tab\there. "), "tab_here");
+    assert_eq!(safe("con"), "_con");
+    assert_eq!(safe("LPT1.old"), "_LPT1.old");
+    assert_eq!(safe("company"), "company");
+    assert_eq!(safe(&"x".repeat(300)).len(), 100);
+  }
+
+  #[test]
+  fn writes_into_folders_below_the_chosen_one_and_over_nothing() {
+    let root = scratch("below");
+    let parts = |all: &[&str]| all.iter().map(|p| p.to_string()).collect::<Vec<_>>();
+    let inner = folder_below(&root, &parts(&["Old", "Older?"])).unwrap();
+    assert_eq!(save_new(&inner, "a.txt", b"one").unwrap(), "a.txt");
+    // A second time the folders are used again and the file is not written over.
+    let again = folder_below(&root, &parts(&["Old", "Older?"])).unwrap();
+    assert_eq!(save_new(&again, "a.txt", b"two").unwrap(), "a (2).txt");
+    assert_eq!(fs::read(root.join("Old/Older_/a.txt")).unwrap(), b"one");
+    assert_eq!(fs::read(root.join("Old/Older_/a (2).txt")).unwrap(), b"two");
+
+    // A file where a folder should be is left alone, and so is a folder where a file should be.
+    fs::write(root.join("taken"), b"mine").unwrap();
+    let beside = folder_below(&root, &parts(&["taken"])).unwrap();
+    assert!(beside.ends_with("taken (2)"));
+    assert_eq!(fs::read(root.join("taken")).unwrap(), b"mine");
+    assert_eq!(save_new(&fs::canonicalize(&root).unwrap(), "Old", b"x").unwrap(), "Old (2)");
+
+    assert!(folder_below(&root, &parts(&["Old", ".."])).is_err());
+    assert!(folder_below(&root, &vec!["d".to_string(); DEEPEST + 1]).is_err());
+    fs::remove_dir_all(&root).unwrap();
+  }
 }

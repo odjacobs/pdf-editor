@@ -74,9 +74,13 @@ export function App() {
   useEffect(
     () =>
       guardWindowClose(async () => {
-        for (const tab of latest.current.tabs.filter((t) => t.unsaved)) {
-          setFront(tab.id);
-          if (!(await handles.current.get(tab.id)?.confirmDiscard())) return false;
+        // The newest first: saving a member of a portfolio changes the portfolio, which was opened before it.
+        for (const { id } of [...latest.current.tabs].reverse()) {
+          if (!latest.current.tabs.find((t) => t.id === id)?.unsaved) continue;
+          setFront(id);
+          if (!(await handles.current.get(id)?.confirmDiscard())) return false;
+          // Time for what that save changed in another tab to be reported.
+          await new Promise((next) => setTimeout(next, 100));
         }
         return true;
       }),

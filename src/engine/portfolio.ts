@@ -7,7 +7,7 @@
 /// so two files may share one.
 import type * as MuPDF from "mupdf";
 import type { EngineContext } from "./context";
-import type { PortfolioApi, PortfolioFieldKind, PortfolioNewFile, PortfolioSort } from "./portfolio-types";
+import type { PortfolioApi, PortfolioFieldKind, PortfolioNewFile, PortfolioSort, PortfolioView } from "./portfolio-types";
 import { coverPdf, refreshCover } from "./portfolio-cover";
 import { entries, fileName, folderOf, folderTree, isoDate, ownValues, pdfDate, readPortfolio, root, schema, splitKey, streamOf, SUBTYPES, textOf, USUAL_FIELDS, type Entry, type Folder } from "./portfolio-read";
 
@@ -381,6 +381,8 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
   const settle = (name: string, run: (d: MuPDF.PDFDocument, collection: MuPDF.PDFObject) => void, leavesTraces = false) =>
     ctx.edit(name, (d) => run(d, collectionOf(d)), false, leavesTraces);
 
+  const putView = (collection: MuPDF.PDFObject, view: PortfolioView) => collection.put("View", view === "tiles" ? "T" : view === "hidden" ? "H" : "D");
+
   return {
     portfolio: () => readPortfolio(ctx.doc()),
 
@@ -551,7 +553,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
         }
       }),
 
-    portfolioSetSchema(specs, sort) {
+    portfolioSetSchema(specs, sort, view) {
       // Removing a column takes its values out of the files, which a full rewrite must make good.
       const before = schema(ctx.doc());
       const kept = new Set(specs.map((f) => f.key));
@@ -595,6 +597,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
           putSchema(s.doc, fields);
           const asked = sort ?? readPortfolio(s.doc).sort;
           putSort(s.doc, asked.filter((by) => now.has(by.key)));
+          if (view) putView(collectionOf(s.doc), view);
         },
         removes,
       );
@@ -609,7 +612,7 @@ export function portfolioApi(ctx: EngineContext): PortfolioApi {
         putSort(d, sort);
       }),
 
-    portfolioSetView: (view) => settle("Change portfolio view", (_d, collection) => collection.put("View", view === "tiles" ? "T" : view === "hidden" ? "H" : "D")),
+    portfolioSetView: (view) => settle("Change portfolio view", (_d, collection) => void putView(collection, view)),
 
     portfolioSetInitial: (id) =>
       settle("Set first document", (d, collection) => {

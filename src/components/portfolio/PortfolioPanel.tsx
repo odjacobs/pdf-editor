@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
+import { DropdownMenu, DropdownMenuCheckboxItem } from "@astryxdesign/core/DropdownMenu";
 import type { EngineClient } from "../../engine/client";
 import type { PortfolioFile, PortfolioInfo, PortfolioSort } from "../../engine/types";
 import { formatSize } from "../panels/format";
-import { cellText, folderChain, sortFiles } from "./portfolio";
+import { cellText, folderChain, isPdf, sortFiles } from "./portfolio";
 import "./portfolio.css";
 
 /** What is picked out in the list: files by id, folders by number. */
@@ -40,10 +41,13 @@ interface Props {
   folder: number | null;
   onFolder: (folder: number | null) => void;
   actions: PortfolioActions;
+  /** Whether a first document is opened in a tab by itself, and the choosing of it. */
+  openFirst: boolean;
+  onOpenFirst: (on: boolean) => void;
 }
 
 /** The files and folders of a portfolio, as rows with columns or as tiles. */
-export function PortfolioPanel({ engine, info, revision, busy, folder, onFolder, actions }: Props) {
+export function PortfolioPanel({ engine, info, revision, busy, folder, onFolder, actions, openFirst, onOpenFirst }: Props) {
   const [picked, setPicked] = useState<Picked>(NOTHING);
   /** How the user has sorted or laid out the list, over what the document asks for. */
   const [sortChoice, setSort] = useState<PortfolioSort | null>(null);
@@ -64,6 +68,7 @@ export function PortfolioPanel({ engine, info, revision, busy, folder, onFolder,
     );
   }
 
+  const first = info.files.find((f) => f.id === info.initial && isPdf(f));
   const view = layout ?? (info.view === "tiles" ? "tiles" : "details");
   const columns = info.schema.filter((f) => f.visible);
   // The name is how a file is known, so it leads even when the document has no column for it.
@@ -116,7 +121,18 @@ export function PortfolioPanel({ engine, info, revision, busy, folder, onFolder,
         <Button size="sm" label="Extract all…" isDisabled={busy || !info.files.length} onClick={actions.extractAll} />
         <Button size="sm" label="Columns…" isDisabled={busy} onClick={actions.columns} />
         <Button size="sm" label={view === "details" ? "Show tiles" : "Show details"} onClick={() => setLayout(view === "details" ? "tiles" : "details")} />
+        <DropdownMenu button={{ label: "Options", size: "sm", variant: "ghost" }} menuWidth={260}>
+          <DropdownMenuCheckboxItem label="Open the first document by itself" value={openFirst} onChange={onOpenFirst} />
+        </DropdownMenu>
       </div>
+      {first && (
+        <div className="portfolio-opens" role="group" aria-label="Opens first">
+          <span>
+            Opens first: <b>{first.name}</b>
+          </span>
+          <Button size="sm" label="Open" onClick={() => actions.open(first)} />
+        </div>
+      )}
       <nav className="portfolio-path" aria-label="Folder">
         {[null, ...folderChain(info.folders, folder)].map((f, i, all) => (
           <span key={f?.id ?? "top"}>

@@ -399,6 +399,26 @@ mod tests {
     assert_eq!(answer.trust, Trust::Trusted);
   }
 
+  /// A junction needs no special right to make, unlike a symbolic link.
+  #[test]
+  fn writing_into_folders_does_not_follow_a_link_out_of_the_chosen_one() {
+    let folder = |name: &str| {
+      let folder = std::env::temp_dir().join(format!("pdfed-{name}-{}", std::process::id()));
+      std::fs::create_dir_all(&folder).unwrap();
+      folder
+    };
+    let (root, outside) = (folder("link"), folder("outside"));
+    let link = root.join("away");
+    let made = std::process::Command::new("cmd").args(["/C", "mklink", "/J"]).arg(&link).arg(&outside).output().unwrap();
+    assert!(made.status.success());
+    assert!(crate::files::folder_below(&root, &["away".to_string()]).is_err());
+    assert!(crate::files::folder_below(&root, &["away".to_string(), "deeper".to_string()]).is_err());
+    assert_eq!(std::fs::read_dir(&outside).unwrap().count(), 0);
+    std::fs::remove_dir(&link).unwrap();
+    std::fs::remove_dir_all(&root).unwrap();
+    std::fs::remove_dir_all(&outside).unwrap();
+  }
+
   /// Reads the personal store (nothing is changed) and says what is there.
   #[test]
   fn the_personal_store_can_be_listed() {

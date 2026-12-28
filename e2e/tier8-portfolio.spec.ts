@@ -76,6 +76,9 @@ test("makes a portfolio, changes it, and takes files out", async ({ page }) => {
   await front(page).getByRole("button", { name: "Columns…" }).click();
   await dialog(page).getByRole("button", { name: "Add a column" }).click();
   await dialog(page).getByRole("group", { name: "Column 5" }).getByLabel("Column name").fill("Owner");
+  // A column just added can be sorted by at once.
+  await dialog(page).getByRole("combobox", { name: "Sort by" }).click();
+  await page.getByRole("option", { name: "Owner" }).click();
   await dialog(page).getByRole("button", { name: "Apply" }).click();
   await expect(front(page).getByRole("columnheader", { name: "Owner" })).toBeVisible();
 
@@ -149,5 +152,163 @@ test("makes a portfolio, changes it, and takes files out", async ({ page }) => {
   await expect(front(page).getByText("This document is not a portfolio.")).toBeVisible();
   await front(page).getByRole("button", { name: "Make it a portfolio" }).click();
   await expect(front(page).locator(".portfolio-tile, .portfolio-table tbody tr")).toHaveCount(3);
+  expect(errors).toEqual([]);
+});
+
+const saveHere = async (page: Page) => {
+  await front(page).locator(".viewer").hover();
+  await page.keyboard.press("Control+s");
+};
+
+/** The comments of the file called `name` inside a saved portfolio. */
+async function commentsInside(portfolio: Buffer, name: string) {
+  const mupdf = await import("mupdf");
+  const doc = mupdf.Document.openDocument(portfolio, "application/pdf").asPDF()!;
+  const spec = doc.getEmbeddedFiles()[name];
+  const inside = new mupdf.PDFDocument(doc.getEmbeddedFileContents(spec)!.asUint8Array().slice());
+  return inside.loadPage(0).getAnnotations().map((a) => a.getType());
+}
+
+/** Make a portfolio of a drawing and a note, and wait for its panel. */
+async function makeTwo(page: Page) {
+  await tools(page, /^Create a portfolio…/);
+  await dialog(page).getByLabel("Title").fill("Site files");
+  await chosen(page, () => dialog(page).getByRole("button", { name: "Choose files…" }).click(), [await inner(), file("notes.txt", "Walk the marked paths.")]);
+  await dialog(page).getByRole("button", { name: "Create", exact: true }).click();
+  await expect(rows(page)).toHaveCount(2, { timeout: 45_000 });
+}
+
+/** Open the drawing from the list, and wait for its tab to be the one in front. */
+async function openMember(page: Page) {
+  await row(page, "drawing.pdf").dblclick();
+  await expect(page.getByRole("tab", { name: /drawing\.pdf/ })).toHaveAttribute("aria-selected", "true", { timeout: 45_000 });
+}
+
+/** Draw a comment on the page of the tab in front. */
+async function comment(page: Page) {
+  // A second press of the tool in hand would open its group instead.
+  const draw = front(page).locator('nav.rail .rail-item > button[aria-label="Draw"]').first();
+  if ((await draw.getAttribute("aria-pressed")) !== "true") await draw.click();
+  const sheet = front(page).locator(".viewer .page").first();
+  await expect(sheet.locator("canvas").first()).toBeVisible();
+  const box = (await sheet.boundingBox())!;
+  await page.mouse.move(box.x + 60, box.y + 60);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 160, box.y + 140, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByRole("tab", { name: /drawing\.pdf/ }).getByLabel("Unsaved changes")).toBeVisible();
+}
+
+test("saves a member back into the portfolio", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await prepare(page);
+  await page.goto("/");
+  await makeTwo(page);
+  const home = page.getByRole("tab", { name: /Site files\.pdf/ });
+  await saveHere(page);
+
+  await openMember(page);
+  const member = page.getByRole("tab", { name: /drawing\.pdf/ });
+  await comment(page);
+  await saveHere(page);
+  await expect(front(page).getByText(/drawing\.pdf was put back into Site files\.pdf\. The portfolio still has to be saved/)).toBeVisible();
+  await expect(member.getByLabel("Unsaved changes")).toHaveCount(0);
+  await expect(home.getByLabel("Unsaved changes")).toBeVisible();
+
+  // Undone in the portfolio and saved from the member again, it goes back in.
+  await home.click();
+  await front(page).locator(".viewer").hover();
+  await page.keyboard.press("Control+z");
+  await member.click();
+  await saveHere(page);
+  await expect(front(page).getByText(/was put back into Site files\.pdf/)).toBeVisible();
+
+  await home.click();
+  const saved = await downloaded(page, () => saveHere(page));
+  expect(await commentsInside(saved.bytes, "drawing.pdf")).toEqual(["Ink"]);
+
+  // Reopened, the change is inside the member.
+  await page.reload();
+  await chosen(page, () => front(page).getByRole("button", { name: /^Open/ }).first().click(), [{ name: "Site files.pdf", mimeType: "application/pdf", buffer: saved.bytes }]);
+  await expect(rows(page)).toHaveCount(2, { timeout: 45_000 });
+  await openMember(page);
+  await front(page).locator(".side-head").getByRole("button").click();
+  await page.getByRole("menuitem", { name: "Comments" }).click();
+  await expect(front(page).locator(".side-panel")).toContainText(/Drawing|Ink|Freehand/);
+  expect(errors).toEqual([]);
+});
+
+test("falls back to Save As when the member cannot go back", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await prepare(page);
+  await page.goto("/");
+  await makeTwo(page);
+  await openMember(page);
+  await comment(page);
+
+  // Renamed there meanwhile: it is still found, and goes back under its new name.
+  await page.getByRole("tab", { name: /Site files\.pdf/ }).click();
+  await row(page, "drawing.pdf").click();
+  await front(page).getByRole("button", { name: "Rename…" }).click();
+  await dialog(page).getByLabel("Name").fill("plan.pdf");
+  await dialog(page).getByRole("button", { name: "OK" }).click();
+  await expect(row(page, "plan.pdf")).toBeVisible();
+  await page.getByRole("tab", { name: /drawing\.pdf/ }).click();
+  await saveHere(page);
+  await expect(front(page).getByText(/plan\.pdf was put back into Site files\.pdf/)).toBeVisible();
+  await comment(page);
+
+  // Removed from the portfolio meanwhile.
+  await page.getByRole("tab", { name: /Site files\.pdf/ }).click();
+  await row(page, "plan.pdf").click();
+  await front(page).getByRole("group", { name: "Selected" }).getByRole("button", { name: "Delete" }).click();
+  await dialog(page).getByRole("button", { name: "Delete" }).click();
+  await expect(row(page, "plan.pdf")).toHaveCount(0);
+  await page.getByRole("tab", { name: /drawing\.pdf/ }).click();
+  await saveHere(page);
+  await expect(dialog(page)).toContainText("drawing.pdf has since been removed from the portfolio");
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+
+  // The portfolio's tab closed: Save As, after which it is a file like any other.
+  await page.getByRole("button", { name: "Close Site files.pdf" }).click();
+  await dialog(page).getByRole("button", { name: "Don't save" }).click();
+  await saveHere(page);
+  await expect(dialog(page)).toContainText("The portfolio it came from has been closed.");
+  await downloaded(page, () => dialog(page).getByRole("button", { name: "Save As…" }).click());
+  await downloaded(page, () => saveHere(page));
+  await expect(dialog(page)).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test("offers the first document, and opens it by itself when asked to", async ({ page }) => {
+  test.setTimeout(120_000);
+  const errors = await prepare(page);
+  await page.goto("/");
+  await makeTwo(page);
+  const offer = front(page).getByRole("group", { name: "Opens first" });
+  await expect(offer).toHaveCount(0);
+  await row(page, "drawing.pdf").click();
+  await front(page).getByRole("button", { name: "Show first" }).click();
+  await expect(offer).toContainText("drawing.pdf");
+  const saved = await downloaded(page, () => saveHere(page));
+  const portfolio = [{ name: "Site files.pdf", mimeType: "application/pdf", buffer: saved.bytes }];
+  const open = async () => {
+    await page.reload();
+    await chosen(page, () => front(page).getByRole("button", { name: /^Open/ }).first().click(), portfolio);
+  };
+
+  // Off to begin with: offered, not opened.
+  await open();
+  await expect(offer).toContainText("drawing.pdf", { timeout: 45_000 });
+  await expect(page.getByRole("tab", { name: /drawing\.pdf/ })).toHaveCount(0);
+  await offer.getByRole("button", { name: "Open" }).click();
+  await expect(page.getByRole("tab", { name: /drawing\.pdf/ })).toHaveAttribute("aria-selected", "true");
+
+  await page.getByRole("tab", { name: /Site files\.pdf/ }).click();
+  await front(page).getByRole("button", { name: "Options" }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Open the first document by itself" }).click();
+  await page.keyboard.press("Escape");
+  await open();
+  await expect(page.getByRole("tab", { name: /drawing\.pdf/ })).toHaveAttribute("aria-selected", "true", { timeout: 45_000 });
   expect(errors).toEqual([]);
 });

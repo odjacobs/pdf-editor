@@ -354,6 +354,19 @@ describe("changing a portfolio", () => {
     expect(engine.portfolio().initial).toBeNull();
   });
 
+  it("sets columns, a sort by a new one, and the view as one step", () => {
+    let engine = opened(handMade());
+    const before = engine.portfolio();
+    engine.portfolioSetSchema([...before.schema, { key: "f1", name: "Owner", kind: "text", visible: true, editable: true }], [{ key: "f1", ascending: false }], "hidden");
+    const after = engine.portfolio();
+    expect([after.sort, after.view, after.schema.at(-1)!.name]).toEqual([[{ key: "f1", ascending: false }], "hidden", "Owner"]);
+    engine.undo();
+    expect(engine.portfolio()).toEqual(before);
+    engine.redo();
+    ({ engine } = reopened(engine));
+    expect([engine.portfolio().sort, engine.portfolio().view]).toEqual([[{ key: "f1", ascending: false }], "hidden"]);
+  });
+
   it("undoes each change as one step", () => {
     const engine = opened(handMade());
     const start = engine.portfolio();
