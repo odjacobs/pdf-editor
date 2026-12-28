@@ -71,15 +71,15 @@ export function RunDialog({ action, openName, state, onStart, onStop, onSaveLog,
           <DialogHeader title={action.name} />
           {running && (
             <>
-              <ProgressBar label="Running the action" isIndeterminate />
+              <ProgressBar label="Action progress" isIndeterminate />
               <p role="status">
-                {progress ? `File ${progress.file + 1} of ${progress.files} (${progress.fileName}), step ${progress.step + 1} of ${progress.steps}: ${progress.stepLabel}` : "Starting…"}
+                {progress ? `File ${progress.file + 1} of ${progress.files} (${progress.fileName}), step ${progress.step + 1} of ${progress.steps}: ${progress.stepLabel}` : "Start in progress"}
               </p>
             </>
           )}
           {!running && (
             <p role="status">
-              Finished: {logs.filter((l) => l.status === "done").length} of {logs.length} done.
+              Run complete: {logs.filter((l) => l.status === "done").length} of {logs.length} done.
             </p>
           )}
           <ul className="actions-log" aria-label="Log">
@@ -98,7 +98,7 @@ export function RunDialog({ action, openName, state, onStart, onStop, onSaveLog,
                   ))}
                   {log.error && <li className="actions-error">{log.error}</li>}
                   {log.outputs.map((line, n) => (
-                    <li key={`o${n}`}>Written: {line}</li>
+                    <li key={`o${n}`}>Saved: {line}</li>
                   ))}
                 </ul>
               </li>
@@ -140,7 +140,7 @@ export function RunDialog({ action, openName, state, onStart, onStop, onSaveLog,
           ))}
         </ol>
         <RadioList label="Run on" value={on} onChange={(v) => setOn(v as "open" | "files")}>
-          <RadioListItem value="open" label={openName ? `The open document (${openName})` : "The open document (none is open)"} isDisabled={!openName} />
+          <RadioListItem value="open" label={openName ? `The open document (${openName})` : "The open document (no document is open)"} isDisabled={!openName} />
           <RadioListItem value="files" label="Files or a folder" />
         </RadioList>
         {on === "files" && (
@@ -157,12 +157,12 @@ export function RunDialog({ action, openName, state, onStart, onStop, onSaveLog,
               ))}
             </ul>
             <OutputFields output={output} onChange={setOutput} />
-            {output.to === "same" && files.some((f) => !f.over) && <p>Some of these files cannot be written over from here: their results will be downloaded.</p>}
-            {output.to === "beside" && files.some((f) => !f.beside) && <p>A new file cannot be put beside some of these from here: their results will be downloaded.</p>}
+            {output.to === "same" && files.some((f) => !f.over) && <p>The program cannot replace some of these files. It will download their results.</p>}
+            {output.to === "beside" && files.some((f) => !f.beside) && <p>The program cannot save a new file next to some of these files. It will download their results.</p>}
           </>
         )}
         {on === "open" && (
-          <p>The changes are made to the open document, where they can be undone; save it to keep them. Files the steps make are saved on their own.</p>
+          <p>The action changes the open document. You can undo the changes. Save the document to keep them. The program saves the files that the steps create as separate files.</p>
         )}
         {inputs.map((input) =>
           input.kind === "password" ? (
@@ -170,7 +170,7 @@ export function RunDialog({ action, openName, state, onStart, onStop, onSaveLog,
               <TextInput
                 type="password"
                 label={input.label}
-                description="Used for this run only"
+                description="The program uses it for this run only."
                 autoComplete="new-password"
                 value={answers.passwords[input.id] ?? ""}
                 onChange={(value) => setAnswers((a) => ({ ...a, passwords: { ...a.passwords, [input.id]: value } }))}
@@ -182,16 +182,16 @@ export function RunDialog({ action, openName, state, onStart, onStop, onSaveLog,
                   autoComplete="new-password"
                   value={again[input.id] ?? ""}
                   onChange={(value) => setAgain((a) => ({ ...a, [input.id]: value }))}
-                  status={again[input.id] && again[input.id] !== answers.passwords[input.id] ? { type: "error", message: "The two do not match" } : undefined}
+                  status={again[input.id] && again[input.id] !== answers.passwords[input.id] ? { type: "error", message: "The passwords do not match." } : undefined}
                 />
               )}
             </div>
           ) : (
             <div key={input.id}>
               <p>
-                {input.label}: {answers.files[input.id]?.name ?? "none chosen"}
+                {input.label}: {answers.files[input.id]?.name ?? "no file selected"}
               </p>
-              <Button label={`Choose: ${input.label}…`} size="sm" onClick={() => void chooseFile(input.id, input.accept ?? "")} />
+              <Button label={`Select: ${input.label}…`} size="sm" onClick={() => void chooseFile(input.id, input.accept ?? "")} />
             </div>
           ),
         )}

@@ -27,7 +27,7 @@ const GROUPS: [ScriptEntry["group"], string][] = [
   ["pages", "Pages"],
   ["fields", "Form fields"],
   ["bookmarks", "Bookmarks"],
-  ["links", "Links and annotations"],
+  ["links", "Links and comments"],
 ];
 
 const keyOf = (target: ScriptTarget) => JSON.stringify(target);
@@ -61,7 +61,7 @@ export function ScriptsDialog({ entries, places, current, onSave, onRemove, onAd
         <DialogHeader title="Document scripts" />
         <div className="scripts-columns">
           <nav className="scripts-tree" aria-label="Scripts in this document">
-            {entries === null && <p>Reading the document…</p>}
+            {entries === null && <p>The program reads the document…</p>}
             {entries?.length === 0 && <p>This document has no scripts.</p>}
             {GROUPS.map(([group, title]) => {
               const inside = entries?.filter((e) => e.group === group) ?? [];

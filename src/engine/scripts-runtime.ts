@@ -16,7 +16,7 @@ import { newQuickJSWASMModuleFromVariant, newVariant, type QuickJSContext, type 
 const MEMORY_LIMIT = 32 << 20;
 const STACK_LIMIT = 256 << 10;
 
-export const NOT_READY = "Scripts cannot be run yet: the script engine is still loading.";
+export const NOT_READY = "The program cannot run scripts yet. The script engine is not ready.";
 
 let ready: QuickJSWASMModule | null = null;
 let spare: QuickJSWASMModule | null = null;
@@ -94,8 +94,8 @@ export function newSandbox(setup: string, host: (op: string, args: string) => st
     const dumped = error.consume((e) => vm.dump(e)) as unknown;
     if (dumped && typeof dumped === "object" && "message" in dumped) {
       const { name, message } = dumped as { name?: string; message?: unknown };
-      if (name === "InternalError" && message === "interrupted") return "The script ran too long and was stopped.";
-      if (name === "InternalError" && message === "out of memory") return "The script used too much memory and was stopped.";
+      if (name === "InternalError" && message === "interrupted") return "The script ran too long. The program stopped it.";
+      if (name === "InternalError" && message === "out of memory") return "The script used too much memory. The program stopped it.";
       return `${name ?? "Error"}: ${String(message)}`;
     }
     return String(dumped);
@@ -110,7 +110,7 @@ export function newSandbox(setup: string, host: (op: string, args: string) => st
       return { ok: true, value: result.value.consume(use) };
     } catch (err) {
       fail(err);
-      return { ok: false, error: "The script was stopped: it used more than the sandbox has." };
+      return { ok: false, error: "The program stopped the script. The script used more resources than the sandbox has." };
     } finally {
       deadline = Infinity;
     }
@@ -134,7 +134,7 @@ export function newSandbox(setup: string, host: (op: string, args: string) => st
       return broken;
     },
     run(code, name, milliseconds) {
-      if (broken) return { ok: false, error: "The script engine had to be restarted." };
+      if (broken) return { ok: false, error: "The program had to restart the script engine." };
       return limited(
         milliseconds,
         () => vm.evalCode(code, name),

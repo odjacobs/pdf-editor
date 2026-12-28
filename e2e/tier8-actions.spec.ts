@@ -37,7 +37,7 @@ test("makes an action of two steps, runs it on the open document and undoes it",
   await dialog(page).getByLabel("Name", { exact: true }).fill("Turn and trim");
   await choose(page, "Add a step", /Rotate pages/);
   await choose(page, "Add a step", /Delete pages/);
-  await expect(dialog(page)).toContainText("Say which pages to delete");
+  await expect(dialog(page)).toContainText("Type the pages to delete.");
   await expect(dialog(page).getByRole("button", { name: "Save" })).toBeDisabled();
   await dialog(page).getByRole("textbox", { name: "Pages" }).fill("last");
   await dialog(page).getByRole("button", { name: "Save" }).click();
@@ -46,8 +46,8 @@ test("makes an action of two steps, runs it on the open document and undoes it",
   await mine.getByRole("button", { name: "Run…" }).click();
   await expect(dialog(page).getByRole("radio", { name: /^The open document/ })).toBeChecked();
   await dialog(page).getByRole("button", { name: "Start" }).click();
-  await expect(dialog(page)).toContainText("Finished: 1 of 1 done.");
-  await expect(dialog(page).getByRole("list", { name: "Log" })).toContainText("6 pages turned");
+  await expect(dialog(page)).toContainText("Run complete: 1 of 1 done.");
+  await expect(dialog(page).getByRole("list", { name: "Log" })).toContainText("6 pages rotated");
   await dialog(page).getByRole("button", { name: "Close" }).click();
   await expect(page.locator(".page-nav")).toContainText("/ 5");
 
@@ -68,7 +68,7 @@ test("makes an action of two steps, runs it on the open document and undoes it",
 test("runs a built-in action on two files and saves the results and the log", async ({ page }) => {
   const errors = await open(page);
   await actions(page);
-  await dialog(page).getByRole("listitem", { name: "Prepare for sending out" }).getByRole("button", { name: "Run…" }).click();
+  await dialog(page).getByRole("listitem", { name: "Prepare to send" }).getByRole("button", { name: "Run…" }).click();
 
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Add files…" }).click()]);
   await chooser.setFiles(["sample.pdf", "form.pdf"].map((name) => path.join("public", "dev", name)));
@@ -82,7 +82,7 @@ test("runs a built-in action on two files and saves the results and the log", as
   const downloads: { name: string; file: Promise<string> }[] = [];
   page.on("download", (d) => downloads.push({ name: d.suggestedFilename(), file: d.path() }));
   await dialog(page).getByRole("button", { name: "Start" }).click();
-  await expect(dialog(page)).toContainText("Finished: 2 of 2 done.", { timeout: 60_000 });
+  await expect(dialog(page)).toContainText("Run complete: 2 of 2 done.", { timeout: 60_000 });
   await expect.poll(() => downloads.map((d) => d.name)).toEqual(["sample (to send).pdf", "form (to send).pdf"]);
 
   const mupdf = await import("mupdf");

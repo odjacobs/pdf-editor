@@ -141,9 +141,9 @@ function colour(array: Obj): (string | number)[] {
 }
 
 function components(value: unknown): number[] {
-  if (!Array.isArray(value)) throw new Error("Not a colour");
+  if (!Array.isArray(value)) throw new Error("The value is not a color.");
   const count = { T: 0, G: 1, RGB: 3, CMYK: 4 }[String(value[0]) as "T"];
-  if (count === undefined || value.length <= count) throw new Error("Not a colour");
+  if (count === undefined || value.length <= count) throw new Error("The value is not a color.");
   return value.slice(1, count + 1).map((n) => Math.max(0, Math.min(1, Number(n) || 0)));
 }
 
@@ -253,7 +253,7 @@ export class Session implements CustomScripts {
 
   private timed(box: Sandbox, code: string, where: string) {
     const left = this.limit * BUDGET - this.spent;
-    if (left <= 0) return { ok: false as const, error: "Too much time was spent running scripts; the rest were not run." };
+    if (left <= 0) return { ok: false as const, error: "The scripts used too much time. The program did not run the other scripts." };
     const from = Date.now();
     const outcome = box.run(code, where, Math.min(this.limit, left));
     this.spent += Date.now() - from;
@@ -325,7 +325,7 @@ export class Session implements CustomScripts {
     if (this.muted || !answers) return "default";
     if (this.question) return "stop";
     if (this.asked >= MAX_QUESTIONS) {
-      this.error("Questions", "A script asked too many questions; the rest were answered with their defaults.");
+      this.error("Questions", "A script asked too many questions. The program used the default answers for the other questions.");
       return "default";
     }
     if (this.asked < answers.length) return { answer: answers[this.asked++] };
@@ -441,7 +441,7 @@ export class Session implements CustomScripts {
 
   private checkPage(page: unknown): number {
     const n = Number(page);
-    if (!Number.isInteger(n) || n < 0 || n >= this.doc.countPages()) throw new Error("There is no such page");
+    if (!Number.isInteger(n) || n < 0 || n >= this.doc.countPages()) throw new Error("There is no such page.");
     return n;
   }
 
@@ -680,14 +680,14 @@ export class Session implements CustomScripts {
         const message = String(a).slice(0, MAX_TEXT);
         const initial = String(c).slice(0, MAX_TEXT);
         const got = this.ask({ kind: "response", message, title: String(b).slice(0, 200), initial });
-        if (got === "default") this.effect({ kind: "console", text: `app.response: ${message} - answered with the default, ${JSON.stringify(initial)}.` });
+        if (got === "default") this.effect({ kind: "console", text: `app.response: ${message}. The program used the default answer, ${JSON.stringify(initial)}.` });
         if (typeof got !== "object") return initial;
         return got.answer === null ? null : String(got.answer);
       }
       case "timer": {
         if (this.muted) return 0;
         if (this.host.timers.size + this.newTimers.size - this.clearedTimers.size >= MAX_TIMERS) {
-          this.error("Timers", "A script set too many timers; this one was left.");
+          this.error("Timers", "A script set too many timers. The program did not start this one.");
           return 0;
         }
         const id = ++this.host.lastTimer;
@@ -702,7 +702,7 @@ export class Session implements CustomScripts {
       case "persistent":
         if (this.reported.has("persistent")) return;
         this.reported.add("persistent");
-        return this.effect({ kind: "console", text: "global.setPersistent was ignored: values are kept only while the document is open." });
+        return this.effect({ kind: "console", text: "The program ignored global.setPersistent. It keeps values only while the document is open." });
       case "typing":
         return keystrokeAllowed(a as FieldFormat, String(b));
       case "console":
@@ -806,7 +806,7 @@ export class Session implements CustomScripts {
       case "simple": {
         const names = (Array.isArray(b) ? b : []).map(String);
         const op = (["SUM", "PRD", "AVG", "MIN", "MAX"] as const).find((o) => o === a);
-        if (!op) throw new Error("Unknown operation");
+        if (!op) throw new Error("The operation is not known.");
         const fields = names.flatMap((n) => this.named(n).map((f) => f.name));
         return evaluate({ kind: "simple", op, fields }, (name) => {
           const field = this.named(name)[0];
@@ -814,7 +814,7 @@ export class Session implements CustomScripts {
         });
       }
       default:
-        throw new Error("Unknown call");
+        throw new Error("The call is not known.");
     }
   }
 }

@@ -116,11 +116,11 @@ const actionFor = (annot: Obj, trigger: ScriptedTrigger): Obj => (trigger === "U
 
 const EVENTS: Record<Exclude<ScriptedTrigger, "K">, string> = { U: "Mouse Up", D: "Mouse Down", E: "Mouse Enter", X: "Mouse Exit", Fo: "Focus", Bl: "Blur" };
 const DOCUMENT_EVENTS: Record<DocumentTrigger, [string, string]> = {
-  WC: ["WillClose", "Before closing"],
-  WS: ["WillSave", "Before saving"],
-  DS: ["DidSave", "After saving"],
-  WP: ["WillPrint", "Before printing"],
-  DP: ["DidPrint", "After printing"],
+  WC: ["WillClose", "Before close"],
+  WS: ["WillSave", "Before save"],
+  DS: ["DidSave", "After save"],
+  WP: ["WillPrint", "Before print"],
+  DP: ["DidPrint", "After print"],
 };
 
 const READ_ONLY = 1;
@@ -226,7 +226,7 @@ export function scriptsApi(ctx: EngineContext): ScriptsApi {
       const bounds: Rect = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
       const id = annot.isIndirect() ? annot.asIndirect() : -(at + 1);
       const field = widget ? fieldName(annot) : undefined;
-      const label = field !== undefined ? `Button ${field}` : `${str(annot.get("Subtype")) === "Link" ? "Link" : "Annotation"} that runs a script`;
+      const label = field !== undefined ? `Button ${field}` : `${str(annot.get("Subtype")) === "Link" ? "Link" : "Comment"} that runs a script`;
       out.push({ id, bounds, label, triggers, annot, field, fillable });
     });
     return out;
@@ -389,7 +389,7 @@ export function scriptsApi(ctx: EngineContext): ScriptsApi {
     runClickScript(page, id) {
       if (!state.enabled) return nothing();
       const found = scripted(page).find((c) => c.id === id);
-      if (!found) throw new Error("There is no script to run there any more.");
+      if (!found) throw new Error("There is no script to run at that location now.");
       return runWidget(page, found, "U");
     },
 

@@ -12,16 +12,16 @@ export function OutputFields({ output, onChange }: { output: OutputRule; onChang
         label="Save results"
         options={[
           { value: "beside", label: "As a new file beside each file" },
-          { value: "same", label: "Over each file" },
-          { value: "folder", label: "Into a folder chosen when run" },
+          { value: "same", label: "Replace each file" },
+          { value: "folder", label: "In a folder that you select at run time" },
         ]}
         value={output.to}
         onChange={(to) => onChange({ ...output, to: to as OutputRule["to"] })}
       />
       {output.to !== "same" && (
         <>
-          <TextInput label="Put before the name" value={output.prefix} autoComplete="off" onChange={(prefix) => onChange({ ...output, prefix: clean(prefix) })} />
-          <TextInput label="Put after the name" value={output.suffix} autoComplete="off" onChange={(suffix) => onChange({ ...output, suffix: clean(suffix) })} />
+          <TextInput label="Text before the name" value={output.prefix} autoComplete="off" onChange={(prefix) => onChange({ ...output, prefix: clean(prefix) })} />
+          <TextInput label="Text after the name" value={output.suffix} autoComplete="off" onChange={(suffix) => onChange({ ...output, suffix: clean(suffix) })} />
         </>
       )}
     </div>

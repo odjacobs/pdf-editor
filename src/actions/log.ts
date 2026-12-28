@@ -10,8 +10,8 @@ export function logText(action: string, logs: FileLog[]): string {
     lines.push(`${log.name}: ${STATUS[log.status]} (${seconds(log.milliseconds)})`);
     for (const done of log.done) lines.push(`  ${done}`);
     for (const warning of log.warnings) lines.push(`  Warning: ${warning}`);
-    if (log.error) lines.push(`  ${log.status === "failed" ? "Failed" : "Why"}: ${log.error}`);
-    for (const output of log.outputs) lines.push(`  Written: ${output}`);
+    if (log.error) lines.push(`  ${log.status === "failed" ? "Failed" : "Reason"}: ${log.error}`);
+    for (const output of log.outputs) lines.push(`  Saved: ${output}`);
   }
   return lines.join("\r\n") + "\r\n";
 }
@@ -23,7 +23,7 @@ function cell(value: string): string {
 }
 
 export function logCsv(logs: FileLog[]): string {
-  const rows = [["File", "Result", "Seconds", "Done", "Warnings", "Error", "Written"]];
+  const rows = [["File", "Result", "Seconds", "Done", "Warnings", "Error", "Saved"]];
   for (const log of logs) rows.push([log.name, STATUS[log.status], (log.milliseconds / 1000).toFixed(1), log.done.join("; "), log.warnings.join("; "), log.error ?? "", log.outputs.join("; ")]);
   return rows.map((row) => row.map(cell).join(",")).join("\r\n") + "\r\n";
 }

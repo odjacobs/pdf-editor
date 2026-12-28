@@ -91,7 +91,7 @@ export interface StepContext {
 export interface StepKind {
   type: string;
   label: string;
-  group: "Pages" | "Add to pages" | "Protect" | "Forms and comments" | "Make and convert" | "Files";
+  group: "Pages" | "Add to pages" | "Protect" | "Forms and comments" | "Create and convert" | "Files";
   fields: Field[];
   /** The settings in one line. */
   summary(settings: Settings): string;

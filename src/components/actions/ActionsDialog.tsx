@@ -41,8 +41,8 @@ export function ActionsDialog({ own, builtIn, problem, onRun, onNew, onEdit, onD
       <div className="modal-body organize-body">
         <DialogHeader title="Actions" />
         <h3>Your actions</h3>
-        {own.length ? <ul className="actions-list">{rows(own)}</ul> : <p>None yet. Make one, or duplicate one of those below to change it.</p>}
-        <h3>Built in</h3>
+        {own.length ? <ul className="actions-list">{rows(own)}</ul> : <p>You have no actions. Create an action, or duplicate a built-in action and change the copy.</p>}
+        <h3>Built-in actions</h3>
         <ul className="actions-list">{rows(builtIn)}</ul>
         {problem && <p role="alert">{problem}</p>}
         <div className="modal-buttons">

@@ -94,7 +94,7 @@ describe("each step", () => {
     expect((await done([step("deletePages", { pages: "2-3" })])).pages).toBe(4);
     const all = await one([step("deletePages", { pages: "1-" })]);
     expect(all.log).toMatchObject({ status: "failed" });
-    expect(all.log.error).toContain("every page");
+    expect(all.log.error).toContain("cannot delete all pages");
     expect(all.files.size).toBe(0);
   });
 
@@ -182,7 +182,7 @@ describe("each step", () => {
     const out = await done([step("removeHidden", { kinds: ["comments"] })], titled.save().bytes!);
     expect(out.engine.getAnnotations(0)).toEqual([]);
     const none = await one([step("removeHidden", { kinds: ["attachments"] })]);
-    expect(none.log.done[0]).toContain("nothing of that kind");
+    expect(none.log.done[0]).toContain("no data of these types");
   });
 
   it("applies redaction marks and finds and redacts", async () => {
@@ -342,7 +342,7 @@ describe("running on many files", () => {
     const stopped = await runOnFiles(action([step("rotate")], { protectedFiles: "stop" }), inputs, host(), collect().sink);
     expect(stopped.map((l) => l.status)).toEqual(["failed", "skipped"]);
     const wrong = await runOnFiles(action([step("rotate")]), inputs, host({ askPassword: async () => "nope" }), collect().sink);
-    expect(wrong[0].error).toContain("does not open it");
+    expect(wrong[0].error).toContain("does not open this file");
   });
 
   it("runs each built-in action", async () => {
@@ -418,8 +418,8 @@ describe("saving and reading actions", () => {
     expect(() => importActions("{")).toThrow("not an actions file");
     expect(() => importActions('{"a":1}')).toThrow("not an actions file");
     expect(() => importActions(JSON.stringify({ pdfEditorActions: 9, actions: [] }))).toThrow("newer version");
-    expect(() => importActions(file([{ type: "formatDisk", settings: {} }]))).toThrow('a kind this version does not know: "formatDisk"');
-    expect(() => importActions(file([{ type: "rotate", settings: { angle: "45" } }]))).toThrow('"Turn" has a value it cannot take');
+    expect(() => importActions(file([{ type: "formatDisk", settings: {} }]))).toThrow('this version does not know the step type "formatDisk"');
+    expect(() => importActions(file([{ type: "rotate", settings: { angle: "45" } }]))).toThrow('the value of "Rotation" is incorrect');
     expect(() => importActions(file([{ type: "rotate", settings: { password: "x" } }]))).toThrow("does not know");
     expect(() => importActions(file("no"))).toThrow("no list of steps");
   });
@@ -430,7 +430,7 @@ describe("saving and reading actions", () => {
     expect(copy.builtIn).toBeUndefined();
     copy.steps[0].settings.kinds = [];
     expect((BUILT_IN[0].steps[0].settings.kinds as string[]).length).toBeGreaterThan(0);
-    expect(actionProblem(copy)).toContain("Choose what to remove");
+    expect(actionProblem(copy)).toContain("Select the data to remove");
     expect(stepKind("nothing")).toBeUndefined();
   });
 });

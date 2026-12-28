@@ -19,7 +19,7 @@ export function Notices({ notices, onDismiss }: { notices: Notice[]; onDismiss: 
           <p>{notice.message}</p>
           <div className="modal-buttons">
             {notice.action && <Button size="sm" label={notice.action.label} onClick={notice.action.run} />}
-            <Button size="sm" label="Dismiss" onClick={() => onDismiss(notice.id)} />
+            <Button size="sm" label="Close" onClick={() => onDismiss(notice.id)} />
           </div>
         </div>
       ))}

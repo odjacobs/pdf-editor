@@ -270,7 +270,7 @@ export const PRELUDE = String.raw`
     if (format === 0) format = "D:yyyymmddHHMMss";
     else if (format === 1) format = "yyyy.mm.dd HH:MM:ss";
     else if (format === 2) format = "m/d/yy h:MM:ss tt";
-    if (!(date instanceof Date) || isNaN(date.getTime())) throw new TypeError("util.printd needs a date");
+    if (!(date instanceof Date) || isNaN(date.getTime())) throw new TypeError("A date is necessary for util.printd.");
     var d = date.getDate(), m = date.getMonth(), y = date.getFullYear(), H = date.getHours(), h = H % 12 || 12, M = date.getMinutes(), s = date.getSeconds(), wd = date.getDay();
     var table = {
       dddd: DAYS[wd], ddd: DAYS[wd].slice(0, 3), dd: two(d), d: d, mmmm: MONTHS[m], mmm: MONTHS[m].slice(0, 3), mm: two(m + 1), m: m + 1,

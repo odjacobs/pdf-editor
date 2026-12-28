@@ -25,7 +25,7 @@ function NumberField({ label, description, value, onChange }: { label: string; d
         setText(next);
         onChange(next.trim() ? Number(next.replace(",", ".")) : NaN);
       }}
-      status={Number.isNaN(value) ? { type: "error", message: "Give a number" } : undefined}
+      status={Number.isNaN(value) ? { type: "error", message: "Type a number." } : undefined}
     />
   );
 }
@@ -35,7 +35,7 @@ function PictureField({ label, value, onChange }: { label: string; value: string
   const choose = async () => {
     const file = await pickAnyFile("image/png,image/jpeg,.png,.jpg,.jpeg");
     if (!file) return;
-    if (file.size > PICTURE_LIMIT) return setProblem("Use a picture smaller than 1 MB");
+    if (file.size > PICTURE_LIMIT) return setProblem("Select an image smaller than 1 MB.");
     setProblem("");
     const bytes = new Uint8Array(await file.arrayBuffer());
     let binary = "";
@@ -45,9 +45,9 @@ function PictureField({ label, value, onChange }: { label: string; value: string
   return (
     <div>
       <p>
-        {label}: {value ? "chosen" : "none chosen"}
+        {label}: {value ? "selected" : "none selected"}
       </p>
-      <Button label="Choose picture…" size="sm" onClick={() => void choose()} />
+      <Button label="Select image…" size="sm" onClick={() => void choose()} />
       {problem && <p role="alert">{problem}</p>}
     </div>
   );

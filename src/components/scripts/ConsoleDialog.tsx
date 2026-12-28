@@ -30,7 +30,7 @@ export function ConsoleDialog({ lines, code, onCode, onRun, onClear, enabled, on
       <div className="modal-body">
         <DialogHeader title="JavaScript console" />
         <p>
-          Scripts run sealed off from your computer and the network. A question a script asks is put to you, and the script runs again with your answer.
+          Scripts cannot get access to your computer or the network. When a script asks a question, the program shows it to you. Then the script runs again with your answer.
         </p>
         <div className="scripts-output" ref={output} role="log" aria-label="Output">
           {lines.map((line, i) => (
@@ -40,7 +40,7 @@ export function ConsoleDialog({ lines, code, onCode, onRun, onClear, enabled, on
           ))}
         </div>
         <CodeEditor label="Code to run" rows={6} value={code} onChange={onCode} onRun={onRun} />
-        {!enabled && <p>Turn on Run document scripts in the Tools menu to run code here.</p>}
+        {!enabled && <p>To run code here, turn on Run document scripts in the Tools menu.</p>}
         <div className="modal-buttons">
           <span className="push-right">
             <Button label="Clear output" onClick={onClear} />

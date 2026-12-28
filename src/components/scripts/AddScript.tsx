@@ -5,9 +5,9 @@ import { TextInput } from "@astryxdesign/core/TextInput";
 import type { DocumentTrigger, FieldTrigger, ScriptPlaces, ScriptTarget, WidgetTrigger } from "../../engine/types";
 
 const DOCUMENT: [DocumentTrigger | "open", string][] = [
-  ["open", "Opened"], ["WC", "Before closing"], ["WS", "Before saving"], ["DS", "After saving"], ["WP", "Before printing"], ["DP", "After printing"],
+  ["open", "When opened"], ["WC", "Before close"], ["WS", "Before save"], ["DS", "After save"], ["WP", "Before print"], ["DP", "After print"],
 ];
-const PAGE: ["O" | "C", string][] = [["O", "Opened"], ["C", "Left"]];
+const PAGE: ["O" | "C", string][] = [["O", "Page opened"], ["C", "Page closed"]];
 const FIELD: [FieldTrigger, string][] = [["K", "Keystroke"], ["F", "Format"], ["V", "Validate"], ["C", "Calculate"]];
 const WIDGET: [WidgetTrigger, string][] = [
   ["U", "Mouse up"], ["D", "Mouse down"], ["E", "Mouse enter"], ["X", "Mouse exit"], ["Fo", "Focus"], ["Bl", "Blur"], ["A", "Click"],
@@ -20,7 +20,7 @@ const KINDS: [Kind, string][] = [
   ["document", "The document"],
   ["page", "A page"],
   ["field", "A form field"],
-  ["widget", "A field's place on a page"],
+  ["widget", "A field location on a page"],
   ["bookmark", "A bookmark"],
   ["link", "A link"],
 ];

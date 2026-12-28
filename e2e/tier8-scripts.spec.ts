@@ -108,7 +108,7 @@ async function evaluate(page: Page, code: string) {
 test("runs a document's scripts as it is opened, filled in and clicked", async ({ page }) => {
   const errors = await open(page);
   await expect(notice(page)).toContainText("Welcome to the form");
-  await notice(page).getByRole("button", { name: "Dismiss" }).click();
+  await notice(page).getByRole("button", { name: "Close" }).click();
 
   await fill(page, 0, "25");
   await expect.poll(() => evaluate(page, "getField('total').value")).toBe("50");
@@ -127,7 +127,7 @@ test("runs a document's scripts as it is opened, filled in and clicked", async (
 
 test("lists the scripts, changes them and removes them", async ({ page }) => {
   const errors = await open(page);
-  await notice(page).getByRole("button", { name: "Dismiss" }).click();
+  await notice(page).getByRole("button", { name: "Close" }).click();
   await tools(page, /Document scripts…/);
   const tree = dialog(page).getByRole("navigation", { name: "Scripts in this document" });
   for (const name of ["helpers", "Document: When opened", "Field total: Calculate", "Field age: Validate", "Field go: Click"]) {
@@ -156,7 +156,7 @@ test("lists the scripts, changes them and removes them", async ({ page }) => {
 test("runs nothing when turned off, and says so", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("pdf-editor.run-scripts", "off"));
   const errors = await open(page);
-  await expect(notice(page)).toContainText("has scripts that are not being run");
+  await expect(notice(page)).toContainText("has scripts. The program does not run them.");
   await expect(page.getByRole("button", { name: "Button go" })).toHaveCount(0);
   await fill(page, 2, "12");
   await expect(page.getByText("Adults only")).toHaveCount(0);
@@ -300,7 +300,7 @@ test("types, clicks, asks, waits, saves, prints and closes with the document's s
 
 test("adds a script to a field and to a page from the list", async ({ page }) => {
   const errors = await open(page);
-  await notice(page).getByRole("button", { name: "Dismiss" }).click();
+  await notice(page).getByRole("button", { name: "Close" }).click();
   await tools(page, /Document scripts…/);
   const choose = async (label: string, option: string) => {
     await dialog(page).getByRole("combobox", { name: label, exact: true }).click();
@@ -312,7 +312,7 @@ test("adds a script to a field and to a page from the list", async ({ page }) =>
   await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
   await expect(tree.getByRole("button", { name: "Field price: Keystroke" })).toBeVisible();
   await choose("Add a script", "A page");
-  await choose("When", "Left");
+  await choose("When", "Page closed");
   await dialog(page).getByRole("button", { name: "Add", exact: true }).click();
   await expect(tree.getByRole("button", { name: "Page 1: Page closed" })).toBeVisible();
   expect(errors).toEqual([]);

@@ -81,8 +81,8 @@ export function useScripts({ engine, dialogs, doc, busy, run, applyInfo, current
           timers.current.delete(effect.id);
           break;
         case "refused":
-          print({ kind: "note", text: `Refused: ${effect.name}${effect.url ? ` (${effect.url})` : ""}. Nothing was sent or opened.` });
-          notify("A script was stopped from doing something", `It asked for ${effect.name}${effect.url ? `: ${effect.url}` : ""}. Nothing was sent or opened.`);
+          print({ kind: "note", text: `Refused: ${effect.name}${effect.url ? ` (${effect.url})` : ""}. The program did not send or open data.` });
+          notify("The program stopped a script operation", `The script asked for ${effect.name}${effect.url ? `: ${effect.url}` : ""}. The program did not send or open data.`);
           break;
         case "error":
           print({ kind: "error", text: `${effect.where}: ${effect.message}` });
@@ -212,7 +212,7 @@ export function useScripts({ engine, dialogs, doc, busy, run, applyInfo, current
     engine
       .call("scriptStatus")
       .then(({ count }) => {
-        if (!stale && count) notify("Scripts are turned off", "This document has scripts that are not being run.", { label: "Run document scripts", run: () => turnOn(true) });
+        if (!stale && count) notify("Scripts are turned off", "This document has scripts. The program does not run them.", { label: "Run document scripts", run: () => turnOn(true) });
       })
       .catch((err) => console.error("Counting the scripts failed", err));
     return () => {
@@ -271,7 +271,7 @@ export function useScripts({ engine, dialogs, doc, busy, run, applyInfo, current
   const removeAll = async () => {
     const choice = await dialogs.choose({
       title: "Remove all scripts?",
-      message: "Every script in the document is taken out: document-level scripts, and those of its pages, fields, bookmarks and links.",
+      message: "This removes all scripts from the document. These include the document-level scripts and the scripts of pages, fields, bookmarks and links.",
       buttons: [
         { id: "remove", label: "Remove all", kind: "destructive" },
         { id: "cancel", label: "Cancel" },
