@@ -1,0 +1,36 @@
+/* The portfolio panel and its dialogs. Colors are the ones styles.css takes from the theme. */
+.portfolio { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; color: var(--text); }
+.portfolio-tools { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-bottom: 1px solid var(--border); }
+.portfolio-path { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 4px 6px; }
+.portfolio-path button { border: 0; background: none; color: var(--accent); cursor: pointer; font: inherit; padding: 2px 4px; }
+.portfolio-path button[aria-current] { color: var(--text); font-weight: 600; cursor: default; }
+.portfolio-list { flex: 1; min-height: 0; overflow: auto; }
+.portfolio-list.portfolio-over { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.portfolio-table { border-collapse: collapse; min-width: 100%; white-space: nowrap; font-size: var(--font-size-sm, 12px); }
+.portfolio-table th { position: sticky; top: 0; z-index: 1; background: var(--panel); text-align: left; font-weight: 500; border-bottom: 1px solid var(--border); padding: 0; }
+.portfolio-table th button { width: 100%; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; text-align: left; padding: 4px 8px; }
+.portfolio-table td { padding: 4px 8px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
+.portfolio-table tbody tr, .portfolio-tile { cursor: pointer; user-select: none; }
+.portfolio-table tbody tr:hover, .portfolio-tile:hover { background: var(--color-overlay-hover); }
+.portfolio-table tbody tr[aria-selected="true"], .portfolio-tile[aria-selected="true"] { background: #4c8dff2e; }
+.portfolio-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; padding: 8px; margin: 0; list-style: none; }
+.portfolio-tile { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; border-radius: 6px; text-align: center; overflow-wrap: anywhere; }
+.portfolio-icon { width: 56px; height: 56px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 6px; font-size: 11px; color: var(--muted); text-transform: uppercase; overflow: hidden; }
+.portfolio-icon img { max-width: 100%; max-height: 100%; }
+.portfolio-detail { color: var(--muted); font-size: var(--font-size-xs, 11px); }
+.portfolio-first { margin-left: 6px; color: var(--muted); font-size: var(--font-size-xs, 11px); }
+.portfolio-selection { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 6px; border-top: 1px solid var(--border); }
+.portfolio-selection > span { flex-basis: 100%; overflow-wrap: anywhere; font-size: var(--font-size-xs, 11px); color: var(--muted); }
+.portfolio-note { margin: 0; padding: 12px; color: var(--muted); }
+.portfolio-files { margin: 0; padding: 0; list-style: none; max-height: 200px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.portfolio-files li { padding: 4px 10px; overflow-wrap: anywhere; }
+.portfolio-column { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 2fr) auto auto auto; gap: 8px; align-items: center; }
+.portfolio-moves { display: flex; gap: 2px; }
+.portfolio-preview { max-height: 60vh; overflow: auto; margin: 0; }
+.portfolio-preview img { max-width: 100%; }
+pre.portfolio-preview { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+/* The panel is narrow: the first column, the name, stays while the others scroll past. */
+.portfolio-table th:first-child { left: 0; z-index: 2; }
+.portfolio-table td:first-child { position: sticky; left: 0; max-width: 130px; background: var(--panel); }
+.portfolio-table tbody tr:hover td:first-child, .portfolio-table tbody tr[aria-selected="true"] td:first-child { background: color-mix(in srgb, var(--accent) 22%, var(--panel)); }
+.portfolio-table .portfolio-first { display: block; margin: 0; }
