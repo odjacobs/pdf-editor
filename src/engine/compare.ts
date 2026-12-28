@@ -5,20 +5,26 @@ import type * as MuPDF from "mupdf";
 import { alignPages, diff, type Hunk } from "./compare-diff";
 import { differingRegions, pageNotes, pairNotes, thumbnail } from "./compare-look";
 import { writeReport } from "./compare-report";
-import { gapPoint, pageTokens, tokenQuads, tokenText, type Token } from "./compare-text";
-import type { CompareApi, CompareChange, CompareOptions, ComparePair, CompareResult } from "./compare-types";
+import { gapPoint, pageLines, pageTokens, tokenize, tokenQuads, tokenText, type Token } from "./compare-text";
+import type { CompareApi, CompareChange, CompareOptions, ComparePageRead, ComparePair, CompareResult } from "./compare-types";
 import type { EngineContext } from "./context";
 import type { Quad, Rect } from "./types";
 
 type Side = "old" | "new";
 
-/** What is kept of a page once it has been read. */
-interface Read {
-  tokens: Token[];
+/**
+ * What is kept of a page once it has been read: its words as numbers. Where
+ * each is on the page is not kept, but found again for the few pages that
+ * turn out to differ. Pages with the same text share all but their look.
+ */
+interface Words {
   /** A number for each token, the same for the same word in either document. */
   ids: Int32Array;
-  /** How many of each there are. */
-  bag: Map<number, number>;
+  /** How many of each there are: a word's number, then its count, over and over. */
+  pairs: Int32Array;
+}
+
+interface Read extends Words {
   /** Only for pages with next to no words, to tell them apart by their look. */
   look: Uint8Array | null;
 }
@@ -30,6 +36,8 @@ interface Session {
   other: MuPDF.PDFDocument;
   options: CompareOptions;
   words: Map<string, number>;
+  /** The words of each text a page has been found to have, so that a text is cut into words only once. */
+  texts: Map<string, Words>;
   /** The pages to compare, by side; and what has been read of them, in the same order. */
   pages: Record<Side, number[]>;
   read: Record<Side, Read[]>;
@@ -45,24 +53,37 @@ const MOVED_WORDS = 4;
 
 const rectQuad = ([x0, y0, x1, y1]: Rect): Quad => [x0, y0, x1, y0, x0, y1, x1, y1];
 
-/** How alike two pages are, 0 to 1. */
-function likeness(a: Read, b: Read): number {
-  if (a.look && b.look) {
-    let apart = 0;
-    let ink = 0;
-    for (let i = 0; i < a.look.length; i++) {
-      apart += Math.abs(a.look[i] - b.look[i]);
-      ink += 510 - a.look[i] - b.look[i];
+/**
+ * How alike pages are, 0 to 1. Lining up asks about one older page against
+ * many newer ones in turn, so the older page's counts are laid out in a
+ * table by word number, once, and each newer page only looked up in it.
+ */
+function likenessOf(vocabulary: number): (a: Read, b: Read) => number {
+  const counts = new Int32Array(vocabulary);
+  let held: Words | null = null;
+  return (a, b) => {
+    if (a.look && b.look) {
+      let apart = 0;
+      let ink = 0;
+      for (let i = 0; i < a.look.length; i++) {
+        apart += Math.abs(a.look[i] - b.look[i]);
+        ink += 510 - a.look[i] - b.look[i];
+      }
+      const seen = ink ? 1 - apart / ink : 1;
+      const same = a.ids.length === b.ids.length && a.ids.every((id, i) => id === b.ids[i]);
+      return same ? seen : seen * 0.7;
     }
-    const seen = ink ? 1 - apart / ink : 1;
-    const same = a.ids.length === b.ids.length && a.ids.every((id, i) => id === b.ids[i]);
-    return same ? seen : seen * 0.7;
-  }
-  const [small, large] = a.bag.size < b.bag.size ? [a.bag, b.bag] : [b.bag, a.bag];
-  let shared = 0;
-  for (const [id, n] of small) shared += Math.min(n, large.get(id) ?? 0);
-  const all = a.ids.length + b.ids.length;
-  return all ? (2 * shared) / all : 1;
+    const all = a.ids.length + b.ids.length;
+    if (!all || a.ids === b.ids) return 1;
+    if (held?.ids !== a.ids) {
+      if (held) for (let i = 0; i < held.pairs.length; i += 2) counts[held.pairs[i]] = 0;
+      held = a;
+      for (let i = 0; i < a.pairs.length; i += 2) counts[a.pairs[i]] = a.pairs[i + 1];
+    }
+    let shared = 0;
+    for (let i = 0; i < b.pairs.length; i += 2) shared += Math.min(b.pairs[i + 1], counts[b.pairs[i]]);
+    return (2 * shared) / all;
+  };
 }
 
 export function compareApi(ctx: EngineContext): CompareApi {
@@ -77,7 +98,8 @@ export function compareApi(ctx: EngineContext): CompareApi {
   function current(): Session {
     if (!session) throw new Error("No comparison is under way");
     const open = session.options.openIs === "new" ? session.pages.new : session.pages.old;
-    if (open.some((page) => page >= ctx.doc().countPages())) throw new Error("The document has changed since the comparison started. Compare again.");
+    // The pages are in order, so the last says it for all. This is asked before every step.
+    if (open[open.length - 1] >= ctx.doc().countPages()) throw new Error("The document has changed since the comparison started. Compare again.");
     return session;
   }
 
@@ -93,6 +115,7 @@ export function compareApi(ctx: EngineContext): CompareApi {
       other,
       options,
       words: new Map(),
+      texts: new Map(),
       pages: options.openIs === "new" ? { old: theirs, new: open } : { old: open, new: theirs },
       read: { old: [], new: [] },
       pairs: null,
@@ -102,17 +125,36 @@ export function compareApi(ctx: EngineContext): CompareApi {
     return { openPageCount: openCount, otherPageCount: otherCount };
   }
 
-  function readPage(s: Session, side: Side) {
+  /** A page's words, numbered, from its text as pageLines gives it. */
+  function wordsOf(s: Session, text: string): Words {
+    let known = s.texts.get(text);
+    if (known) return known;
+    const tokens = tokenize(text ? text.split("\n") : []);
+    const ids = new Int32Array(tokens.length);
+    const bag = new Map<number, number>();
+    tokens.forEach((token, i) => {
+      let id = s.words.get(token.key);
+      if (id === undefined) s.words.set(token.key, (id = s.words.size));
+      ids[i] = id;
+      bag.set(id, (bag.get(id) ?? 0) + 1);
+    });
+    const pairs = new Int32Array(2 * bag.size);
+    let n = 0;
+    for (const [id, count] of bag) (pairs[n++] = id), (pairs[n++] = count);
+    s.texts.set(text, (known = { ids, pairs }));
+    return known;
+  }
+
+  function readPage(s: Session, side: Side, index: number): ComparePageRead {
     const d = docOf(s, side);
-    const index = s.pages[side][s.read[side].length];
-    let tokens: Token[] = [];
+    let text = "";
     let look: Uint8Array | null = null;
     // A damaged page should not end the comparison of the others.
     try {
       const page = d.loadPage(index);
       try {
-        tokens = pageTokens(page);
-        if (tokens.length < FEW_WORDS) {
+        text = pageLines(page);
+        if (wordsOf(s, text).ids.length < FEW_WORDS) {
           const { width, height } = ctx.pageSize(d, index);
           look = thumbnail(ctx.mupdf, page, width, height);
         }
@@ -122,19 +164,35 @@ export function compareApi(ctx: EngineContext): CompareApi {
     } catch {
       look = null;
     }
-    const ids = new Int32Array(tokens.length);
-    const bag = new Map<number, number>();
-    tokens.forEach((token, i) => {
+    return { text, look };
+  }
+
+  const take = (s: Session, side: Side, { text, look }: ComparePageRead) => void s.read[side].push({ ...wordsOf(s, text), look });
+
+  /** A page's words with where they are, for marking what differs. None for a page that cannot be read. */
+  function tokensOf(s: Session, side: Side, index: number): { tokens: Token[]; ids: Int32Array } {
+    let tokens: Token[] = [];
+    try {
+      const page = docOf(s, side).loadPage(index);
+      try {
+        tokens = pageTokens(page);
+      } finally {
+        page.destroy();
+      }
+    } catch {
+      // As for reading.
+    }
+    const ids = Int32Array.from(tokens, (token) => {
       let id = s.words.get(token.key);
       if (id === undefined) s.words.set(token.key, (id = s.words.size));
-      ids[i] = id;
-      bag.set(id, (bag.get(id) ?? 0) + 1);
+      return id;
     });
-    s.read[side].push({ tokens, ids, bag, look });
+    return { tokens, ids };
   }
 
   function lineUp(s: Session) {
     const { old, new: newer } = s.read;
+    const likeness = likenessOf(s.words.size);
     s.pairs = alignPages(old.length, newer.length, (i, j) => likeness(old[i], newer[j])).map(({ a, b }) => ({
       old: a === null ? null : s.pages.old[a],
       new: b === null ? null : s.pages.new[b],
@@ -167,7 +225,11 @@ export function compareApi(ctx: EngineContext): CompareApi {
     return best;
   }
 
-  function compareText(s: Session, oldPage: number, newPage: number, a: Read, b: Read) {
+  function compareText(s: Session, oldPage: number, newPage: number, before: Read, after: Read) {
+    // Nearly every page of two versions says the same, and needs no more looking at.
+    if (before.ids === after.ids || (before.ids.length === after.ids.length && before.ids.every((id, i) => id === after.ids[i]))) return;
+    const a = tokensOf(s, "old", oldPage);
+    const b = tokensOf(s, "new", newPage);
     const hunks: Hunk[] = [];
     // Two rewritings with a single word between them that happens to match are one.
     for (const hunk of diff(a.ids, b.ids)) {
@@ -257,10 +319,20 @@ export function compareApi(ctx: EngineContext): CompareApi {
   }
 
   function comparePair(s: Session, pair: ComparePair) {
-    const read = (side: Side, page: number) => s.read[side][s.pages[side].indexOf(page)];
+    // The pages of each side are in order, so a page's place among them is quickly found.
+    const read = (side: Side, page: number) => {
+      const pages = s.pages[side];
+      let [low, high] = [0, pages.length - 1];
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (pages[middle] < page) low = middle + 1;
+        else high = middle;
+      }
+      return s.read[side][low];
+    };
     if (pair.old === null || pair.new === null) {
       const side: Side = pair.old === null ? "new" : "old";
-      const words = tokenText(read(side, pair[side]!).tokens.slice(0, 12));
+      const words = tokenText(tokensOf(s, side, pair[side]!).tokens.slice(0, 12));
       add(s, {
         kind: side === "new" ? "inserted" : "deleted",
         what: "page",
@@ -336,11 +408,22 @@ export function compareApi(ctx: EngineContext): CompareApi {
       return begin(session.other, options);
     },
 
+    compareRead(side, from, count) {
+      const s = current();
+      return s.pages[side].slice(from, from + count).map((index) => readPage(s, side, index));
+    },
+
+    compareTake(side, reads) {
+      const s = current();
+      if (s.read[side].length || reads.length !== s.pages[side].length) throw new Error("The pages read do not fit the comparison");
+      for (const read of reads) take(s, side, read);
+    },
+
     compareStep(count) {
       const s = current();
       for (let n = 0; n < count; n++) {
         const side = (["old", "new"] as const).find((k) => s.read[k].length < s.pages[k].length);
-        if (side) readPage(s, side);
+        if (side) take(s, side, readPage(s, side, s.pages[side][s.read[side].length]));
         else if (!s.pairs) lineUp(s);
         else if (s.compared < s.pairs.length) comparePair(s, s.pairs[s.compared++]);
         else break;

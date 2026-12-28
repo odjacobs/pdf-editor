@@ -22,7 +22,7 @@ const section = (n: number, day: string) => [`Section ${n}`, `Deliveries for sec
 const OLDER = [section(1, "Monday"), section(2, "Tuesday"), section(3, "Friday")];
 const NEWER = [section(1, "Monday"), section(2, "Thursday"), ["A new page", "Forklift keys are signed for at the desk."], section(3, "Friday")];
 
-async function open(page: Page, bytes: Buffer) {
+async function open(page: Page, bytes: Buffer, count = 4) {
   await page.addInitScript(() => {
     for (const name of ["showSaveFilePicker", "showOpenFilePicker", "showDirectoryPicker"]) delete (window as unknown as Record<string, unknown>)[name];
   });
@@ -32,7 +32,7 @@ async function open(page: Page, bytes: Buffer) {
   await page.setViewportSize({ width: 1400, height: 900 });
   await page.route((url) => url.pathname === "/dev/newer.pdf", (route) => route.fulfill({ body: bytes, contentType: "application/pdf" }));
   await page.goto("/?open=/dev/newer.pdf");
-  await expect(page.locator(".page-nav")).toContainText("/ 4", { timeout: 45_000 });
+  await expect(page.locator(".page-nav")).toContainText(`/ ${count}`, { timeout: 45_000 });
   return errors;
 }
 
@@ -102,4 +102,18 @@ test("asks for the other file's password, and can be closed", async ({ page }) =
   await panel.getByRole("button", { name: "Close comparison" }).click();
   await expect(panel).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("compares a longer document with the help of the drawing engines", async ({ page }) => {
+  const sheets = (day: (n: number) => string) => Array.from({ length: 80 }, (_, n) => section(n + 1, day(n)));
+  const problems: string[] = [];
+  page.on("console", (msg) => msg.text().includes("could not read the pages") && problems.push(msg.text()));
+  const errors = await open(page, pdf(sheets((n) => (n === 62 ? "Thursday" : "Monday"))), 80);
+  await choose(page, pdf(sheets(() => "Monday")));
+
+  const panel = page.getByRole("region", { name: "Comparison results" });
+  await expect(panel.locator(".compare-summary")).toHaveText("1 difference");
+  await panel.getByRole("button", { name: "“Monday” became “Thursday”" }).click();
+  await expect(page.locator(".compare-mark").first()).toBeVisible();
+  expect([...errors, ...problems]).toEqual([]);
 });
