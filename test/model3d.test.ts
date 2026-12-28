@@ -430,3 +430,59 @@ describe("the browser tests' fixture", () => {
     expect(engine.modelScene(0, model.id).meshes[0].indices).toHaveLength(36);
   });
 });
+
+describe("moving a camera", () => {
+  const close = (a: number[], b: number[]) => a.forEach((v, i) => expect(v).toBeCloseTo(b[i], 9));
+  it("swings about the point in front of it, slides, and moves in and out", async () => {
+    const { orbitBy, orbitTarget, panBy, dollyBy, fitPose, sectionOrientation } = await import("../src/model3d/camera");
+    const start = lookAt([0, -10, 0], [0, 0, 0], [0, 0, 1]);
+    // A quarter turn sideways: the camera ends on the -x side, still looking at the middle, still upright.
+    const side = orbitBy(start, 10, Math.PI / 2, 0);
+    close(side.position, [-10, 0, 0]);
+    close(side.forward, [1, 0, 0]);
+    close(side.up, [0, 0, 1]);
+    close(orbitTarget(side, 10), [0, 0, 0]);
+    // A quarter turn over the top: looking straight down.
+    const top = orbitBy(start, 10, 0, Math.PI / 2);
+    close(top.position, [0, 0, 10]);
+    close(top.forward, [0, 0, -1]);
+    // Any swing keeps the axes square and the distance the same.
+    const any = orbitBy(orbitBy(start, 10, 0.7, -0.4), 10, -1.9, 2.2);
+    expect(dot(any.right, any.up)).toBeCloseTo(0);
+    expect(dot(any.right, any.forward)).toBeCloseTo(0);
+    expect(Math.hypot(...any.position)).toBeCloseTo(10);
+    close(panBy(start, 2, 3).position, [2, -10, 3]);
+    const nearer = dollyBy(start, 10, 0.5);
+    close(nearer.pose.position, [0, -5, 0]);
+    expect(nearer.distance).toBe(5);
+    const fitted = fitPose(start, { min: [10, 10, 10], max: [12, 12, 12] }, 60);
+    close(orbitTarget(fitted.pose, fitted.distance), [11, 11, 11]);
+    expect(fitted.distance).toBeCloseTo(Math.sqrt(3) / 0.5);
+    for (const axis of [0, 1, 2]) {
+      const normal = [0, 0, 0];
+      normal[axis] = 1;
+      close(sectionNormal(sectionOrientation(axis, false)), normal);
+      close(sectionNormal(sectionOrientation(axis, true)), normal.map((v) => -v));
+    }
+  });
+});
+
+describe("PRC models in a document", () => {
+  it("are added and read, and one of a kind that cannot be drawn says so", async () => {
+    const { writePrc } = await import("./model3d-prc-writer");
+    const packed = writePrc({ colors: [], styles: [], tess: [{ kind: "packed" }], parts: [{ name: "P", items: [{ type: "polyBrep", name: "Packed", tess: 0 }] }], products: [{ name: "Top", part: 0 }] });
+    const engine = blank();
+    // A model this app cannot draw can still be put in the document, with a view left for its reader to choose.
+    engine.insertModel(0, { bytes: packed, format: "PRC", bounds: [50, 50, 250, 200], name: "part.prc" });
+    const [model] = engine.pageModels(0);
+    expect(model).toMatchObject({ format: "PRC", name: "part.prc" });
+    expect(Array.from(engine.modelData(0, model.id).bytes)).toEqual(Array.from(packed));
+    expect(() => engine.modelScene(0, model.id)).toThrow("This PRC model uses a kind of data this app cannot read yet");
+    expect(() => engine.readModelFile("PRC", packed)).toThrow("cannot read yet");
+    const saved = engine.save().bytes!;
+    validatePdf(saved);
+    const doc = mupdf.Document.openDocument(saved, "application/pdf") as Doc;
+    expect(doc.findPage(0).get("Annots").get(0).get("3DD").get("Subtype").asName()).toBe("PRC");
+    doc.destroy();
+  });
+});

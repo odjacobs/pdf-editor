@@ -62,7 +62,8 @@ export default defineConfig({
       "TextInput", "ToggleButton", "Toolbar", "theme",
     ]
       .map((name) => `@astryxdesign/core/${name}`)
-      .concat("@astryxdesign/theme-neutral/built", "lucide-react"),
+      // three.js is asked for only when a 3D model is first turned on; found that late, Vite would reload the page.
+      .concat("@astryxdesign/theme-neutral/built", "lucide-react", "three"),
   },
   worker: { format: "es" },
   build: { target: "esnext" },

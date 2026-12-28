@@ -128,3 +128,64 @@ export function sectionNormal(orientation: [number | null, number | null, number
   for (let k = 0; k < 3; k++) if (k !== axis && orientation[k]) n = turn(n, k, orientation[k]!);
   return normalize(n);
 }
+
+// ---- Moving a camera about ---------------------------------------------------------
+
+/** A vector turned about a unit axis, by an angle in radians (right-handed). */
+export function turnAbout(v: Vec3, axis: Vec3, angle: number): Vec3 {
+  const [c, s] = [Math.cos(angle), Math.sin(angle)];
+  return add(add(scale(v, c), scale(cross(axis, v), s)), scale(axis, dot(axis, v) * (1 - c)));
+}
+
+/** The point a camera turns about: `distance` in front of it. */
+export const orbitTarget = (pose: Pose, distance: number): Vec3 => add(pose.position, scale(pose.forward, distance));
+
+/**
+ * The camera swung about the point `distance` in front of it: `across`
+ * radians sideways (dragging right brings the model's left side round) and
+ * `over` radians up and down. The point stays in the middle of the view.
+ */
+export function orbitBy(pose: Pose, distance: number, across: number, over: number): Pose {
+  const target = orbitTarget(pose, distance);
+  const spin = (v: Vec3) => turnAbout(turnAbout(v, pose.up, -across), turnAbout(pose.right, pose.up, -across), -over);
+  const forward = normalize(spin(pose.forward));
+  const right = normalize(spin(pose.right));
+  return { position: sub(target, scale(forward, distance)), right, up: cross(right, forward), forward };
+}
+
+/** The camera slid sideways and up by lengths in the model's units, without turning. */
+export const panBy = (pose: Pose, right: number, up: number): Pose => ({ ...pose, position: add(pose.position, add(scale(pose.right, right), scale(pose.up, up))) });
+
+/** The camera moved towards (`factor` under 1) or away from the point it turns about; gives the new pose and distance. */
+export function dollyBy(pose: Pose, distance: number, factor: number): { pose: Pose; distance: number } {
+  const target = orbitTarget(pose, distance);
+  const next = distance * factor;
+  return { pose: { ...pose, position: sub(target, scale(pose.forward, next)) }, distance: next };
+}
+
+/**
+ * A camera looking the way `pose` does, moved so that the whole of a box is
+ * in view: its middle in the centre, and its sphere inside the angle
+ * `fov` (degrees, across the shorter side). Gives the pose and how far the
+ * middle is from it.
+ */
+export function fitPose(pose: Pose, box: Box3 | null, fov: number): { pose: Pose; distance: number; radius: number } {
+  const min = box?.min ?? [-1, -1, -1];
+  const max = box?.max ?? [1, 1, 1];
+  const center: Vec3 = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+  const radius = length(sub(max as Vec3, center)) || 1;
+  const distance = radius / Math.sin((Math.min(Math.max(fov, 1), 170) * Math.PI) / 360);
+  return { pose: { ...pose, position: sub(center, scale(pose.forward, distance)) }, distance, radius };
+}
+
+/**
+ * A cross-section's plane as PDF writes its direction, for a plane facing
+ * along one of the axes (0 x, 1 y, 2 z), the other way when `flipped`.
+ */
+export function sectionOrientation(axis: number, flipped: boolean): [number | null, number | null, number | null] {
+  const out: [number | null, number | null, number | null] = [0, 0, 0];
+  out[axis] = null;
+  // Half a turn about another axis points it the other way.
+  if (flipped) out[(axis + 1) % 3] = 180;
+  return out;
+}

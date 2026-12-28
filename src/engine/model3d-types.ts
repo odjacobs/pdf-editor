@@ -120,7 +120,7 @@ export interface ModelInfo {
   page: number;
   bounds: Rect;
   format: ModelFormat;
-  /** The model's size in bytes, as stored when unpacked. */
+  /** The model's size in bytes, as it is stored in the document (packed, when it is). */
   size: number;
   /** A name for it: its file's name where it has one, otherwise the annotation's text. */
   name: string;
