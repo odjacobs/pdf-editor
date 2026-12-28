@@ -69,7 +69,7 @@ export async function pickBatchFiles(): Promise<BatchFile[]> {
 export async function pickBatchFolder(): Promise<{ name: string; files: BatchFile[] } | null> {
   if (isDesktop) {
     const folder = await invoke<NativeFile | null>("pick_folder");
-    return folder && { name: folder.name, files: (await invoke<NativeFile[]>("list_pdfs", { id: folder.id })).map(native) };
+    return folder && { name: folder.name, files: byName((await invoke<NativeFile[]>("list_pdfs", { id: folder.id })).map(native)) };
   }
   const pick = pickers().showDirectoryPicker;
   if (pick) {

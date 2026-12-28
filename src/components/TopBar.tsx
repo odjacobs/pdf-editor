@@ -341,7 +341,7 @@ export function TopBar({
             {!hasMenuBar && (
               <>
                 {menus.map((menu) => (
-                  <DropdownMenu key={menu.label} button={{ label: menu.label, variant: "ghost" }} hasChevron={false} menuWidth={menu.width} items={menu.items.map(row)} />
+                  <DropdownMenu key={menu.label} button={{ label: menu.label, variant: "ghost" }} hasChevron={false} menuWidth={menu.width} menuMaxHeight={Math.max(300, window.innerHeight - 64)} items={menu.items.map(row)} />
                 ))}
                 <Divider orientation="vertical" variant="strong" />
               </>

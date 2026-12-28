@@ -97,6 +97,8 @@ interface Props {
 
 /** Width of the strip of tool buttons, in CSS pixels. */
 const RAIL_WIDTH = 48;
+/** The least width a Tier 8 feature's side panel is shown at, in CSS pixels. */
+const FEATURE_PANEL_WIDTH = 340;
 
 /** What the panel beside the pages can show. */
 const PANELS = { pages: "Pages", bookmarks: "Bookmarks", search: "Search", comments: "Comments", fields: "Form fields", signatures: "Signatures", attachments: "Attachments", layers: "Layers" };
@@ -326,6 +328,8 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   /** Show a side panel, opening the side if it is folded away. */
   const showPanel = (id: Panel) => {
     if (thumbPanel.isCollapsed) thumbPanel.expand?.();
+    // The Tier 8 panels are lists and tables with buttons, which the width that suits page thumbnails cuts off.
+    if (featurePanels.some((p) => p.id === id) && thumbPanel.size < FEATURE_PANEL_WIDTH) thumbPanel.resize?.(FEATURE_PANEL_WIDTH);
     setPanel(id);
   };
   const showComments = () => {
@@ -740,7 +744,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
                   <DropdownMenu
                     button={{ label: panelLabel(panel), variant: "ghost", size: "sm" }}
                     menuWidth={180}
-                    items={[...(Object.keys(PANELS) as Panel[]), ...featurePanels.map((p) => p.id)].map((id) => ({ label: panelLabel(id), onClick: () => setPanel(id) }))}
+                    items={[...(Object.keys(PANELS) as Panel[]), ...featurePanels.map((p) => p.id)].map((id) => ({ label: panelLabel(id), onClick: () => showPanel(id) }))}
                   />
                 </div>
                 {panel === "pages" && (
