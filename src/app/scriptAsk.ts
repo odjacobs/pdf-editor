@@ -35,9 +35,12 @@ export function asking<T>(engine: EngineClient, dialogs: Dialogs, call: () => Pr
     for (;;) {
       // Posted together, so that nothing comes between: the answers are for this one call and no other,
       // even one that fails before it comes to a script.
-      void engine.call("setScriptAnswers", answers);
+      // A failure to arm is the engine's being closed, which the call itself reports; a tab being closed may
+      // also end its engine before the disarming is answered.
+      const arm = (given: ScriptAnswer[] | null) => void engine.call("setScriptAnswers", given).catch(() => undefined);
+      arm(answers);
       const made = call();
-      void engine.call("setScriptAnswers", null);
+      arm(null);
       try {
         return await made;
       } catch (err) {
