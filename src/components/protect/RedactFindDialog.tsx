@@ -96,27 +96,27 @@ function Find({ pageCount, current, find, onMark, onClose }: RedactFindDialogPro
     <Frame
       title="Find text to redact"
       width={720}
-      action={found ? `Mark ${chosen.length.toLocaleString("en-US")} for redaction` : "Search"}
+      action={found ? `Mark ${chosen.length.toLocaleString("en-US")} for redaction` : "Find"}
       valid={found ? chosen.length > 0 : askable && search.state !== "searching"}
       onSubmit={() => (found ? onMark(chosen) : start())}
       onCancel={onClose}
     >
-      <p>Nothing is removed here. What you choose is only marked, to be checked and applied afterwards.</p>
+      <p>This step removes nothing. It only marks the text that you select. Examine the marks, then apply them.</p>
       <RadioList
-        label="Look for"
+        label="Find"
         orientation="horizontal"
         value={form.mode}
         onChange={(mode) => change({ mode: mode as FindForm["mode"] })}
       >
         <RadioListItem value="words" label="Words or phrases" />
-        <RadioListItem value="patterns" label="A kind of information" />
+        <RadioListItem value="patterns" label="A type of information" />
         <RadioListItem value="regex" label="Regular expression" />
       </RadioList>
 
       {form.mode === "words" && (
         <>
           <div className="protect-area">
-            <label htmlFor={wordsId}>Words or phrases, one to a line</label>
+            <label htmlFor={wordsId}>Words or phrases, one on each line</label>
             <textarea id={wordsId} rows={3} value={form.words} spellCheck={false} onChange={(e) => change({ words: e.target.value })} />
           </div>
           <div className="protect-row">
@@ -127,7 +127,7 @@ function Find({ pageCount, current, find, onMark, onClose }: RedactFindDialogPro
       )}
       {form.mode === "patterns" && (
         <fieldset className="protect-group protect-kinds">
-          <legend>Kinds of information</legend>
+          <legend>Types of information</legend>
           {SIMPLE_PATTERNS.map(({ kind, label }) => (
             <CheckboxInput
               key={kind}
@@ -142,7 +142,7 @@ function Find({ pageCount, current, find, onMark, onClose }: RedactFindDialogPro
         <>
           <TextInput
             label="Regular expression"
-            description="Tried on each line of text"
+            description="The program applies it to each line of text."
             value={form.regex}
             autoComplete="off"
             hasSpellCheck={false}
@@ -163,11 +163,11 @@ function Find({ pageCount, current, find, onMark, onClose }: RedactFindDialogPro
         current={current}
       />
 
-      {found && <Button label="Search again" onClick={start} />}
+      {found && <Button label="Find again" onClick={start} />}
       <p role="status">
-        {search.state === "searching" && "Searching…"}
-        {hits && !hits.length && "Nothing was found. Text in pictures, such as a scan without recognized text, cannot be searched."}
-        {found && `${plural(hits.length, "match", "matches")} found, ${chosen.length.toLocaleString("en-US")} chosen.`}
+        {search.state === "searching" && "Search in progress"}
+        {hits && !hits.length && "The program found no results. It cannot find text in images, for example in a scan without recognized text."}
+        {found && `${plural(hits.length, "match", "matches")} found, ${chosen.length.toLocaleString("en-US")} selected.`}
       </p>
       {search.state === "failed" && (
         <p className="organize-error" role="alert">

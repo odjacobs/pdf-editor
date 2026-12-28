@@ -31,24 +31,24 @@ impl std::fmt::Debug for Opened {
 /// integrity check is PBMAC1, and private keys other than RSA and P-256.
 pub fn read(data: &[u8], password: &str) -> Res<Opened> {
   let archive = Pkcs12Archive::from_pkcs12(data, password).map_err(|error| match error {
-    Error::MacError(_) | Error::UnpadError | Error::Pkcs5Error(_) => "The password is not right for this file".to_string(),
+    Error::MacError(_) | Error::UnpadError | Error::Pkcs5Error(_) => "The password is not correct for this file".to_string(),
     Error::UnsupportedEncryptionScheme | Error::UnsupportedMacAlgorithm => {
-      "This file is protected in a way this version cannot read. Files protected with AES, triple DES or 40-bit RC2 can be read; exporting the certificate again with AES protection will work.".to_string()
+      "This version cannot read the protection of this file. It can read files with AES, triple DES or 40-bit RC2 protection. Export the certificate again with AES protection.".to_string()
     }
-    Error::InvalidPrivateKey => "The private key in this file could not be read".to_string(),
-    _ => "This is not a certificate file (.pfx or .p12) that can be read, or it is damaged".to_string(),
+    Error::InvalidPrivateKey => "The program cannot read the private key in this file".to_string(),
+    _ => "The program cannot read this file as a certificate file (.pfx or .p12), or the file is damaged".to_string(),
   })?;
   let certificates: Vec<Cert> = archive.certs.iter().filter_map(|bag| Cert::parse(bag.cert.as_der()).ok()).collect();
   if archive.keys.is_empty() {
-    return Err("This file holds no private key, so it cannot be used to sign".into());
+    return Err("This file has no private key, so you cannot sign with it".into());
   }
   // The key's certificate is the one with the same public key.
-  let mut problem = "This file holds no certificate for its private key".to_string();
+  let mut problem = "This file has no certificate for its private key".to_string();
   for bag in &archive.keys {
     let key = match MemoryKey::from_pkcs8(bag.key.as_der()) {
       Ok(key) => key,
       Err(why) => {
-        problem = format!("This file cannot be used: {why}");
+        problem = format!("The program cannot use this file: {why}");
         continue;
       }
     };
@@ -73,7 +73,7 @@ pub fn read(data: &[u8], password: &str) -> Res<Opened> {
 /// Write an identity as a password-protected .pfx: AES-256 with PBKDF2
 /// (SHA-256), and an HMAC-SHA-256 integrity check.
 pub fn write(identity: &Opened, password: &str) -> Res<Vec<u8>> {
-  let failed = |_| "The certificate file could not be made".to_string();
+  let failed = |_| "The program cannot create the certificate file".to_string();
   let own = identity.chain.first().ok_or("There is no certificate to write")?;
   let key = identity.key.to_pkcs8()?;
   let certificates = identity.chain.iter().map(|cert| Certificate::from_der(&cert.der)).collect::<Result<Vec<_>, _>>().map_err(failed)?;
@@ -90,17 +90,17 @@ pub fn create(new: &NewIdentity, now: i64) -> Res<Opened> {
   let clean = |text: &Option<String>| text.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_string);
   let name = new.name.trim();
   if name.is_empty() {
-    return Err("Give the name the certificate is for".into());
+    return Err("Type the name for the certificate".into());
   }
   if !(new.years >= 1.0 && new.years <= 30.0) {
-    return Err("A certificate can be made for 1 to 30 years".into());
+    return Err("A certificate can be valid for 1 to 30 years".into());
   }
   let (organization, unit, email, country) = (clean(&new.organization), clean(&new.unit), clean(&new.email), clean(&new.country).map(|c| c.to_uppercase()));
   if country.as_ref().is_some_and(|country| country.len() != 2 || !country.chars().all(|c| c.is_ascii_uppercase())) {
-    return Err("The country is written as two letters, such as US".into());
+    return Err("Type the country as two letters, for example US".into());
   }
   if email.as_ref().is_some_and(|email| !email.is_ascii() || !email.contains('@')) {
-    return Err("That e-mail address cannot be put in a certificate".into());
+    return Err("A certificate cannot contain that email address".into());
   }
   let mut parts: Vec<(&str, &str)> = Vec::new();
   parts.extend(country.as_deref().map(|country| ("2.5.4.6", country)));

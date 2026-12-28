@@ -66,7 +66,7 @@ function Details({ info, check, allowed, canCheck = true, onClose }: SignatureDe
   const found = check && check.error === undefined ? check : null;
   const content: Record<TabId, ReactNode> = {
     summary: <Summary info={info} check={check} allowed={allowed} canCheck={canCheck} />,
-    certificate: found?.chain.length ? <Chain chain={found.chain} trust={found.trustDetail} /> : <p>No certificate to show.</p>,
+    certificate: found?.chain.length ? <Chain chain={found.chain} trust={found.trustDetail} /> : <p>There is no certificate.</p>,
     technical: <Technical info={info} check={found} />,
   };
 
@@ -115,7 +115,7 @@ function Summary({ info, check, allowed, canCheck }: Omit<SignatureDetailsDialog
   const found = check && check.error === undefined ? check : null;
   const v = canCheck
     ? verdict(info, check, allowed)
-    : { level: "unknown" as const, headline: "Validity cannot be checked here", detail: "" };
+    : { level: "unknown" as const, headline: "The program cannot validate signatures here", detail: "" };
   const claimed = found?.claimedTime ?? info.date;
   const stamp = found?.timestamp;
   return (
@@ -130,21 +130,21 @@ function Summary({ info, check, allowed, canCheck }: Omit<SignatureDetailsDialog
       <dl className="sign-facts">
         <Fact name="Signer">{signerName(info, found)}</Fact>
         <Fact name="Signed">{signingTime(info, found)}</Fact>
-        {stamp && claimed && <Fact name="Signer's computer said">{formatWhen(claimed)}</Fact>}
+        {stamp && claimed && <Fact name="Time from the signer's computer">{formatWhen(claimed)}</Fact>}
         {stamp && !stamp.intact && (
           <Fact name="Timestamp">
-            {formatWhen(stamp.time)} by {stamp.authority}: could not be verified
+            {formatWhen(stamp.time)} by {stamp.authority}: the program cannot validate it
           </Fact>
         )}
         {info.reason && <Fact name="Reason">{info.reason}</Fact>}
         {info.location && <Fact name="Location">{info.location}</Fact>}
         {info.contact && <Fact name="Contact">{info.contact}</Fact>}
-        <Fact name="Certification">{info.certify ? `Certified: ${certifyName(info.certify)}` : "Not a certifying signature"}</Fact>
+        <Fact name="Certification">{info.certify ? `Certified: ${certifyName(info.certify)}` : "Not a certification signature"}</Fact>
         <Fact name="Covers">{info.coversWholeFile ? "The whole document" : "An earlier version of the document"}</Fact>
         {found && <Fact name="Trust">{found.trustDetail}</Fact>}
       </dl>
-      <section aria-label="Changed afterwards">
-        <h3>Changed afterwards</h3>
+      <section aria-label="Later changes">
+        <h3>Later changes</h3>
         {info.changesAfter.length ? (
           <ul>
             {info.changesAfter.map((c, i) => (
@@ -152,7 +152,7 @@ function Summary({ info, check, allowed, canCheck }: Omit<SignatureDetailsDialog
             ))}
           </ul>
         ) : (
-          <p>{info.coversWholeFile ? "Nothing." : "Something was added to the file after this signature; no particular change was identified."}</p>
+          <p>{info.coversWholeFile ? "None." : "The file has new content after this signature. The program did not identify a specific change."}</p>
         )}
         {allowed && !info.coversWholeFile && <p>{allowed.why}</p>}
       </section>
@@ -164,8 +164,8 @@ function Summary({ info, check, allowed, canCheck }: Omit<SignatureDetailsDialog
 function Notes({ notes }: { notes?: string[] }) {
   if (!notes?.length) return null;
   return (
-    <section aria-label="Notes">
-      <h3>Notes</h3>
+    <section aria-label="More information">
+      <h3>More information</h3>
       <ul>
         {notes.map((n, i) => (
           <li key={i}>{n}</li>
@@ -189,11 +189,11 @@ function Chain({ chain, trust }: { chain: CertificateInfo[]; trust: string }) {
   return (
     <div className="sign-stack">
       <p>{trust}</p>
-      <ol className="sign-chain" aria-label="Certificates, the signer's first">
+      <ol className="sign-chain" aria-label="Certificates, with the signer's certificate first">
         {chain.map((c, i) => (
           <li key={i}>
             <dl className="sign-facts">
-              <Fact name={i === 0 ? "Signer" : "Above it"}>{c.subject}</Fact>
+              <Fact name={i === 0 ? "Signer" : "Higher certificate"}>{c.subject}</Fact>
               <Fact name="Issued by">{c.issuer}</Fact>
               <Fact name="Valid from">{formatWhen(c.validFrom)}</Fact>
               <Fact name="Valid to">{formatWhen(c.validTo)}</Fact>
@@ -206,7 +206,7 @@ function Chain({ chain, trust }: { chain: CertificateInfo[]; trust: string }) {
             </dl>
             <div className="sign-row">
               <Button label="Copy fingerprint" size="sm" onClick={() => void copy(i, groupFingerprint(c.fingerprint))} />
-              <span role="status">{copied?.at === i ? (copied.ok ? "Copied" : "Could not copy") : ""}</span>
+              <span role="status">{copied?.at === i ? (copied.ok ? "Copied" : "The program cannot copy it") : ""}</span>
             </div>
           </li>
         ))}
@@ -219,8 +219,8 @@ function Technical({ info, check }: { info: SignatureInfo; check: SignatureCheck
   return (
     <div className="sign-stack">
       <dl className="sign-facts">
-        <Fact name="Format">{info.subFilter || "Not given"}</Fact>
-        <Fact name="Algorithm">{check?.algorithm || "Not known"}</Fact>
+        <Fact name="Format">{info.subFilter || "None"}</Fact>
+        <Fact name="Algorithm">{check?.algorithm || "Unknown"}</Fact>
         <Fact name="Byte range">
           <span className="sign-code">{info.byteRange ? info.byteRange.join(", ") : "None"}</span>
         </Fact>

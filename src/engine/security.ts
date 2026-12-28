@@ -38,7 +38,7 @@ export const ALL_PERMISSIONS: Permissions = Object.freeze(each(() => true));
 export const PERMISSION_LABELS: Record<Permission, string> = {
   print: "Print",
   printHigh: "Print at full quality",
-  copy: "Copy text and pictures",
+  copy: "Copy text and images",
   edit: "Change the content of pages",
   annotate: "Add comments and fill in form fields",
   fillForms: "Fill in form fields and sign",
@@ -118,13 +118,13 @@ function passwordProblem(label: string, password: string, method: SecuritySettin
   if (method === "aes-256") {
     const bytes = encodeURIComponent(password).replace(/%../g, "_").length;
     return bytes > 127
-      ? `The ${label} is too long: AES 256-bit takes any characters, up to 127 bytes of UTF-8 (this one is ${bytes}).`
+      ? `The ${label} is too long. AES 256-bit accepts a maximum of 127 bytes of UTF-8. This password has ${bytes} bytes.`
       : null;
   }
   if (!LATIN1.test(password)) {
-    return `The ${label} has characters AES 128-bit cannot carry: it takes Latin-1 (Western European) characters only. Use AES 256-bit for others.`;
+    return `The ${label} has characters that AES 128-bit cannot use. AES 128-bit accepts only Latin-1 (Western European) characters. For other characters, use AES 256-bit.`;
   }
-  return password.length > 32 ? `The ${label} is too long: AES 128-bit takes up to 32 bytes of Latin-1.` : null;
+  return password.length > 32 ? `The ${label} is too long. AES 128-bit accepts a maximum of 32 bytes of Latin-1.` : null;
 }
 
 /** What is wrong with the settings, in words; empty when nothing is. */
@@ -133,14 +133,14 @@ export function checkSettings(s: SecuritySettings): string[] {
   const owner = s.permissionsPassword ?? "";
   const withheld = NAMES.some((name) => !s.permissions[name]);
   const problems: string[] = [];
-  if (!open && !owner && !withheld) problems.push("These settings protect nothing: give a password, or remove protection instead.");
-  if (withheld && !owner) problems.push("A permissions password is needed to withhold any permission.");
+  if (!open && !owner && !withheld) problems.push("These settings give no protection. Type a password, or remove the protection.");
+  if (withheld && !owner) problems.push("A permissions password is necessary to set a limit.");
   if (open && open === owner) problems.push("The open password and the permissions password must be different.");
   for (const [label, password] of [["open password", open], ["permissions password", owner]]) {
     const problem = passwordProblem(label, password, s.method);
     if (problem) problems.push(problem);
   }
-  if (s.plainMetadata) problems.push("Leaving the title and author readable without the password is not supported.");
+  if (s.plainMetadata) problems.push("The program cannot keep the title and author readable without the password.");
   return problems;
 }
 

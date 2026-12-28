@@ -40,21 +40,21 @@ function Apply({ marks, pageCount, hidden, onApply, result, onClose }: RedactApp
         ) : (
           <>
             <p>
-              {plural(marks.length, "mark")} on {plural(countPages(marks), "page")} of {pageCount.toLocaleString("en-US")} will
-              be applied. What is under them is removed.
+              The program will apply {plural(marks.length, "mark")} on {plural(countPages(marks), "page")} of{" "}
+              {pageCount.toLocaleString("en-US")}. It removes the content below the marks.
             </p>
             <p className="protect-warning">
-              This cannot be undone once the document is saved and closed. When saved, the file is rewritten in full, so
-              earlier versions kept inside it are dropped.
+              After you save and close the document, you cannot undo this. When you save, the program writes the full file
+              again. This removes the earlier versions that the file contains.
             </p>
             <CheckboxInput
-              label="Also remove hidden information (metadata, comments, attachments…)"
+              label="Also remove hidden data (metadata, comments, attachments…)"
               value={alsoRemoveHidden}
               onChange={setAlso}
             />
-            {hidden && !hidden.length && <p>No hidden information was found.</p>}
+            {hidden && !hidden.length && <p>The program found no hidden data.</p>}
             {!!hidden?.length && (
-              <ul className="protect-found" aria-label="Hidden information found">
+              <ul className="protect-found" aria-label="Hidden data">
                 {hidden.map((item) => (
                   <li key={item.kind}>
                     {HIDDEN_LABELS[item.kind].name}: {item.count.toLocaleString("en-US")}
@@ -64,8 +64,7 @@ function Apply({ marks, pageCount, hidden, onApply, result, onClose }: RedactApp
             )}
             {alsoRemoveHidden && cautions.map((caution) => <p key={caution} className="protect-caution">{caution}</p>)}
             <p>
-              The same words may also appear elsewhere: in bookmarks, in comments on other pages, and in file names. Check
-              those too.
+              The same words can also be in bookmarks, in comments on other pages, and in file names. Examine these also.
             </p>
           </>
         )}
@@ -77,7 +76,7 @@ function Apply({ marks, pageCount, hidden, onApply, result, onClose }: RedactApp
               <Button label="Cancel" onClick={onClose} />
               <Button
                 variant="destructive"
-                label={started ? "Applying…" : "Apply redactions"}
+                label={started ? "Redaction in progress" : "Apply redactions"}
                 isDisabled={started || !marks.length}
                 onClick={() => {
                   setStarted(true);
@@ -99,9 +98,9 @@ function Result({ result }: { result: NonNullable<RedactApplyDialogProps["result
     <>
       {incomplete && (
         <div className="protect-failed" role="alert">
-          <strong>The redaction is NOT complete.</strong> This text is still in the document. Do not share the file until it
-          is removed.
-          <ul tabIndex={0} aria-label="Text left behind">
+          <strong>The redaction is NOT complete.</strong> This text is still in the document. Do not share the file before you
+          remove this text.
+          <ul tabIndex={0} aria-label="Text that remains">
             {result.leftBehind.map((left, i) => (
               <li key={i}>
                 Page {left.page + 1}: {left.text}
@@ -111,13 +110,13 @@ function Result({ result }: { result: NonNullable<RedactApplyDialogProps["result
         </div>
       )}
       <p role="status">
-        {plural(result.applied, "mark")} applied on {plural(result.pages.length, "page")}.
+        The program applied {plural(result.applied, "mark")} on {plural(result.pages.length, "page")}.
       </p>
       <p>
-        Also removed where they touched a redacted area: {plural(comments, "comment")}, {plural(links, "link")} and{" "}
+        It also removed content that touched a redacted area: {plural(comments, "comment")}, {plural(links, "link")} and{" "}
         {plural(fields, "form field")}.
       </p>
-      <p>Save the document to write the change to the file.</p>
+      <p>Save the document to write the change into the file.</p>
     </>
   );
 }

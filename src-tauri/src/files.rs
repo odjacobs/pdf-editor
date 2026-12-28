@@ -196,12 +196,12 @@ fn folder_part(part: &str) -> Option<String> {
 /// of `root` (a link) is refused.
 pub(crate) fn folder_below(root: &Path, parts: &[String]) -> Result<PathBuf, String> {
   if parts.len() > DEEPEST {
-    return Err("The folders are nested too deeply".into());
+    return Err("The folders have too many levels".into());
   }
   let root = fs::canonicalize(root).map_err(why)?;
   let mut at = root.clone();
   for part in parts {
-    let name = folder_part(part).ok_or("That is not a usable folder name")?;
+    let name = folder_part(part).ok_or("That folder name is not correct")?;
     let mut attempt = 1;
     at = loop {
       let next = at.join(if attempt == 1 { name.clone() } else { format!("{name} ({attempt})") });
@@ -214,7 +214,7 @@ pub(crate) fn folder_below(root: &Path, parts: &[String]) -> Result<PathBuf, Str
       }
     };
     if !fs::canonicalize(&at).map_err(why)?.starts_with(&root) {
-      return Err("That folder leads outside the chosen one".into());
+      return Err("That folder is outside the selected folder".into());
     }
   }
   Ok(at)
@@ -240,7 +240,7 @@ fn save_new(folder: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
       Err(e) => return Err(e.to_string()),
     }
   }
-  Err("Too many files with that name are already in the folder".into())
+  Err("The folder already has too many files with that name".into())
 }
 
 /// Write the request's bytes as a new file called `name` in the folder `dest`,
@@ -250,12 +250,12 @@ fn save_new(folder: &Path, name: &str, bytes: &[u8]) -> Result<String, String> {
 #[tauri::command]
 pub async fn save_in_folder(files: State<'_, Files>, request: Request<'_>) -> Result<String, String> {
   let folder = files.path(header(&request, "dest")?)?;
-  let name = unescaped(&header::<String>(&request, "name")?).filter(|name| plain_name(name)).ok_or("That is not a usable file name")?;
+  let name = unescaped(&header::<String>(&request, "name")?).filter(|name| plain_name(name)).ok_or("That file name is not correct")?;
   if !folder.is_dir() {
-    return Err("That folder is no longer there".into());
+    return Err("That folder does not exist now".into());
   }
   let under = match request.headers().get("under") {
-    Some(_) => header::<String>(&request, "under")?.split('/').map(unescaped).collect::<Option<Vec<_>>>().ok_or("That is not a usable folder name")?,
+    Some(_) => header::<String>(&request, "under")?.split('/').map(unescaped).collect::<Option<Vec<_>>>().ok_or("That folder name is not correct")?,
     None => Vec::new(),
   };
   let bytes = body(&request)?;
@@ -327,9 +327,9 @@ fn read_range(app: &AppHandle, uri: &http::Uri) -> Result<Vec<u8>, String> {
   let (mut block, mut at) = (0u64, "");
   for pair in uri.query().unwrap_or("").split('&') {
     match pair.split_once('=') {
-      Some(("from", value)) => from = value.parse().map_err(|_| "Bad range".to_string())?,
-      Some(("to", value)) => to = value.parse().map_err(|_| "Bad range".to_string())?,
-      Some(("block", value)) => block = value.parse().map_err(|_| "Bad block size".to_string())?,
+      Some(("from", value)) => from = value.parse().map_err(|_| "Incorrect range".to_string())?,
+      Some(("to", value)) => to = value.parse().map_err(|_| "Incorrect range".to_string())?,
+      Some(("block", value)) => block = value.parse().map_err(|_| "Incorrect block size".to_string())?,
       Some(("at", value)) => at = value,
       _ => {}
     }
@@ -338,7 +338,7 @@ fn read_range(app: &AppHandle, uri: &http::Uri) -> Result<Vec<u8>, String> {
     let files = app.state::<Files>();
     let mut all = Vec::new();
     for number in at.split(',').filter(|n| !n.is_empty()) {
-      let n: u64 = number.parse().map_err(|_| "Bad block number".to_string())?;
+      let n: u64 = number.parse().map_err(|_| "Incorrect block number".to_string())?;
       all.extend(files.read(id, n * block, (n + 1) * block)?);
     }
     return Ok(all);
@@ -352,13 +352,13 @@ fn header<T: FromStr>(request: &Request<'_>, name: &str) -> Result<T, String> {
     .get(name)
     .and_then(|value| value.to_str().ok())
     .and_then(|value| value.parse().ok())
-    .ok_or_else(|| format!("The save request has no usable {name}"))
+    .ok_or_else(|| format!("The save request has no correct {name}"))
 }
 
 fn body<'a>(request: &'a Request<'_>) -> Result<&'a [u8], String> {
   match request.body() {
     InvokeBody::Raw(bytes) => Ok(bytes),
-    _ => Err("The save request has no bytes".into()),
+    _ => Err("The save request has no data".into()),
   }
 }
 
@@ -386,10 +386,10 @@ pub(crate) fn replace(dest: &Path, fill: impl FnOnce(&mut File) -> io::Result<()
 pub(crate) fn why(error: io::Error) -> String {
   use crate::platform::{Current, Platform};
   if Current::in_use_elsewhere(&error) {
-    "it is open in another program. Close it there and save again, or use Save As to save under another name.".into()
+    "it is open in a different program. Close it in that program and save again, or use Save As with a different name.".into()
   } else if error.kind() == io::ErrorKind::PermissionDenied {
     // What replacing a file that another program holds open is refused with, too.
-    "it is open in another program, or is protected from changes. Close it there and save again, or use Save As to save under another name.".into()
+    "it is open in a different program, or it has protection from changes. Close it in that program and save again, or use Save As with a different name.".into()
   } else {
     error.to_string()
   }
@@ -439,7 +439,7 @@ pub async fn save_append(app: AppHandle, files: State<'_, Files>, request: Reque
   let size = (|| {
     let mut out = OpenOptions::new().write(true).open(&dest)?;
     if out.metadata()?.len() < offset {
-      return Err(io::Error::other("the file on disk is shorter than when it was opened"));
+      return Err(io::Error::other("the file on disk is shorter than when the program opened it"));
     }
     out.seek(SeekFrom::Start(offset))?;
     out.write_all(tail)?;

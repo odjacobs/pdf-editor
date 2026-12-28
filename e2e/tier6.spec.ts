@@ -72,16 +72,16 @@ test("marks an area, dragged text and found words, and removes what is marked fo
 
   await menu(page, /Find text to redact/);
   await dialog(page).locator("textarea").first().fill("pallet");
-  await dialog(page).getByRole("button", { name: /^Search/ }).click();
+  await dialog(page).getByRole("button", { name: /^Find/ }).click();
   await dialog(page).getByRole("button", { name: "Mark 6 for redaction" }).click();
   await expect(dialog(page)).toHaveCount(0);
 
   await menu(page, /Apply redactions/);
   await expect(dialog(page)).toContainText("8 marks on 6 pages");
   // Hidden information stays unless it is asked to go as well.
-  await expect(dialog(page).getByRole("checkbox", { name: /Also remove hidden information/ })).not.toBeChecked();
+  await expect(dialog(page).getByRole("checkbox", { name: /Also remove hidden data/ })).not.toBeChecked();
   await dialog(page).getByRole("button", { name: "Apply redactions" }).click();
-  await expect(dialog(page)).toContainText("8 marks applied on 6 pages");
+  await expect(dialog(page)).toContainText("applied 8 marks on 6 pages");
   await dialog(page).getByRole("button", { name: "Close" }).click();
   await expect(marks(page)).toHaveCount(0);
 
@@ -102,7 +102,7 @@ test("a redaction mark can be restyled and deleted before it is applied", async 
   await tool(page, "Mark text to redact", "Mark area to redact");
   await drag(page, [0.1, 0.2], [0.5, 0.26]);
   await expect(marks(page)).toHaveCount(1);
-  await page.locator(".redact-layer").getByRole("button", { name: /^Look/ }).click();
+  await page.locator(".redact-layer").getByRole("button", { name: /^Appearance/ }).click();
   await expect(dialog(page)).toBeVisible();
   await page.keyboard.press("Escape");
   await page.mouse.click(...(await at(page, 0.3, 0.23)));
@@ -118,9 +118,9 @@ test("protects a document with passwords when it is saved", async ({ page }) => 
   // Made here and used nowhere else.
   const [toOpen, toChange] = [`open-${Date.now()}-A`, `change-${Date.now()}-B`];
   await menu(page, /Protect with a password/);
-  await expect(dialog(page)).toContainText("This document is not protected");
-  await dialog(page).getByLabel("Require a password to open").check({ force: true });
-  await dialog(page).getByLabel("Restrict what readers may do").check({ force: true });
+  await expect(dialog(page)).toContainText("This document has no protection");
+  await dialog(page).getByLabel("Set a password to open").check({ force: true });
+  await dialog(page).getByLabel("Limit what users can do").check({ force: true });
   const boxes = dialog(page).locator("input[type=password]");
   await expect(boxes).toHaveCount(4);
   await boxes.nth(0).fill(toOpen);
@@ -130,7 +130,7 @@ test("protects a document with passwords when it is saved", async ({ page }) => 
   await boxes.nth(3).fill(toChange);
   await expect(dialog(page).getByRole("button", { name: "Apply", exact: true })).toBeDisabled();
   await boxes.nth(1).fill(toOpen);
-  await dialog(page).getByRole("combobox", { name: "Changes allowed" }).first().click();
+  await dialog(page).getByRole("combobox", { name: "Changes that users can make" }).first().click();
   await page.getByRole("option", { name: "None", exact: true }).click();
   await dialog(page).getByRole("button", { name: "Apply", exact: true }).click();
   await expect(dialog(page)).toHaveCount(0);
@@ -144,7 +144,7 @@ test("protects a document with passwords when it is saved", async ({ page }) => 
 
   // The document goes on being edited, with the protection now shown as it is.
   await menu(page, /Protect with a password/);
-  await expect(dialog(page)).toContainText("Protected with AES 256-bit");
+  await expect(dialog(page)).toContainText("This document has AES 256-bit protection");
   await expect(dialog(page).getByRole("button", { name: "Remove protection" })).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -152,19 +152,19 @@ test("protects a document with passwords when it is saved", async ({ page }) => 
 test("lists what is hidden in a document and removes the kinds chosen", async ({ page }) => {
   const errors = await open(page, "tier1.pdf", 6);
   await menu(page, /Remove hidden information/);
-  await expect(dialog(page)).toContainText("Attached files (1 item)");
+  await expect(dialog(page)).toContainText("Attachments (1)");
   await expect(dialog(page)).toContainText("stock.csv");
-  await expect(dialog(page)).toContainText("Bookmarks (9 items)");
+  await expect(dialog(page)).toContainText("Bookmarks (9)");
   await dialog(page).getByRole("button", { name: "Select none" }).click();
-  await dialog(page).getByRole("checkbox", { name: /Attached files/ }).check({ force: true });
+  await dialog(page).getByRole("checkbox", { name: /Attachments/ }).check({ force: true });
   await dialog(page).getByRole("checkbox", { name: /Hidden layers/ }).check({ force: true });
   await dialog(page).getByRole("button", { name: /^Remove/ }).click();
   await expect(dialog(page)).toContainText("Removed:");
   await dialog(page).getByRole("button", { name: "Close" }).click();
 
   await menu(page, /Remove hidden information/);
-  await expect(dialog(page)).toContainText("Bookmarks (9 items)");
-  await expect(dialog(page)).not.toContainText("Attached files");
+  await expect(dialog(page)).toContainText("Bookmarks (9)");
+  await expect(dialog(page)).not.toContainText("Attachments");
   await expect(dialog(page)).not.toContainText("Hidden layers");
   await page.keyboard.press("Escape");
   const { bytes, text } = await saved(page);
@@ -176,13 +176,13 @@ test("lists what is hidden in a document and removes the kinds chosen", async ({
 test("says that signing with a certificate needs the desktop app, and lists no signatures", async ({ page }) => {
   const errors = await open(page, "sample.pdf", 6);
   await menu(page, /Sign without a visible signature/);
-  await expect(dialog(page)).toContainText("needs the desktop app");
+  await expect(dialog(page)).toContainText("use the desktop program");
   await dialog(page).getByRole("button", { name: "Close" }).click();
   await menu(page, /Show signatures/);
   await expect(page.locator(".side-panel")).toContainText("This document has no signatures");
   // The place for a signature can still be dragged out; the same message follows.
   await menu(page, /Sign with a certificate/);
   await drag(page, [0.5, 0.3], [0.9, 0.4]);
-  await expect(dialog(page)).toContainText("needs the desktop app");
+  await expect(dialog(page)).toContainText("use the desktop program");
   expect(errors).toEqual([]);
 });

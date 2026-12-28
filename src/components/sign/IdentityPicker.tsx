@@ -20,11 +20,12 @@ export function IdentityPicker({ identities, selected, onSelect, onOpenIdentity,
   return (
     <div className="sign-stack">
       {identities === null ? (
-        <p role="status">Looking for digital IDs…</p>
+        <p role="status">Search for digital IDs in progress</p>
       ) : identities.length === 0 ? (
         <p>
-          A digital ID is a certificate with a private key that only you hold; signing with it shows who signed and whether the
-          document has changed since. You have none here yet: open one you were given as a .pfx file, or create your own.
+          A digital ID is a certificate with a private key that only you have. A signature with it shows who signed. It also
+          shows if the document changed later. There is no digital ID here. Open a .pfx file that you received, or create a
+          new digital ID.
         </p>
       ) : (
         <div className="sign-identities">
@@ -57,7 +58,7 @@ export function IdentityPicker({ identities, selected, onSelect, onOpenIdentity,
         <Button label="Open a .pfx file…" onClick={onOpenIdentity} />
         <Button label="Create a new digital ID…" onClick={onNewIdentity} />
         {onForgetIdentity && chosen?.source === "file" && (
-          <Button label="Forget this ID" variant="ghost" onClick={() => onForgetIdentity(chosen.id)} />
+          <Button label="Remove this ID" variant="ghost" onClick={() => onForgetIdentity(chosen.id)} />
         )}
       </div>
     </div>

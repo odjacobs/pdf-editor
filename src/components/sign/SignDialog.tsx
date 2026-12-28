@@ -52,7 +52,7 @@ export function SignDialog(props: SignDialogProps) {
     <Dialog isOpen purpose="form" width={480} maxHeight="90vh" onOpenChange={(open) => !open && props.onClose()}>
       <div className="modal-body">
         <DialogHeader title="Sign with a digital ID" />
-        <p>Signing with a digital ID needs the desktop app. It cannot be done in the browser.</p>
+        <p>To sign with a digital ID, use the desktop program. You cannot do this in the browser.</p>
         <div className="modal-buttons">
           <Button label="Close" variant="primary" onClick={props.onClose} />
         </div>
@@ -122,11 +122,11 @@ function Sign({
     if (!chosen) return;
     try {
       const bytes = new Uint8Array(await chosen.arrayBuffer());
-      if (!pictureType(bytes)) return setPictureError("That file is not a PNG or JPEG picture.");
+      if (!pictureType(bytes)) return setPictureError("That file is not a PNG or JPEG image.");
       setPictureError(null);
       show({ image: bytes });
     } catch {
-      setPictureError("The picture could not be read.");
+      setPictureError("The program cannot read the image.");
     }
   };
 
@@ -134,7 +134,7 @@ function Sign({
     <Frame
       title="Sign with a digital ID"
       width={640}
-      action={busy ? "Signing…" : "Sign"}
+      action={busy ? "Signature in progress" : "Sign"}
       valid={!busy && !problem}
       onSubmit={() => onSign(choice(timestamp))}
       onCancel={onClose}
@@ -157,7 +157,7 @@ function Sign({
           <TextInput label="Reason" value={reason} onChange={setReason} />
           <Selector
             label="Common reasons"
-            options={[{ value: OWN_WORDS, label: "Your own words" }, ...REASONS.map((r) => ({ value: r, label: r }))]}
+            options={[{ value: OWN_WORDS, label: "Custom reason" }, ...REASONS.map((r) => ({ value: r, label: r }))]}
             value={REASONS.includes(reason) ? reason : OWN_WORDS}
             onChange={(v) => setReason(v === OWN_WORDS ? "" : String(v))}
           />
@@ -197,8 +197,8 @@ function Sign({
                   e.target.value = "";
                 }}
               />
-              <Button label="Choose a picture of your signature…" onClick={() => file.current?.click()} />
-              {look.image && <Button label="Remove picture" variant="ghost" onClick={() => show({ image: undefined })} />}
+              <Button label="Select an image of your signature…" onClick={() => file.current?.click()} />
+              {look.image && <Button label="Remove image" variant="ghost" onClick={() => show({ image: undefined })} />}
             </div>
             {pictureError && (
               <p className="sign-error" role="alert">
@@ -207,19 +207,19 @@ function Sign({
             )}
           </section>
         ) : (
-          <p>This signature will not show anything on a page.</p>
+          <p>This signature will not show on a page.</p>
         )}
 
         {firstSignature && (
           <section className="sign-stack" aria-label="Certification">
             <CheckboxInput
               label="Certify the document"
-              description="As its author, say what others may change afterwards without breaking your signature."
+              description="As the author, select the changes that other people can make. These changes keep your signature valid."
               value={certifying}
               onChange={setCertifying}
             />
             {certifying && (
-              <RadioList label="Changes allowed after certifying" value={level} onChange={(v) => setLevel(v as CertifyLevel)}>
+              <RadioList label="Changes that users can make after certification" value={level} onChange={(v) => setLevel(v as CertifyLevel)}>
                 {CERTIFY_LEVELS.map((l) => (
                   <RadioListItem key={l.value} value={l.value} label={l.label} description={l.about} />
                 ))}
@@ -231,29 +231,30 @@ function Sign({
         <section className="sign-stack" aria-label="Timestamp">
           <CheckboxInput label="Add a trusted timestamp" value={timestamp} onChange={setTimestamp} />
           <p>
-            A time authority vouches for when you signed, so the time does not rest on your computer's clock. Its address is
-            contacted when signing and is sent only a fingerprint of the signature, not the document.
+            A timestamp authority confirms the signature time. Then the time does not depend on the clock of your computer.
+            The program connects to the authority when you sign. It sends only a fingerprint of the signature, not the
+            document.
           </p>
           {timestamp && (
             <TextInput
-              label="Time authority's address"
+              label="Address of the timestamp authority"
               type="url"
               value={tsaUrl}
               autoComplete="off"
               hasSpellCheck={false}
               onChange={setTsaUrl}
-              status={tsaUrl && !validTsaUrl(tsaUrl) ? { type: "error", message: "Enter an address starting with https:// or http://" } : undefined}
+              status={tsaUrl && !validTsaUrl(tsaUrl) ? { type: "error", message: "Type an address that starts with https:// or http://" } : undefined}
             />
           )}
         </section>
 
-        <CheckboxInput label="Remember these choices" value={remember} onChange={setRemember} />
+        <CheckboxInput label="Remember these settings" value={remember} onChange={setRemember} />
       </div>
 
-      <p>The document is saved as part of signing.</p>
+      <p>The program saves the document when you sign it.</p>
       {failure && (
         <div className="sign-failure" role="alert">
-          <strong>Signing failed</strong>
+          <strong>The program cannot sign the document</strong>
           <span>{failure.message}</span>
           {failure.tsa && (
             <Button

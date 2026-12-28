@@ -58,7 +58,7 @@ pub struct Token {
 /// that the stamp is about this signature value and answers this request,
 /// and that the token's own signature is whole.
 pub fn accept(response: &[u8], signature_value: &[u8], nonce: &[u8]) -> Res<Token> {
-  let unreadable = || "the time authority's answer could not be read".to_string();
+  let unreadable = || "the program cannot read the answer of the timestamp authority".to_string();
   let fields = ber::read(response).and_then(|(node, _)| node.inside(ber::SEQUENCE)).map_err(|_| unreadable())?;
   let status = fields.first().and_then(|status| status.inside(ber::SEQUENCE).ok()).ok_or_else(unreadable)?;
   let code = status.first().and_then(|code| code.small().ok()).ok_or_else(unreadable)?;
@@ -66,26 +66,26 @@ pub fn accept(response: &[u8], signature_value: &[u8], nonce: &[u8]) -> Res<Toke
   if code > 1 {
     let said: Vec<String> = status.get(1).filter(|text| text.tag == ber::SEQUENCE).and_then(|text| text.children().ok()).unwrap_or_default().iter().map(|line| String::from_utf8_lossy(line.body).into_owned()).collect();
     let meaning = match code {
-      2 => "the time authority refused the request",
-      3 => "the time authority has not answered yet",
-      _ => "the time authority did not give a timestamp",
+      2 => "the timestamp authority rejected the request",
+      3 => "the timestamp authority did not answer the request yet",
+      _ => "the timestamp authority did not give a timestamp",
     };
-    return Err(if said.is_empty() { meaning.to_string() } else { format!("{meaning} (it says: {})", said.join("; ")) });
+    return Err(if said.is_empty() { meaning.to_string() } else { format!("{meaning} (its message: {})", said.join("; ")) });
   }
-  let token = fields.get(1).ok_or("the time authority's answer has no timestamp in it")?;
-  let core = verify::check_cms(token.raw, None).map_err(|why| format!("the timestamp could not be read: {why}"))?;
+  let token = fields.get(1).ok_or("the answer of the timestamp authority has no timestamp")?;
+  let core = verify::check_cms(token.raw, None).map_err(|why| format!("the program cannot read the timestamp: {why}"))?;
   if core.content_type != TST_INFO {
-    return Err("the time authority's answer is not a timestamp".into());
+    return Err("the answer of the timestamp authority is not a timestamp".into());
   }
   let stamp = Stamp::parse(core.content.as_deref().unwrap_or_default())?;
   if stamp.hash != Some(Hash::Sha256) || stamp.imprint != keys::sha256(signature_value) {
-    return Err("the timestamp is for something else than this signature".into());
+    return Err("the timestamp is not for this signature".into());
   }
   if stamp.nonce.as_deref() != Some(ber::read(&ber::number(nonce))?.0.number()?) {
-    return Err("the timestamp does not answer this request".into());
+    return Err("the timestamp does not agree with this request".into());
   }
   if !core.intact() {
-    return Err("the timestamp's own signature does not fit".into());
+    return Err("the signature of the timestamp is not correct".into());
   }
   Ok(Token { der: token.to_der(), time: stamp.time })
 }
@@ -100,7 +100,7 @@ pub fn fetch(url: &str, signature_value: &[u8]) -> Res<Token> {
 fn post(url: &str, request: &[u8]) -> Res<Vec<u8>> {
   let url = url.trim();
   if !(url.starts_with("http://") || url.starts_with("https://")) {
-    return Err("the time authority's address must begin with http:// or https://".into());
+    return Err("the address of the timestamp authority must start with http:// or https://".into());
   }
   // Certificates of https authorities are checked the way the system checks them.
   // rustls marks its ring provider as deprecated because it has no post-quantum key exchange. It is used all
@@ -118,10 +118,10 @@ fn post(url: &str, request: &[u8]) -> Res<Vec<u8>> {
     .header("Content-Type", "application/timestamp-query")
     .header("Accept", "application/timestamp-reply")
     .send(request)
-    .map_err(|e| format!("the time authority could not be reached ({e})"))?;
+    .map_err(|e| format!("the program cannot connect to the timestamp authority ({e})"))?;
   let status = response.status().as_u16();
   if status != 200 {
-    return Err(format!("the time authority answered with an error (HTTP {status})"));
+    return Err(format!("the timestamp authority sent an error (HTTP {status})"));
   }
-  response.body_mut().with_config().limit(1 << 20).read_to_vec().map_err(|e| format!("the time authority's answer could not be read ({e})"))
+  response.body_mut().with_config().limit(1 << 20).read_to_vec().map_err(|e| format!("the program cannot read the answer of the timestamp authority ({e})"))
 }

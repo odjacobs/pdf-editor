@@ -44,7 +44,7 @@ pub async fn list_pdfs(files: State<'_, Files>, id: u32) -> Result<Vec<Picked>, 
 #[tauri::command]
 pub async fn parent_folder(files: State<'_, Files>, id: u32) -> Result<Picked, String> {
   let path = files.path(id)?;
-  let folder = path.parent().ok_or("That file is in no folder")?;
+  let folder = path.parent().ok_or("That file is not in a folder")?;
   Ok(files.add(folder.to_path_buf()))
 }
 

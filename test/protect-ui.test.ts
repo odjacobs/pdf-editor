@@ -73,11 +73,11 @@ describe("protection form", () => {
 
   it("checks confirmations, the permissions password and that the two differ", () => {
     expect(securityErrors(form({})).nothing).toBeTruthy();
-    expect(securityErrors(form({ requireOpen: true, openPassword: "a", openConfirm: "b" })).openConfirm).toContain("match");
+    expect(securityErrors(form({ requireOpen: true, openPassword: "a", openConfirm: "b" })).openConfirm).toContain("not the same");
     const restrict = { restrict: true, choices: { ...formFrom(info).choices, copy: false } };
     expect(securityErrors(form(restrict)).permissionsPassword).toBeTruthy();
     const same = { ...restrict, requireOpen: true, openPassword: "x", openConfirm: "x", permissionsPassword: "x", permissionsConfirm: "x" };
-    expect(securityErrors(form(same)).permissionsPassword).toContain("differ");
+    expect(securityErrors(form(same)).permissionsPassword).toContain("different from");
     expect(securityErrors(form({ ...same, permissionsPassword: "y", permissionsConfirm: "y" }))).toEqual({});
   });
 
@@ -108,7 +108,7 @@ describe("finding", () => {
   });
 
   it("says what is wrong with a regular expression", () => {
-    expect(regexError("(a")).toContain("not a complete regular expression");
+    expect(regexError("(a")).toContain("regular expression is not complete");
     expect(regexError("a*")).toContain("empty");
     expect(regexError("a+")).toBeNull();
   });
@@ -179,7 +179,7 @@ describe("dialogs", () => {
 
   it("has no controls without full access", () => {
     const html = security({ encrypted: true, method: "AES 256-bit", fullAccess: false });
-    expect(html).toContain("permissions password is needed");
+    expect(html).toContain("you must type the permissions password");
     expect(html).not.toContain("<input");
   });
 
@@ -208,6 +208,6 @@ describe("dialogs", () => {
   it("names every hidden kind and says when there is none", () => {
     for (const label of Object.values(HIDDEN_LABELS)) expect(label.name && label.about).toBeTruthy();
     const html = renderToStaticMarkup(createElement(HiddenInfoDialog, { open: true, items: [], onRemove: nothing, onClose: nothing }));
-    expect(html).toContain("Nothing hidden was found");
+    expect(html).toContain("The program found no hidden data");
   });
 });

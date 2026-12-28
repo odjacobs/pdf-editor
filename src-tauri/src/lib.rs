@@ -12,7 +12,7 @@ use platform::Platform;
 #[tauri::command]
 fn system_font(name: String) -> Result<tauri::ipc::Response, String> {
   if name.is_empty() || name.contains(['/', '\\', ':']) || name.contains("..") {
-    return Err("Invalid font name".into());
+    return Err("The font name is not correct".into());
   }
   platform::Current::system_font(&name).map(tauri::ipc::Response::new)
 }

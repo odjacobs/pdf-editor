@@ -29,17 +29,17 @@ export interface PermissionChoices {
 }
 
 export const PRINT_OPTIONS: { value: PrintChoice; label: string }[] = [
-  { value: "none", label: "Not allowed" },
+  { value: "none", label: "None" },
   { value: "low", label: "Low resolution only" },
   { value: "high", label: "High resolution" },
 ];
 
 export const CHANGE_OPTIONS: { value: ChangeChoice; label: string }[] = [
   { value: "none", label: "None" },
-  { value: "assemble", label: "Inserting, deleting and rotating pages" },
-  { value: "forms", label: "Filling in forms and signing" },
-  { value: "comments", label: "Commenting, filling in forms and signing" },
-  { value: "any", label: "Anything but extracting pages" },
+  { value: "assemble", label: "Insert, delete and rotate pages" },
+  { value: "forms", label: "Fill in forms and sign" },
+  { value: "comments", label: "Add comments, fill in forms and sign" },
+  { value: "any", label: "All changes, but not page extraction" },
 ];
 
 type ChangeFlags = Pick<Permissions, "edit" | "annotate" | "fillForms" | "assemble">;
@@ -102,9 +102,9 @@ export const ALL_ALLOWED: Permissions = permissionsFromChoices({
 export function passwordHint(password: string): string {
   const length = Array.from(password).length;
   if (!length) return "";
-  if (length < 8) return "Short: it could be guessed quickly. 12 characters or more is much better.";
+  if (length < 8) return "Short: a computer can guess it quickly. Use 12 characters or more.";
   if (length < 12) return "Fair length. 12 characters or more is better.";
-  return "Good length. Avoid names, dates and common phrases.";
+  return "Good length. Do not use names, dates or common phrases.";
 }
 
 export interface SecurityForm {
@@ -136,29 +136,29 @@ export type SecurityField = "openPassword" | "openConfirm" | "permissionsPasswor
 
 function confirmError(password: string, confirm: string): string | undefined {
   if (password === confirm) return undefined;
-  return confirm ? "The two passwords do not match" : "Type the password again to confirm it";
+  return confirm ? "The two passwords are not the same" : "Type the password again";
 }
 
 export function securityErrors(form: SecurityForm): Partial<Record<SecurityField, string>> {
   const errors: Partial<Record<SecurityField, string>> = {};
   const restricted = form.restrict && isRestricted(permissionsFromChoices(form.choices));
   if (form.requireOpen) {
-    if (!form.openPassword) errors.openPassword = "Enter the password needed to open the document";
+    if (!form.openPassword) errors.openPassword = "Type a password to open the document";
     const confirm = confirmError(form.openPassword, form.openConfirm);
     if (confirm) errors.openConfirm = confirm;
   }
   if (form.restrict) {
-    if (restricted && !form.permissionsPassword) errors.permissionsPassword = "Enter a permissions password";
+    if (restricted && !form.permissionsPassword) errors.permissionsPassword = "Type a permissions password";
     else if (form.requireOpen && form.openPassword && form.openPassword === form.permissionsPassword) {
-      errors.permissionsPassword = "This must differ from the password that opens the document";
+      errors.permissionsPassword = "Use a password that is different from the open password";
     }
     const confirm = confirmError(form.permissionsPassword, form.permissionsConfirm);
     if (confirm) errors.permissionsConfirm = confirm;
   }
   if (!form.requireOpen && !(form.restrict && (restricted || form.permissionsPassword))) {
     errors.nothing = form.restrict
-      ? "Nothing is restricted: every permission is allowed."
-      : "Choose a password to open, or what to restrict.";
+      ? "There are no limits. Users can do all tasks."
+      : "Set a password to open, or a limit.";
   }
   return errors;
 }
@@ -179,7 +179,7 @@ export type SimpleKind = "email" | "phone" | "ssn" | "card" | "date";
 export const SIMPLE_PATTERNS: { kind: SimpleKind; label: string }[] = [
   { kind: "email", label: "Email addresses" },
   { kind: "phone", label: "Phone numbers" },
-  { kind: "ssn", label: "US social security numbers" },
+  { kind: "ssn", label: "US Social Security numbers" },
   { kind: "card", label: "Payment card numbers" },
   { kind: "date", label: "Dates" },
 ];
@@ -195,25 +195,25 @@ export interface FindForm {
 
 /** What is wrong with a regular expression, in words; null when it can be used. */
 export function regexError(source: string): string | null {
-  if (!source) return "Enter a regular expression";
+  if (!source) return "Type a regular expression";
   let compiled: RegExp;
   try {
     compiled = new RegExp(source);
   } catch (error) {
     const reason = String(error instanceof Error ? error.message : error).split(": ").pop();
-    return `This is not a complete regular expression (${reason})`;
+    return `The regular expression is not complete (${reason})`;
   }
-  return compiled.test("") ? "This also matches empty text, so it cannot mark anything useful" : null;
+  return compiled.test("") ? "This expression also matches empty text. It cannot mark useful text." : null;
 }
 
 export function patternsFrom(form: FindForm): RedactPattern[] | { error: string } {
   if (form.mode === "words") {
     const lines = [...new Set(form.words.split(/\r?\n/).map((l) => l.trim()).filter(Boolean))];
-    if (!lines.length) return { error: "Enter at least one word or phrase" };
+    if (!lines.length) return { error: "Type at least one word or phrase" };
     return lines.map((text) => ({ kind: "text", text, matchCase: form.matchCase, wholeWord: form.wholeWord }));
   }
   if (form.mode === "patterns") {
-    if (!form.kinds.length) return { error: "Choose at least one kind of thing to look for" };
+    if (!form.kinds.length) return { error: "Select at least one type of information" };
     return SIMPLE_PATTERNS.filter((p) => form.kinds.includes(p.kind)).map((p) => ({ kind: p.kind }));
   }
   const error = regexError(form.regex);
@@ -332,42 +332,42 @@ export function overlayText(look: RedactLook, width: number, height: number, siz
 // ---- Hidden information ----------------------------------------------------
 
 export const HIDDEN_LABELS: Record<HiddenKind, { name: string; about: string; caution?: string }> = {
-  metadata: { name: "Document details", about: "Title, author, subject, keywords, dates and the program that made the file." },
-  attachments: { name: "Attached files", about: "Files carried inside the document." },
+  metadata: { name: "Document properties", about: "Title, author, subject, keywords, dates and the program that created the file." },
+  attachments: { name: "Attachments", about: "Files that are inside the document." },
   bookmarks: {
     name: "Bookmarks",
-    about: "The outline in the side panel, whose titles can repeat words from the pages.",
-    caution: "Removing bookmarks takes away that way of moving around the document.",
+    about: "The bookmarks in the side panel. Their titles can repeat words from the pages.",
+    caution: "If you remove the bookmarks, you cannot use them to move through the document.",
   },
-  comments: { name: "Comments and markup", about: "Notes, highlights, drawings and replies, with their authors' names." },
+  comments: { name: "Comments", about: "Text comments, highlights, drawings and replies, with the names of their authors." },
   formFields: {
     name: "Form fields",
-    about: "Fields that can be filled in, with their values and settings.",
-    caution: "Form fields will be flattened: what they show stays on the page, and they can no longer be filled in.",
+    about: "Fields that you can fill in, with their values and settings.",
+    caution: "The program will flatten the form fields. Their content stays on the page, but you cannot fill them in.",
   },
   hiddenText: {
     name: "Hidden text",
-    about: "Text that is in the file but not shown: invisible, or outside the page.",
-    caution: "A scanned document is searched through its hidden text. Removing it makes the document unsearchable.",
+    about: "Text that is in the file but does not show: invisible text, or text outside the page.",
+    caution: "Search in a scanned document uses its hidden text. If you remove this text, you cannot search the document.",
   },
   hiddenLayers: {
     name: "Hidden layers",
-    about: "Content on layers that are switched off. Layers can no longer be switched afterwards.",
+    about: "Content on layers that are turned off. After the removal, you cannot turn layers on or off.",
   },
   scripts: {
     name: "Scripts and actions",
-    about: "JavaScript and other actions that run by themselves.",
-    caution: "Scripts include form calculations and checks, which will stop working.",
+    about: "JavaScript and other actions that run automatically.",
+    caution: "Scripts include form calculations and validations. These will not operate after the removal.",
   },
   links: {
     name: "Links",
-    about: "Places to click that lead to other pages or to addresses.",
-    caution: "Removing links takes away that way of moving around the document.",
+    about: "Areas that you click to go to other pages or to addresses.",
+    caution: "If you remove the links, you cannot use them to move through the document.",
   },
-  thumbnails: { name: "Page thumbnails", about: "Small pictures of the pages stored in the file, which may show old content." },
+  thumbnails: { name: "Page thumbnails", about: "Small images of the pages in the file. They can show old content." },
   leftovers: {
-    name: "Leftover data",
-    about: "Earlier versions kept inside the file, objects no longer used, and private data of the programs that made it.",
+    name: "Unused data",
+    about: "Earlier versions inside the file, unused objects, and private data of the programs that created it.",
   },
 };
 

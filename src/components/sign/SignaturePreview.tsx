@@ -31,7 +31,7 @@ export function SignaturePreview({ look, name, date, reason, location }: Signatu
   return (
     <figure className="sign-preview">
       <div className="sign-preview-box">
-        {url && <img src={url} alt="Your signature picture" />}
+        {url && <img src={url} alt="Your signature image" />}
         {lines.length > 0 && (
           <div className="sign-preview-text">
             {lines.map((line, i) => (
@@ -39,9 +39,9 @@ export function SignaturePreview({ look, name, date, reason, location }: Signatu
             ))}
           </div>
         )}
-        {!url && !lines.length && <span>Nothing to show</span>}
+        {!url && !lines.length && <span>No content</span>}
       </div>
-      <figcaption>Approximate preview. The layout on the page may differ.</figcaption>
+      <figcaption>Approximate preview. The layout on the page can be different.</figcaption>
     </figure>
   );
 }

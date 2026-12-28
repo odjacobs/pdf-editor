@@ -72,7 +72,7 @@ export interface ApplyOptions {
   lineArt?: "touched" | "covered" | "keep";
 }
 
-const GONE = "That redaction mark no longer exists.";
+const GONE = "That redaction mark does not exist now.";
 const OVERLAY_MIN = 4;
 const OVERLAY_MAX = 12;
 
@@ -196,7 +196,7 @@ const rectQuad = ([x0, y0, x1, y1]: readonly number[]): Quad => [x0, y1, x1, y1,
 function checkColor(color: unknown, what: string): asserts color is Rgb {
   need(
     Array.isArray(color) && color.length === 3 && color.every((c) => typeof c === "number" && c >= 0 && c <= 1),
-    `The ${what} needs red, green and blue values between 0 and 1.`,
+    `The ${what} must have red, green and blue values between 0 and 1.`,
   );
 }
 
@@ -237,13 +237,13 @@ function winAnsi(ch: string): number {
 const oneLine = (text: string) => text.replace(/\s+/g, " ").trim();
 
 function checkLook(look: RedactLook): RedactLook {
-  if (look.fill !== null) checkColor(look.fill, "fill colour");
-  checkColor(look.overlayColor, "overlay colour");
+  if (look.fill !== null) checkColor(look.fill, "fill color");
+  checkColor(look.overlayColor, "overlay color");
   need(typeof look.overlay === "string", "The overlay text must be text.");
   for (const ch of oneLine(look.overlay)) {
     need(
       winAnsi(ch) !== 0,
-      `The character "${ch}" (U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}) cannot be written in overlay text.`,
+      `Overlay text cannot contain the character "${ch}" (U+${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}).`,
     );
   }
   return {
@@ -255,12 +255,12 @@ function checkLook(look: RedactLook): RedactLook {
 }
 
 function checkQuads(quads: Quad[], geo: Geometry): void {
-  need(Array.isArray(quads) && quads.length > 0, "A redaction mark needs an area on the page.");
+  need(Array.isArray(quads) && quads.length > 0, "A redaction mark must have an area on the page.");
   for (const quad of quads) {
     need(Array.isArray(quad) && quad.length === 8 && quad.every(Number.isFinite), "That is not an area on the page.");
     const r = ring(quad);
     const area = Math.abs(r.reduce((sum, [x, y], i) => sum + x * r[(i + 1) % 4][1] - r[(i + 1) % 4][0] * y, 0)) / 2;
-    need(area > 0.01, "A redaction mark needs an area on the page.");
+    need(area > 0.01, "A redaction mark must have an area on the page.");
     const [x0, y0, x1, y1] = boundsOf([quad]);
     need(x1 > 0 && y1 > 0 && x0 < geo.width && y0 < geo.height, "That area is not on the page.");
   }
@@ -431,7 +431,7 @@ export function updateMark(doc: Doc, page: number, id: number, patch: { quads?: 
     checkQuads(patch.quads, geo);
     quads = patch.quads.map((q) => mapQuad(q, geo.toPdf));
   }
-  need(quads.length > 0, "That redaction mark has no area; give it one.");
+  need(quads.length > 0, "That redaction mark has no area. Give it an area.");
   writeMark(doc, annot, quads, look);
   // A rollover appearance from another program would show the mark as it was.
   annot.delete("RO");
@@ -725,7 +725,7 @@ function matcher(pattern: RedactPattern): Matcher {
   switch (pattern.kind) {
     case "text": {
       const words = typeof pattern.text === "string" ? pattern.text.trim().split(/\s+/).filter(Boolean) : [];
-      need(words.length > 0, "Type the text to look for.");
+      need(words.length > 0, "Type the text to find.");
       // Any run of spaces (or a line break) stands for the spaces typed.
       let source = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("\\s+");
       if (pattern.wholeWord) source = `(?<![\\p{L}\\p{N}_])${source}(?![\\p{L}\\p{N}_])`;
@@ -734,7 +734,7 @@ function matcher(pattern: RedactPattern): Matcher {
       return { inLine: run, across: run };
     }
     case "regex": {
-      need(typeof pattern.source === "string" && pattern.source.length > 0, "Type the regular expression to look for.");
+      need(typeof pattern.source === "string" && pattern.source.length > 0, "Type the regular expression to find.");
       const flags = pattern.matchCase ? "g" : "gi";
       let regex: RegExp;
       try {
@@ -745,7 +745,7 @@ function matcher(pattern: RedactPattern): Matcher {
           regex = new RegExp(pattern.source, flags);
         } catch (error) {
           const why = error instanceof Error ? error.message.replace(/^Invalid regular expression: /, "") : "";
-          throw new Error(`That is not a regular expression that can be used${why ? ": " + why : "."}`);
+          throw new Error(`The program cannot use this regular expression${why ? ": " + why : "."}`);
         }
       }
       const run = (text: string) => all(text, regex);
@@ -758,7 +758,7 @@ function matcher(pattern: RedactPattern): Matcher {
     case "date":
       return { inLine: BUILT_IN[pattern.kind], across: null };
     default:
-      throw new Error("That is not a kind of thing that can be looked for.");
+      throw new Error("The program cannot find that type of information.");
   }
 }
 
@@ -1237,7 +1237,7 @@ function redactUnder(doc: Doc, pageIndex: number, quads: Quad[], image: number, 
   for (let i = annots.length - 1; i >= 0; i--) {
     if (!sameRef(annots.get(i), mark)) continue;
     annots.delete(i);
-    throw new Error(`Page ${pageIndex + 1} could not be redacted: it is open elsewhere. Nothing on it can be relied on as removed.`);
+    throw new Error(`The program cannot redact page ${pageIndex + 1}, because the page is open in a different location. Content of this page can still be in the file.`);
   }
 }
 
@@ -1267,7 +1267,7 @@ export function apply(doc: Doc, pages?: number[], options: ApplyOptions = {}): A
   const wanted = pages ? [...new Set(pages)].sort((a, b) => a - b) : Array.from({ length: count }, (_, i) => i);
   for (const page of wanted) checkPage(doc, page);
   const choice = options.lineArt ?? "touched";
-  need(Object.hasOwn(LINE_ART, choice), "Line art can be removed where touched, removed where covered, or kept.");
+  need(Object.hasOwn(LINE_ART, choice), "For line art, the program can remove the touched parts, remove the covered parts, or keep all parts.");
   const lineArt = LINE_ART[choice];
 
   const result: AppliedRedaction = { applied: 0, pages: [], alsoRemoved: { comments: 0, links: 0, fields: 0 }, areas: [] };
@@ -1304,7 +1304,7 @@ export function apply(doc: Doc, pages?: number[], options: ApplyOptions = {}): A
     redactUnder(doc, pageIndex, fitted, IMAGE_NONE, LINE_ART.keep, TEXT_REMOVE);
     redactUnder(doc, pageIndex, areas.map((area) => area.quad), IMAGE_PIXELS, lineArt, TEXT_NONE);
     const still = textInside(readLines(doc, pageIndex), areas.map((area) => area.shown));
-    need(!still, `Page ${pageIndex + 1} could not be redacted: text is still under a mark. Nothing on it can be relied on as removed.`);
+    need(!still, `The program cannot redact page ${pageIndex + 1}, because text is still below a mark. Content of this page can still be in the file.`);
 
     const drawn: string[] = [];
     for (const area of areas) {

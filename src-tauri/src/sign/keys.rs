@@ -124,7 +124,7 @@ impl MemoryKey {
         }
       },
     };
-    let key = rsa::PrivateKey::new(&mut getrandom::SysRng, bits).map_err(|e| format!("The key could not be made: {e}"))?;
+    let key = rsa::PrivateKey::new(&mut getrandom::SysRng, bits).map_err(|e| format!("The program cannot create the key: {e}"))?;
     Ok(MemoryKey::Rsa(Box::new(key)))
   }
 
@@ -136,7 +136,7 @@ impl MemoryKey {
     if let Ok(key) = p256::ecdsa::SigningKey::from_pkcs8_der(der) {
       return Ok(MemoryKey::P256(key));
     }
-    Err("its private key is of a kind this version cannot sign with (RSA and P-256 keys can be used)".into())
+    Err("this version cannot sign with its type of private key (you can use RSA and P-256 keys)".into())
   }
 
   pub fn to_pkcs8(&self) -> Res<Zeroizing<Vec<u8>>> {
@@ -144,7 +144,7 @@ impl MemoryKey {
       MemoryKey::Rsa(key) => key.to_pkcs8_der(),
       MemoryKey::P256(key) => key.to_pkcs8_der(),
     };
-    document.map(|document| Zeroizing::new(document.as_bytes().to_vec())).map_err(|e| format!("The key could not be written: {e}"))
+    document.map(|document| Zeroizing::new(document.as_bytes().to_vec())).map_err(|e| format!("The program cannot write the key: {e}"))
   }
 
   /// The public half, as certificates carry it (SubjectPublicKeyInfo).
@@ -153,7 +153,7 @@ impl MemoryKey {
       MemoryKey::Rsa(key) => key.to_public_key().to_public_key_der(),
       MemoryKey::P256(key) => key.verifying_key().to_public_key_der(),
     };
-    document.map(|document| document.as_bytes().to_vec()).map_err(|e| format!("The key could not be written: {e}"))
+    document.map(|document| document.as_bytes().to_vec()).map_err(|e| format!("The program cannot write the key: {e}"))
   }
 }
 
@@ -167,9 +167,9 @@ impl Signer for MemoryKey {
 
   fn sign_sha256(&self, digest: &[u8; 32]) -> Result<Vec<u8>, String> {
     match self {
-      MemoryKey::Rsa(key) => key.pkcs1v15_sign_prehash::<Sha256>(digest).map_err(|e| format!("Signing failed: {e}")),
+      MemoryKey::Rsa(key) => key.pkcs1v15_sign_prehash::<Sha256>(digest).map_err(|e| format!("The program cannot sign: {e}")),
       MemoryKey::P256(key) => {
-        let signature: p256::ecdsa::Signature = key.sign_prehash(digest).map_err(|e| format!("Signing failed: {e}"))?;
+        let signature: p256::ecdsa::Signature = key.sign_prehash(digest).map_err(|e| format!("The program cannot sign: {e}"))?;
         Ok(ecdsa_to_der(&signature.to_bytes()))
       }
     }
@@ -208,7 +208,7 @@ pub enum PublicKey {
 impl PublicKey {
   /// From a certificate's SubjectPublicKeyInfo.
   pub fn read(spki: &[u8]) -> Res<PublicKey> {
-    let unsupported = |what: &str| format!("it uses a kind of key this version cannot check ({what})");
+    let unsupported = |what: &str| format!("it uses a type of key that this version cannot examine ({what})");
     let parts = ber::read(spki)?.0.inside(ber::SEQUENCE)?;
     let [algorithm, key] = parts.as_slice() else { return Err("its key is damaged".into()) };
     let algorithm = algorithm.inside(ber::SEQUENCE)?;
@@ -217,7 +217,7 @@ impl PublicKey {
     match id.as_str() {
       RSA | RSA_PSS => rsa::PublicKey::from_pkcs1_der(key).map(PublicKey::Rsa).map_err(|_| unsupported("an RSA key that is too short, too long or damaged")),
       EC_KEY => {
-        let curve = algorithm.get(1).ok_or("its key is damaged")?.oid().map_err(|_| unsupported("an elliptic curve given by its numbers"))?;
+        let curve = algorithm.get(1).ok_or("its key is damaged")?.oid().map_err(|_| unsupported("an elliptic curve with custom values"))?;
         match curve.as_str() {
           P256 => p256::ecdsa::VerifyingKey::from_sec1_bytes(key).map(PublicKey::P256).map_err(|_| "its key is damaged".to_string()),
           P384 => p384::ecdsa::VerifyingKey::from_sec1_bytes(key).map(PublicKey::P384).map_err(|_| "its key is damaged".to_string()),
@@ -253,7 +253,7 @@ enum Scheme {
 /// Which way of signing an algorithm identifier names. 'usual' is the
 /// digest to use when the identifier names none (plain "RSA").
 fn scheme(oid: &str, parameters: Option<&[u8]>, usual: Option<Hash>) -> Res<Scheme> {
-  let unsupported = || format!("it is signed in a way this version cannot check ({oid})");
+  let unsupported = || format!("this version cannot examine its signature method ({oid})");
   let usual = || usual.ok_or_else(unsupported);
   Ok(match oid {
     RSA => Scheme::Pkcs1(usual()?),
@@ -309,7 +309,7 @@ pub struct Made {
 pub fn verify(spki: &[u8], algorithm: &str, parameters: Option<&[u8]>, usual: Option<Hash>, digest_of: &dyn Fn(Hash) -> Res<Vec<u8>>, signature: &[u8]) -> Res<(Made, bool)> {
   let key = PublicKey::read(spki)?;
   let scheme = scheme(algorithm, parameters, usual)?;
-  let mismatch = || "its key and the way it is signed do not go together".to_string();
+  let mismatch = || "its key and its signature method do not agree".to_string();
   let (hash, fits, words) = match (&key, scheme) {
     (PublicKey::Rsa(key), Scheme::Pkcs1(hash)) => {
       let digest = digest_of(hash)?;

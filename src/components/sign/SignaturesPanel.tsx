@@ -14,7 +14,7 @@ export function StatusIcon({ level }: { level: Level }) {
   return <Icon className={`sign-icon sign-${level}`} size={18} aria-hidden />;
 }
 
-const CANNOT_CHECK: Verdict = { level: "unknown", headline: "Validity cannot be checked here", detail: "" };
+const CANNOT_CHECK: Verdict = { level: "unknown", headline: "The program cannot validate signatures here", detail: "" };
 
 export interface SignaturesPanelProps {
   /** Null while the document is being read. */
@@ -41,7 +41,7 @@ export function SignaturesPanel(props: SignaturesPanelProps) {
   if (!signatures) {
     return (
       <p className="panel-note" role="status">
-        Loading signatures…
+        The program reads the signatures.
       </p>
     );
   }
@@ -82,7 +82,7 @@ export function SignaturesPanel(props: SignaturesPanelProps) {
           <div className="sign-banner">
             <StatusIcon level={overall.level} />
             <strong role="status">{overall.headline}</strong>
-            <Button label="Check again" size="sm" isDisabled={!canCheck || checking} onClick={onCheckAll} />
+            <Button label="Validate again" size="sm" isDisabled={!canCheck || checking} onClick={onCheckAll} />
           </div>
           <ul ref={list} className="sign-list" aria-label="Signatures">
             {signatures.map((s, i) => {

@@ -82,7 +82,7 @@ pub fn check_cms(contents: &[u8], covered: Option<Covered>) -> Res<Core> {
     None => Vec::new(),
   };
   let signers = rest.last().filter(|node| node.tag == ber::SET).ok_or_else(damaged)?.children()?;
-  let fields = signers.first().ok_or("it names no signer")?.inside(ber::SEQUENCE)?;
+  let fields = signers.first().ok_or("it does not name a signer")?.inside(ber::SEQUENCE)?;
   let [_version, who, digest_algorithm, rest @ ..] = fields.as_slice() else { return Err(damaged()) };
   let (signed, rest) = match rest.first() {
     Some(node) if node.tag == 0xa0 => (Some(node), &rest[1..]),
@@ -108,7 +108,7 @@ pub fn check_cms(contents: &[u8], covered: Option<Covered>) -> Res<Core> {
   let signer = signer.ok_or("the signer's certificate is not in the signature")?.clone();
 
   let digest_id = digest_algorithm.inside(ber::SEQUENCE)?.first().ok_or_else(damaged)?.oid()?;
-  let hash = Hash::from_oid(&digest_id).ok_or_else(|| format!("it uses a digest this version cannot check ({digest_id})"))?;
+  let hash = Hash::from_oid(&digest_id).ok_or_else(|| format!("it uses a digest that this version cannot examine ({digest_id})"))?;
   // Digests of the content, kept: reading a large document twice costs time.
   let kept: RefCell<HashMap<Hash, Vec<u8>>> = RefCell::default();
   let of_content = |hash: Hash| -> Res<Vec<u8>> {
@@ -118,7 +118,7 @@ pub fn check_cms(contents: &[u8], covered: Option<Covered>) -> Res<Core> {
     let digest = match (&inside, covered) {
       (Some(content), _) => hash.digest(content),
       (None, Some(covered)) => covered(hash)?,
-      (None, None) => return Err("it does not carry what it signs".into()),
+      (None, None) => return Err("it does not contain the signed content".into()),
     };
     kept.borrow_mut().insert(hash, digest.clone());
     Ok(digest)
@@ -132,7 +132,7 @@ pub fn check_cms(contents: &[u8], covered: Option<Covered>) -> Res<Core> {
   let (digest_fits, made, signature_fits) = match signed {
     Some(signed) => {
       let signed_attributes = attributes(signed)?;
-      let stated = first(&signed_attributes, cms::MESSAGE_DIGEST).ok_or("it does not state the digest of what it signs")?;
+      let stated = first(&signed_attributes, cms::MESSAGE_DIGEST).ok_or("it does not give the digest of the signed content")?;
       let digest_fits = ber::read(stated)?.0.octet_string()? == of_content(hash)?;
       // What was signed is these attributes as a set, byte for byte as they are in the signature.
       let mut as_set = signed.to_der();
@@ -145,12 +145,12 @@ pub fn check_cms(contents: &[u8], covered: Option<Covered>) -> Res<Core> {
         && !same
       {
         fits = false;
-        notes.push("The signature names another certificate than the one it was made with.".into());
+        notes.push("The signature names a certificate that is different from the certificate that signed it.".into());
       }
       // And the kind of content it says it signs must be the kind it comes with.
       if first(&signed_attributes, cms::CONTENT_TYPE).is_none_or(|stated| ber::read(stated).ok().and_then(|(kind, _)| kind.oid().ok()).as_deref() != Some(content_type.as_str())) {
         fits = false;
-        notes.push("The signature is about another kind of content than the one it comes with.".into());
+        notes.push("The signature identifies a type of content that is different from its content.".into());
       }
       claimed = first(&signed_attributes, cms::SIGNING_TIME).and_then(|value| time::from_asn1(&ber::read(value).ok()?.0));
       (digest_fits, made, fits)
@@ -162,13 +162,13 @@ pub fn check_cms(contents: &[u8], covered: Option<Covered>) -> Res<Core> {
     }
   };
   if hash == Hash::Sha1 || made.hash == Hash::Sha1 {
-    notes.push("The signature uses SHA-1, which is weak: it no longer proves that the document is unchanged.".into());
+    notes.push("The signature uses SHA-1, which is weak. It does not prove that the document did not change.".into());
   }
   if let Some(bits) = made.rsa_bits.filter(|bits| *bits < 2048) {
-    notes.push(format!("The signer's RSA key is {bits} bits long, which is weak today."));
+    notes.push(format!("The signer's RSA key has {bits} bits. This is weak by current standards."));
   }
   if signers.len() > 1 {
-    notes.push(format!("The signature has {} signers; only the first was checked.", signers.len()));
+    notes.push(format!("The signature has {} signers. The program examined only the first signer.", signers.len()));
   }
   Ok(Core { digest_fits, signature_fits, words: made.words, signer, certificates, value, claimed, token: first(&unsigned, cms::TIMESTAMP_TOKEN).cloned(), content_type, content: inside, notes })
 }
@@ -194,7 +194,7 @@ fn chain(leaf: &Cert, pool: &[Cert], notes: &mut Vec<String>) -> Vec<Cert> {
     let top = chain.last().unwrap();
     if top.self_issued() {
       if top.signed_by(top) == Some(false) {
-        notes.push(format!("{}'s certificate claims to be its own issuer, but its signature does not fit.", top.name()));
+        notes.push(format!("{}'s certificate shows itself as its issuer, but its signature is not correct.", top.name()));
       }
       break;
     }
@@ -204,16 +204,16 @@ fn chain(leaf: &Cert, pool: &[Cert], notes: &mut Vec<String>) -> Vec<Cert> {
     // be checked here, which is said and left to the trust store to judge.
     let issuer = candidates.iter().find(|cert| top.signed_by(cert) == Some(true)).or_else(|| {
       let unchecked = candidates.iter().find(|cert| top.signed_by(cert).is_none())?;
-      notes.push(format!("{}'s certificate is signed in a way this version cannot check, so its link to {} was not checked here.", top.name(), unchecked.name()));
+      notes.push(format!("This version cannot examine the signature method of {}'s certificate. It did not examine the link to {}.", top.name(), unchecked.name()));
       Some(unchecked)
     });
     match issuer {
       Some(issuer) => chain.push((*issuer).clone()),
       None => {
         if !candidates.is_empty() {
-          notes.push(format!("{}'s certificate is not signed by the certificate that the signature gives as its issuer.", top.name()));
+          notes.push(format!("The issuer certificate in the signature did not sign {}'s certificate.", top.name()));
         } else if !named.is_empty() {
-          notes.push(format!("{}'s certificate names as its issuer a certificate that may not issue certificates.", top.name()));
+          notes.push(format!("{}'s certificate names an issuer certificate that cannot issue certificates.", top.name()));
         }
         break;
       }
@@ -222,17 +222,17 @@ fn chain(leaf: &Cert, pool: &[Cert], notes: &mut Vec<String>) -> Vec<Cert> {
   chain
 }
 
-const NO_REVOCATION: &str = "Revocation was not checked: this version cannot tell whether a certificate was withdrawn by its issuer.";
+const NO_REVOCATION: &str = "The program did not examine revocation. This version cannot tell if the issuer revoked a certificate.";
 
 /// Whether the chain was valid at the time and leads somewhere trusted.
 fn judge(chain: &[Cert], at: i64, basis: &str, store: &dyn TrustStore) -> (Trust, String) {
   let when = format!("on {} ({basis})", time::day(at));
   if let Some(cert) = chain.iter().find(|cert| !cert.valid_at(at)) {
-    let detail = format!("{}'s certificate was not valid {when}: it is valid from {} to {}. {NO_REVOCATION}", cert.name(), time::day(cert.not_before), time::day(cert.not_after));
+    let detail = format!("{}'s certificate was not valid {when}. It is valid from {} to {}. {NO_REVOCATION}", cert.name(), time::day(cert.not_before), time::day(cert.not_after));
     return (Trust::Expired, detail);
   }
   let answer = store.check(&chain.iter().map(|cert| cert.der.clone()).collect::<Vec<_>>(), at);
-  (answer.trust, format!("{} Checked as it stood {when}. {NO_REVOCATION}", answer.detail))
+  (answer.trust, format!("{} The program examined the certificate {when}. {NO_REVOCATION}", answer.detail))
 }
 
 /// Check one signature of a document. 'covered' gives the digest of the
@@ -245,8 +245,8 @@ pub fn verify(covered: Covered, contents: &[u8], sub_filter: &str, stated: Optio
   let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| checked(covered, contents, sub_filter, stated, store, now)));
   match outcome {
     Ok(Ok(check)) => check,
-    Ok(Err(why)) => SignatureCheck::unreadable(format!("The signature could not be read: {why}.")),
-    Err(_) => SignatureCheck::unreadable("The signature could not be read: it is damaged.".into()),
+    Ok(Err(why)) => SignatureCheck::unreadable(format!("The program cannot read the signature: {why}.")),
+    Err(_) => SignatureCheck::unreadable("The program cannot read the signature: it is damaged.".into()),
   }
 }
 
@@ -255,7 +255,7 @@ fn checked(covered: Covered, contents: &[u8], sub_filter: &str, stated: Option<i
     "adbe.pkcs7.detached" | "ETSI.CAdES.detached" => {
       let core = check_cms(contents, Some(covered))?;
       if core.content.is_some() {
-        return Err("it carries its own content, where a signature of this kind signs the document's bytes".into());
+        return Err("it contains its own content, but a signature of this type must sign the bytes of the document".into());
       }
       core
     }
@@ -264,14 +264,14 @@ fn checked(covered: Covered, contents: &[u8], sub_filter: &str, stated: Option<i
       let mut core = check_cms(contents, None)?;
       core.digest_fits = core.digest_fits && core.content.as_ref() == Some(&covered(Hash::Sha1)?);
       if !core.notes.iter().any(|note| note.contains("SHA-1")) {
-        core.notes.push("The signature is tied to the document by SHA-1, which is weak: it no longer proves that the document is unchanged.".into());
+        core.notes.push("The signature uses SHA-1 to connect to the document, which is weak. It does not prove that the document did not change.".into());
       }
       core
     }
     // A timestamp over the whole document.
     "ETSI.RFC3161" => check_cms(contents, None)?,
-    "adbe.x509.rsa_sha1" => return Err("it is of an old kind (adbe.x509.rsa_sha1) that this version does not check".into()),
-    other => return Err(format!("it is of a kind ({other}) that this version does not check")),
+    "adbe.x509.rsa_sha1" => return Err("it has an old type (adbe.x509.rsa_sha1) that this version does not examine".into()),
+    other => return Err(format!("it has a type ({other}) that this version does not examine")),
   };
   let mut notes = std::mem::take(&mut core.notes);
   let mut timestamp = None;
@@ -279,7 +279,7 @@ fn checked(covered: Covered, contents: &[u8], sub_filter: &str, stated: Option<i
 
   if sub_filter == "ETSI.RFC3161" {
     let stamp = core.content.as_ref().filter(|_| core.content_type == tsp::TST_INFO).ok_or("it is not a timestamp").and_then(|content| tsp::Stamp::parse(content).map_err(|_| "its timestamp is damaged"))?;
-    let hash = stamp.hash.ok_or("its timestamp uses a digest this version cannot check")?;
+    let hash = stamp.hash.ok_or("its timestamp uses a digest that this version cannot examine")?;
     core.digest_fits = core.digest_fits && stamp.imprint == covered(hash)?;
     timestamp = Some(TimestampInfo { time: time::iso(stamp.time), authority: core.signer.name(), intact: core.intact() });
     proven = core.intact().then_some(stamp.time);
@@ -293,15 +293,15 @@ fn checked(covered: Covered, contents: &[u8], sub_filter: &str, stated: Option<i
           proven = Some(stamp.time);
           let mut ignored = Vec::new();
           let above = chain(&inner.signer, &inner.certificates, &mut ignored);
-          let (trust, detail) = judge(&above, stamp.time, "the timestamp's time", store);
+          let (trust, detail) = judge(&above, stamp.time, "the time of the timestamp", store);
           if trust != Trust::Trusted {
-            notes.push(format!("The time authority's own certificate was not found to be trusted, so the timestamp's time rests on an authority this computer does not know. {detail}"));
+            notes.push(format!("This computer does not trust the certificate of the timestamp authority. Thus the time of the timestamp comes from an unknown authority. {detail}"));
           }
         } else {
-          notes.push("The signature has a timestamp, but the timestamp does not fit the signature or was changed; its time was not used.".into());
+          notes.push("The signature has a timestamp, but the timestamp does not agree with the signature, or it changed. The program did not use its time.".into());
         }
       }
-      Err(why) => notes.push(format!("The signature has a timestamp that could not be read: {why}.")),
+      Err(why) => notes.push(format!("The program cannot read the timestamp of the signature: {why}.")),
     }
   }
 
@@ -309,15 +309,15 @@ fn checked(covered: Covered, contents: &[u8], sub_filter: &str, stated: Option<i
   let claimed = core.claimed.or(stated);
   let (at, basis) = match (proven, claimed) {
     (Some(at), _) => (at, "the time of its timestamp"),
-    (None, Some(at)) => (at, "the time the signer's computer gave, which is not proven"),
-    (None, None) => (now, "today, as the signature gives no time"),
+    (None, Some(at)) => (at, "the time from the signer's computer, which is not proven"),
+    (None, None) => (now, "today, because the signature gives no time"),
   };
   let above = chain(&core.signer, &core.certificates, &mut notes);
   let (trust, trust_detail) = judge(&above, at, basis, store);
   if !core.digest_fits {
-    notes.insert(0, "The document was changed after it was signed: the signed bytes are not as they were.".into());
+    notes.insert(0, "The document changed after the signature. The signed bytes are different now.".into());
   } else if !core.signature_fits {
-    notes.insert(0, "The signature itself does not fit the signer's certificate: it was changed or was not made with this certificate's key.".into());
+    notes.insert(0, "The signature does not agree with the signer's certificate. It changed, or the key of this certificate did not create it.".into());
   }
   Ok(SignatureCheck {
     intact: core.intact(),

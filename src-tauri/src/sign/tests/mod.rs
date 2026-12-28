@@ -150,8 +150,8 @@ fn round_trip(kind: NewKey, words: &str) {
   assert!(check.intact);
   assert_eq!(check.algorithm, words);
   assert_eq!(check.trust, Trust::Untrusted);
-  assert!(check.trust_detail.contains("Revocation was not checked"), "{}", check.trust_detail);
-  assert!(check.trust_detail.contains("today, as the signature gives no time"), "{}", check.trust_detail);
+  assert!(check.trust_detail.contains("did not examine revocation"), "{}", check.trust_detail);
+  assert!(check.trust_detail.contains("today, because the signature gives no time"), "{}", check.trust_detail);
   assert_eq!(check.chain.len(), 1);
   assert_eq!(check.chain[0].subject, "CN=Ada Lovelace, O=Test Works, C=GB");
   assert_eq!(check.chain[0].fingerprint, super::hex(&keys::sha256(&signer.cert.der)));
@@ -164,7 +164,7 @@ fn round_trip(kind: NewKey, words: &str) {
   let knows = Roots(vec![signer.cert.der.clone()]);
   let check = document.check(&contents, CADES, None, &knows);
   assert_eq!((check.intact, check.trust), (true, Trust::Trusted));
-  assert!(check.trust_detail.contains("Revocation was not checked"));
+  assert!(check.trust_detail.contains("did not examine revocation"));
 
   // The signature itself changed: one byte of the signature value, which is the last thing in it.
   let mut spoiled = trimmed(&contents);
@@ -173,11 +173,11 @@ fn round_trip(kind: NewKey, words: &str) {
   let check = document.check(&spoiled, CADES, None, &nobody);
   assert!(!check.intact);
   assert_eq!(check.error, None);
-  assert!(check.notes[0].contains("does not fit the signer's certificate"), "{:?}", check.notes);
+  assert!(check.notes[0].contains("does not agree with the signer's certificate"), "{:?}", check.notes);
   // Cut short: unreadable, and said so.
   let check = document.check(&contents[..trimmed(&contents).len() / 2], CADES, None, &nobody);
   assert!(!check.intact);
-  assert!(check.error.as_deref().is_some_and(|error| error.starts_with("The signature could not be read")), "{:?}", check.error);
+  assert!(check.error.as_deref().is_some_and(|error| error.starts_with("The program cannot read the signature")), "{:?}", check.error);
   assert!(document.check(&[], CADES, None, &nobody).error.is_some());
 
   // One covered byte changed, before the signature and after it.
@@ -186,7 +186,7 @@ fn round_trip(kind: NewKey, words: &str) {
     let check = document.check(&contents, CADES, None, &knows);
     assert!(!check.intact, "a change at byte {at} went unnoticed");
     assert_eq!(check.error, None);
-    assert!(check.notes[0].contains("changed after it was signed"), "{:?}", check.notes);
+    assert!(check.notes[0].contains("changed after the signature"), "{:?}", check.notes);
     document.flip(at);
   }
   assert!(document.check(&contents, CADES, None, &knows).intact);
@@ -258,7 +258,7 @@ fn a_chain_is_followed_to_its_root() {
   document.sign(&signer.key, &[signer.cert.clone(), impostor.cert.clone()]);
   let check = document.check(&document.contents(), CADES, None, &Roots(vec![impostor.cert.der.clone()]));
   assert_eq!((check.intact, check.trust, check.chain.len()), (true, Trust::Untrusted, 1));
-  assert!(check.notes.iter().any(|note| note.contains("is not signed by the certificate")), "{:?}", check.notes);
+  assert!(check.notes.iter().any(|note| note.contains("did not sign")), "{:?}", check.notes);
 
   // A certificate that is nobody's authority cannot be a link, even when its key did sign the next one.
   let now = time::now();
@@ -268,7 +268,7 @@ fn a_chain_is_followed_to_its_root() {
   document.sign(&forged.key, &[forged.cert.clone(), signer.cert.clone(), between.cert.clone(), root.cert.clone()]);
   let check = document.check(&document.contents(), CADES, None, &Roots(vec![root.cert.der.clone()]));
   assert_eq!((check.intact, check.trust, check.chain.len()), (true, Trust::Untrusted, 1));
-  assert!(check.notes.iter().any(|note| note.contains("may not issue certificates")), "{:?}", check.notes);
+  assert!(check.notes.iter().any(|note| note.contains("cannot issue certificates")), "{:?}", check.notes);
 
   // A link signed in a way that cannot be checked here is followed, and said to be unchecked: the trust
   // store has the last word. (The certificate's signature algorithm is renamed to one that does not exist.)
@@ -286,7 +286,7 @@ fn a_chain_is_followed_to_its_root() {
   document.sign(&signer.key, &[odd.clone(), between.cert.clone(), root.cert.clone()]);
   let check = document.check(&document.contents(), CADES, None, &Roots(vec![root.cert.der.clone()]));
   assert_eq!((check.intact, check.trust, check.chain.len()), (true, Trust::Trusted, 3));
-  assert!(check.notes.iter().any(|note| note.contains("was not checked here")), "{:?}", check.notes);
+  assert!(check.notes.iter().any(|note| note.contains("did not examine the link")), "{:?}", check.notes);
 }
 
 #[test]
@@ -303,7 +303,7 @@ fn an_expired_certificate_is_reported() {
   let check = document.check(&contents, CADES, None, &store);
   assert_eq!((check.intact, check.trust), (true, Trust::Expired));
   assert!(check.trust_detail.contains("Ada Lovelace's certificate was not valid on"), "{}", check.trust_detail);
-  assert!(check.trust_detail.contains("Revocation was not checked"));
+  assert!(check.trust_detail.contains("did not examine revocation"));
   // With the document's own time for the signature (not proven) inside the certificate's life, it is judged as of then.
   let check = document.check(&contents, CADES, Some(now - 500 * DAY), &store);
   assert_eq!((check.intact, check.trust), (true, Trust::Trusted));
@@ -339,7 +339,7 @@ fn older_kinds_of_signature() {
   // Kinds that are not checked say so.
   for kind in ["adbe.x509.rsa_sha1", "Something.Else"] {
     let check = document.check(&document.contents(), kind, None, &nobody);
-    assert!(check.error.as_deref().is_some_and(|error| error.contains(kind) && error.contains("does not check")), "{:?}", check.error);
+    assert!(check.error.as_deref().is_some_and(|error| error.contains(kind) && error.contains("does not examine")), "{:?}", check.error);
   }
 }
 
@@ -441,10 +441,10 @@ fn the_place_for_the_signature_is_checked() {
   let document = Document::new(100);
   let signature = cms::sign_reader(file::Covered::open(&document.path, &document.ranges()).unwrap(), &signer.key, std::slice::from_ref(&signer.cert)).unwrap().to_der();
   let error = file::write_signature(&document.path, document.prepared.offset, document.prepared.length, &signature).unwrap_err().words(|e| e.to_string());
-  assert_eq!(error, format!("The signature needs {} bytes and the document left room for 100. Sign again leaving more room for the signature.", signature.len()));
+  assert_eq!(error, format!("The signature must have {} bytes, but the document has space for 100. Sign again with more space for the signature.", signature.len()));
   assert_eq!(fs::read(&document.path).unwrap(), document.prepared.bytes);
   // A place that is not where it was said to be, or not empty.
-  let spoiled = |error: file::Failure| error.words(|e| e.to_string()).contains("is not empty or is not where it was said to be");
+  let spoiled = |error: file::Failure| error.words(|e| e.to_string()).contains("is not empty or is not at the given position");
   let document = Document::new(4096);
   assert!(spoiled(file::write_signature(&document.path, document.prepared.offset + 1, document.prepared.length, &signature).unwrap_err()));
   assert!(spoiled(file::write_signature(&document.path, document.prepared.offset, document.prepared.length - 2, &signature).unwrap_err()));
@@ -551,11 +551,11 @@ fn an_identity_is_made_written_and_read_back() {
     let signature = cms::sign(&keys::sha256(b"document"), &back.key, &back.chain).unwrap().to_der();
     assert!(verify::check_cms(&signature, Some(&|hash: Hash| Ok(hash.digest(b"document")))).unwrap().intact());
     for wrong in ["correct horse ", "", "Correct horse"] {
-      assert_eq!(pfx::read(&file, wrong).err().as_deref(), Some("The password is not right for this file"), "{wrong:?}");
+      assert_eq!(pfx::read(&file, wrong).err().as_deref(), Some("The password is not correct for this file"), "{wrong:?}");
     }
     // A damaged file, and something that is no such file at all.
     assert!(pfx::read(&file[..file.len() / 2], "correct horse").is_err());
-    assert!(pfx::read(b"%PDF-1.7", "correct horse").unwrap_err().contains("not a certificate file"));
+    assert!(pfx::read(b"%PDF-1.7", "correct horse").unwrap_err().contains("as a certificate file"));
   }
   // A chain travels with the identity.
   let root = authority("Test Root", None);
@@ -588,9 +588,9 @@ fn what_cannot_be_made_or_used_is_said() {
 
   // An authority's certificate is not for signing documents, and neither is a web server's.
   let root = authority("Test Root", None);
-  assert!(root.cert.warnings(now).iter().any(|warning| warning.contains("not meant for signing")));
+  assert!(root.cert.warnings(now).iter().any(|warning| warning.contains("not for signatures")));
   let server = certify("www.example.org", MemoryKey::generate(NewKey::P256).unwrap(), Some(&root), false, now - DAY, now + DAY, &["1.3.6.1.5.5.7.3.1"]);
-  assert!(server.cert.warnings(now).iter().any(|warning| warning.contains("another purpose")));
+  assert!(server.cert.warnings(now).iter().any(|warning| warning.contains("purpose other than")));
   // A key that does not belong to the certificate is refused before anything is signed.
   let other = MemoryKey::generate(NewKey::Rsa2048).unwrap();
   assert!(cms::sign(&keys::sha256(b"x"), &other, std::slice::from_ref(&server.cert)).is_err());

@@ -173,7 +173,7 @@ fn pfx_files_are_exchanged_with_openssl() {
     let file = fs::read(folder.path().join("theirs.pfx")).unwrap();
     let opened = pfx::read(&file, "correct horse").unwrap_or_else(|why| panic!("files {what}: {why}"));
     assert_eq!(opened.chain.iter().map(|cert| cert.name()).collect::<Vec<_>>(), ["OpenSSL Signer", "OpenSSL Root"], "{what}");
-    assert_eq!(pfx::read(&file, "wrong").err().as_deref(), Some("The password is not right for this file"), "{what}");
+    assert_eq!(pfx::read(&file, "wrong").err().as_deref(), Some("The password is not correct for this file"), "{what}");
     let signature = cms::sign(&keys::sha256(b"document"), &opened.key, &opened.chain).unwrap().to_der();
     assert!(verify::check_cms(&signature, Some(&|hash: Hash| Ok(hash.digest(b"document")))).unwrap().intact(), "{what}");
     println!("we read files from {version} {what}");
@@ -185,7 +185,7 @@ fn pfx_files_are_exchanged_with_openssl() {
   run(folder.path(), &["req", "-x509", "-nodes", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-384", "-keyout", "p384.key", "-out", "p384.pem", "-subj", "/CN=P-384", "-days", "2"]).unwrap();
   run(folder.path(), &["pkcs12", "-export", "-inkey", "p384.key", "-in", "p384.pem", "-out", "p384.pfx", "-passout", "pass:pw"]).unwrap();
   let error = pfx::read(&fs::read(folder.path().join("p384.pfx")).unwrap(), "pw").err().unwrap();
-  assert!(error.contains("RSA and P-256 keys can be used"), "{error}");
+  assert!(error.contains("you can use RSA and P-256 keys"), "{error}");
 }
 
 /// OpenSSL as the time authority: it reads our request, and we accept its answer.
