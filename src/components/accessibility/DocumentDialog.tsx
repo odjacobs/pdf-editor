@@ -39,9 +39,9 @@ export function DocumentDialog({ info, suggestion, onApply, onClose }: DocumentD
       >
         <DialogHeader title="Title and language" />
         <TextInput label="Title" value={title} onChange={setTitle} />
-        <TextInput label="Language" description="A code such as en-US, fr or de" value={lang} onChange={setLang} />
-        <CheckboxInput label="Show the title in the title bar" description="Instead of the file name" value={displayTitle} onChange={setDisplayTitle} />
-        {info.tagged && <CheckboxInput label="Mark the document as tagged" description="Says that the tags can be relied on" value={marked} onChange={setMarked} />}
+        <TextInput label="Language" description="A language code, for example en-US, fr or de" value={lang} onChange={setLang} />
+        <CheckboxInput label="Show the title in the title bar" description="The title bar shows the title, not the file name" value={displayTitle} onChange={setDisplayTitle} />
+        {info.tagged && <CheckboxInput label="Mark the document as tagged" description="Shows software that it can use the tags" value={marked} onChange={setMarked} />}
         <div className="modal-buttons">
           <Button type="submit" variant="primary" label="Apply" />
           <Button label="Cancel" onClick={onClose} />

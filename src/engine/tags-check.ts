@@ -41,8 +41,8 @@ export function accessibilityCheck(mupdf: Lib, doc: Doc, security: SecurityInfo,
 
   // ---- The document ----------------------------------------------------------
 
-  add("Document", "permission", "Screen readers may read the document", may(security, "accessibility") || may(security, "copy") ? "passed" : "failed",
-    may(security, "accessibility") || may(security, "copy") ? "Its protection allows assistive technology to read it" : "Its protection does not allow assistive technology to read it; change that under Protect");
+  add("Document", "permission", "Screen readers can read the document", may(security, "accessibility") || may(security, "copy") ? "passed" : "failed",
+    may(security, "accessibility") || may(security, "copy") ? "The protection lets assistive technology read the document" : "The protection does not let assistive technology read the document. Change the protection in the Protect menu.");
 
   // Each page's content, once, for the rules that look at it.
   const untagged: CheckItem[] = [];
@@ -63,34 +63,34 @@ export function accessibilityCheck(mupdf: Lib, doc: Doc, security: SecurityInfo,
       if (op.type === "image" || op.type === "form") anyImage = true;
       if (!op.artifact && !op.taggedForm && (op.mcid === null || !known.has(`${page}:${op.mcid}`))) loose++;
     }
-    if (loose) untagged.push({ page, text: `Page ${page + 1}: ${loose === 1 ? "1 piece" : `${loose} pieces`} of content outside the tags` });
-    if (content.ops.some((op) => op.type === "text" && op.text.includes("\ufffd"))) unreadable.push({ page, text: `Page ${page + 1}: text whose characters cannot be told` });
+    if (loose) untagged.push({ page, text: `Page ${page + 1}: ${loose === 1 ? "1 part" : `${loose} parts`} of the content outside the tags` });
+    if (content.ops.some((op) => op.type === "text" && op.text.includes("\ufffd"))) unreadable.push({ page, text: `Page ${page + 1}: text with unknown characters` });
   }
 
   const scanned = !anyText && anyImage;
-  add("Document", "image-only", "Not a picture of text only", scanned ? "failed" : "passed",
-    scanned ? "The pages are pictures with no text. Recognize the text first (File, Recognize text)" : "The document has text, or no pictures");
+  add("Document", "image-only", "Not an image-only document", scanned ? "failed" : "passed",
+    scanned ? "The pages are images with no text. First find the text in them (File > Recognize text)." : "The document has text, or it has no images");
   const marked = root.get("MarkInfo", "Marked");
   const isMarked = marked.isBoolean() && marked.asBoolean();
   add("Document", "tagged", "Document is tagged", tree && isMarked ? "passed" : "failed",
-    !tree ? "There are no tags" : isMarked ? "The document has tags and says so" : "There are tags, but the document is not marked as tagged", [], tree ? "marked" : "autotag");
-  add("Document", "reading-order", "Logical reading order", "manual", "Look through the Reading order view and the Tags panel");
+    !tree ? "The document has no tags" : isMarked ? "The document has tags and is marked as tagged" : "The document has tags, but it is not marked as tagged", [], tree ? "marked" : "autotag");
+  add("Document", "reading-order", "Logical reading order", "manual", "Examine the Reading order view and the Tags panel");
   const lang = textOf(root.get("Lang"));
-  add("Document", "language", "Language is set", lang ? "passed" : "failed", lang ? `The language is ${lang}` : "No language is set for the document", [], "language");
+  add("Document", "language", "Language is set", lang ? "passed" : "failed", lang ? `The language is ${lang}` : "The document has no language", [], "language");
   const title = (doc.getMetaData("info:Title") ?? "").trim();
   const shown = root.get("ViewerPreferences", "DisplayDocTitle");
   const isShown = shown.isBoolean() && shown.asBoolean();
   add("Document", "title", "Title is set and shown", title && isShown ? "passed" : "failed",
-    !title ? "The document has no title" : isShown ? `The title is “${title}”` : "The title bar shows the file name instead of the title", [], "title");
+    !title ? "The document has no title" : isShown ? `The title is “${title}”` : "The title bar shows the file name, not the title", [], "title");
   const bookmarks = root.get("Outlines", "First").isDictionary();
   add("Document", "bookmarks", "Bookmarks in a long document", count < BOOKMARKS_FROM || bookmarks ? "passed" : "failed",
-    count < BOOKMARKS_FROM ? `Only documents of ${BOOKMARKS_FROM} pages or more need them` : bookmarks ? "The document has bookmarks" : `The document has ${count} pages and no bookmarks`);
-  add("Document", "contrast", "Colour contrast", "manual", "Check that text stands out from what is behind it");
+    count < BOOKMARKS_FROM ? `Bookmarks are necessary only for documents of ${BOOKMARKS_FROM} pages or more` : bookmarks ? "The document has bookmarks" : `The document has ${count} pages and no bookmarks`);
+  add("Document", "contrast", "Color contrast", "manual", "Make sure that the text has a clear contrast with the background");
 
   // ---- Page content ----------------------------------------------------------
 
   tagged("Page content", "content", "All page content is tagged", () =>
-    none("Page content", "content", "All page content is tagged", untagged, "All content is tagged or marked as an artifact", "Some content is neither tagged nor an artifact"));
+    none("Page content", "content", "All page content is tagged", untagged, "All content is tagged or marked as an artifact", "Some content has no tag and is not an artifact"));
 
   const objects = new Set<number>();
   for (const e of elements) for (const kid of e.kids) if (kid.kind === "object" && kid.object.isIndirect()) objects.add(kid.object.asIndirect());
@@ -107,7 +107,7 @@ export function accessibilityCheck(mupdf: Lib, doc: Doc, security: SecurityInfo,
       if (numberOf(annotation.get("F")) & 2 || subtype === "PrinterMark") continue;
       const field = subtype === "Widget";
       if (!annotation.isIndirect() || !objects.has(annotation.asIndirect())) {
-        (field ? looseFields : loose).push({ page, text: `Page ${page + 1}: ${field ? "a form field" : subtype === "Link" ? "a link" : `a ${subtype} annotation`}` });
+        (field ? looseFields : loose).push({ page, text: `Page ${page + 1}: ${field ? "a form field" : subtype === "Link" ? "a link" : `a ${subtype} comment`}` });
       }
       if (field) {
         const description = textOf(annotation.getInheritable("TU")).trim();
@@ -115,16 +115,16 @@ export function accessibilityCheck(mupdf: Lib, doc: Doc, security: SecurityInfo,
       }
     }
   }
-  tagged("Page content", "annotations", "All annotations are tagged", () =>
-    none("Page content", "annotations", "All annotations are tagged", loose, "All links and comments are in the tags", "Some links or comments are not in the tags"));
-  none("Page content", "tab-order", "Tab order follows the structure", unordered, "Pages with annotations tab in the order of the tags", "Some pages do not tab in the order of the tags", "tabs");
-  none("Page content", "encoding", "Characters can be read", unreadable, "Every character can be told", "Some fonts do not say which characters they draw");
+  tagged("Page content", "annotations", "All comments and links are tagged", () =>
+    none("Page content", "annotations", "All comments and links are tagged", loose, "All links and comments are in the tags", "Some links or comments are not in the tags"));
+  none("Page content", "tab-order", "Tab order follows the structure", unordered, "On pages with comments or links, the tab order agrees with the tags", "Some pages do not use the tag order as the tab order", "tabs");
+  none("Page content", "encoding", "Characters can be read", unreadable, "The program can identify every character", "Some fonts do not identify their characters");
 
   // ---- Forms -----------------------------------------------------------------
 
   tagged("Forms", "fields-tagged", "Form fields are tagged", () =>
     none("Forms", "fields-tagged", "Form fields are tagged", looseFields, "All form fields are in the tags", "Some form fields are not in the tags"));
-  none("Forms", "field-descriptions", "Form fields have descriptions", undescribed, "Every form field has a description", "Some form fields have no description (tooltip); set one in the field's properties");
+  none("Forms", "field-descriptions", "Form fields have descriptions", undescribed, "Every form field has a description", "Some form fields have no description (tooltip). Add a description in the field properties.");
 
   // ---- Alternate text --------------------------------------------------------
 
@@ -137,14 +137,14 @@ export function accessibilityCheck(mupdf: Lib, doc: Doc, security: SecurityInfo,
     none("Alternate text", "figures", "Figures have alternate text", elements.filter((e) => (e.standardType === "Figure" || e.standardType === "Formula") && !alt(e)).map((e) => at(e, e.standardType)),
       "Every figure has alternate text", "Some figures have no alternate text", "alt"));
   tagged("Alternate text", "nested-alt", "Alternate text is not nested", () =>
-    none("Alternate text", "nested-alt", "Alternate text is not nested", elements.filter((e) => alt(e) && under(e, alt)).map((e) => at(e, `${e.type} has alternate text over other alternate text, which is never read`)),
-      "No alternate text hides other alternate text", "Some alternate text is never read"));
+    none("Alternate text", "nested-alt", "Alternate text is not nested", elements.filter((e) => alt(e) && under(e, alt)).map((e) => at(e, `${e.type} has alternate text that hides other alternate text`)),
+      "No alternate text hides other alternate text", "Screen readers do not read some alternate text"));
   tagged("Alternate text", "alt-content", "Alternate text belongs to content", () =>
     none("Alternate text", "alt-content", "Alternate text belongs to content", elements.filter((e) => alt(e) && !holdsContent(e)).map((e) => at(e, `${e.type} has no content`)),
-      "All alternate text belongs to some content", "Some alternate text belongs to no content"));
-  tagged("Alternate text", "alt-hides", "Alternate text does not hide annotations", () =>
-    none("Alternate text", "alt-hides", "Alternate text does not hide annotations",
-      elements.filter((e) => alt(e) && !["Link", "Form", "Annot"].includes(e.standardType) && holdsObject(e)).map((e) => at(e, `${e.type} has alternate text and holds an annotation`)),
+      "All alternate text has content", "Some alternate text has no content"));
+  tagged("Alternate text", "alt-hides", "Alternate text does not hide comments or links", () =>
+    none("Alternate text", "alt-hides", "Alternate text does not hide comments or links",
+      elements.filter((e) => alt(e) && !["Link", "Form", "Annot"].includes(e.standardType) && holdsObject(e)).map((e) => at(e, `${e.type} has alternate text and contains a comment, link or field`)),
       "No alternate text hides a link, comment or field", "Some alternate text hides a link, comment or field"));
 
   // ---- Tables ----------------------------------------------------------------
@@ -152,12 +152,12 @@ export function accessibilityCheck(mupdf: Lib, doc: Doc, security: SecurityInfo,
   const rowsOf = (table: Element) => children(table).flatMap((c) => (["THead", "TBody", "TFoot"].includes(c.standardType) ? children(c) : c.standardType === "Caption" ? [] : [c]));
   const tables = of("Table");
   const badRows: CheckItem[] = [
-    ...tables.filter((t) => rowsOf(t).some((r) => r.standardType !== "TR")).map((t) => at(t, "A table holds something other than rows")),
-    ...of("TR").filter((r) => !r.parent || !["Table", "THead", "TBody", "TFoot"].includes(r.parent.standardType)).map((r) => at(r, "A row outside a table")),
+    ...tables.filter((t) => rowsOf(t).some((r) => r.standardType !== "TR")).map((t) => at(t, "A table contains elements other than rows")),
+    ...of("TR").filter((r) => !r.parent || !["Table", "THead", "TBody", "TFoot"].includes(r.parent.standardType)).map((r) => at(r, "A row is not in a table")),
   ];
   const badCells: CheckItem[] = [
-    ...of("TR").filter((r) => children(r).some((c) => c.standardType !== "TH" && c.standardType !== "TD")).map((r) => at(r, "A row holds something other than cells")),
-    ...[...of("TH"), ...of("TD")].filter((c) => c.parent?.standardType !== "TR").map((c) => at(c, "A cell outside a row")),
+    ...of("TR").filter((r) => children(r).some((c) => c.standardType !== "TH" && c.standardType !== "TD")).map((r) => at(r, "A row contains elements other than cells")),
+    ...[...of("TH"), ...of("TD")].filter((c) => c.parent?.standardType !== "TR").map((c) => at(c, "A cell is not in a row")),
   ];
   const span = (cell: Element, key: string) => {
     for (const a of items(cell.object.get("A"))) if (a.isDictionary() && a.get(key).isNumber()) return Math.max(1, Math.min(1000, a.get(key).asNumber()));
@@ -172,28 +172,28 @@ export function accessibilityCheck(mupdf: Lib, doc: Doc, security: SecurityInfo,
     });
     return new Set(Array.from(widths, (w) => w ?? 0)).size > 1;
   });
-  tagged("Tables", "rows", "Rows are in tables", () => none("Tables", "rows", "Rows are in tables", badRows, "Every row is part of a table", "Some rows are out of place"));
-  tagged("Tables", "cells", "Cells are in rows", () => none("Tables", "cells", "Cells are in rows", badCells, "Every cell is part of a row", "Some cells are out of place"));
+  tagged("Tables", "rows", "Rows are in tables", () => none("Tables", "rows", "Rows are in tables", badRows, "Every row is part of a table", "Some tables or rows have an incorrect structure"));
+  tagged("Tables", "cells", "Cells are in rows", () => none("Tables", "cells", "Cells are in rows", badCells, "Every cell is part of a row", "Some rows or cells have an incorrect structure"));
   tagged("Tables", "headers", "Tables have header cells", () =>
     none("Tables", "headers", "Tables have header cells", tables.filter((t) => !under(t, (c) => c.standardType === "TH")).map((t) => at(t, "A table with no header cell")),
       "Every table has header cells", "Some tables have no header cells"));
   tagged("Tables", "regular", "Tables are regular", () =>
-    none("Tables", "regular", "Tables are regular", irregular.map((t) => at(t, "Rows of this table differ in their number of columns")),
-      "Every row of every table has the same number of columns", "Some tables have rows of different widths"));
+    none("Tables", "regular", "Tables are regular", irregular.map((t) => at(t, "The rows of this table have different numbers of columns")),
+      "Every row of every table has the same number of columns", "Some tables have rows with different numbers of columns"));
 
   // ---- Lists and headings ----------------------------------------------------
 
   tagged("Lists", "list-items", "List items are in lists", () =>
     none("Lists", "list-items", "List items are in lists", [
-      ...of("LI").filter((i) => i.parent?.standardType !== "L").map((i) => at(i, "A list item outside a list")),
-      ...of("L").filter((l) => children(l).some((c) => !["LI", "L", "Caption"].includes(c.standardType))).map((l) => at(l, "A list holds something other than items")),
-    ], "Lists hold list items", "Some lists are not built of list items"));
-  tagged("Lists", "list-parts", "List items hold labels and bodies", () =>
-    none("Lists", "list-parts", "List items hold labels and bodies", [
-      ...[...of("Lbl"), ...of("LBody")].filter((p) => p.standardType === "LBody" && p.parent?.standardType !== "LI").map((p) => at(p, "A list body outside a list item")),
-      ...of("LI").filter((i) => children(i).some((c) => c.standardType !== "Lbl" && c.standardType !== "LBody") || i.kids.some((k) => k.kind !== "element")).map((i) => at(i, "A list item holds something other than a label and a body")),
-    ], "List items are made of labels and bodies", "Some list items are not made of labels and bodies"));
-  tagged("Headings", "headings", "Headings nest properly", () => {
+      ...of("LI").filter((i) => i.parent?.standardType !== "L").map((i) => at(i, "A list item is not in a list")),
+      ...of("L").filter((l) => children(l).some((c) => !["LI", "L", "Caption"].includes(c.standardType))).map((l) => at(l, "A list contains elements other than list items")),
+    ], "Lists contain list items", "Some lists do not have a correct list item structure"));
+  tagged("Lists", "list-parts", "List items contain labels and bodies", () =>
+    none("Lists", "list-parts", "List items contain labels and bodies", [
+      ...[...of("Lbl"), ...of("LBody")].filter((p) => p.standardType === "LBody" && p.parent?.standardType !== "LI").map((p) => at(p, "A list body is not in a list item")),
+      ...of("LI").filter((i) => children(i).some((c) => c.standardType !== "Lbl" && c.standardType !== "LBody") || i.kids.some((k) => k.kind !== "element")).map((i) => at(i, "A list item contains elements other than a label and a body")),
+    ], "List items contain only labels and bodies", "Some list items do not contain only labels and bodies"));
+  tagged("Headings", "headings", "Headings have the correct levels", () => {
     let last = 0;
     const skipped: CheckItem[] = [];
     for (const e of elements) {
@@ -202,7 +202,7 @@ export function accessibilityCheck(mupdf: Lib, doc: Doc, security: SecurityInfo,
       if (level > last + 1) skipped.push(at(e, last ? `${e.standardType} follows H${last}` : `The first heading is ${e.standardType}`));
       last = level;
     }
-    none("Headings", "headings", "Headings nest properly", skipped, "No heading level is skipped", "Some heading levels are skipped");
+    none("Headings", "headings", "Headings have the correct levels", skipped, "No heading level is missing", "Some heading levels are missing");
   });
 
   const tally = (status: CheckStatus) => results.filter((r) => r.status === status).length;

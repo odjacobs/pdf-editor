@@ -47,7 +47,7 @@ export function useAccessibility({ engine, dialogs, doc, busy, run, applyInfo, g
       if (info.tagged) {
         const answer = await dialogs.choose({
           title: "Replace the tags?",
-          message: "This document is tagged already. Tagging it automatically throws the present tags away, with their alternate text.",
+          message: "This document already has tags. If you tag it automatically, the program deletes these tags and their alternate text.",
           buttons: [
             { id: "replace", label: "Replace the tags", kind: "destructive" },
             { id: "cancel", label: "Cancel" },
@@ -57,7 +57,7 @@ export function useAccessibility({ engine, dialogs, doc, busy, run, applyInfo, g
       }
       let language: string | undefined;
       if (!info.lang) {
-        const given = await dialogs.askText({ title: "Tag the document", message: "What language is the document written in? Screen readers choose their voice by it.", label: "Language", initial: "en-US" });
+        const given = await dialogs.askText({ title: "Tag the document", message: "Type the language of the document. Screen readers use it to select a voice.", label: "Language", initial: "en-US" });
         if (given === null) return;
         language = given.trim() || undefined;
       }
@@ -73,8 +73,8 @@ export function useAccessibility({ engine, dialogs, doc, busy, run, applyInfo, g
       const headings = Object.entries(counts).reduce((n, [type, count]) => (/^H\d$/.test(type) ? n + count : n), 0);
       await told(
         "Document tagged",
-        `${headings} headings, ${counts.P ?? 0} paragraphs, ${counts.L ?? 0} lists, ${counts.Table ?? 0} tables and ${figures} figures were tagged. ` +
-          `The tags are judged from how the pages look, so read them through in the Tags panel.${figures ? " Figures still need alternate text (Set alternate text)." : ""}`,
+        `The program tagged ${headings} headings, ${counts.P ?? 0} paragraphs, ${counts.L ?? 0} lists, ${counts.Table ?? 0} tables and ${figures} figures. ` +
+          `The program estimates the tags from the appearance of the pages. Examine the tags in the Tags panel.${figures ? " Figures must have alternate text (Set alternate text)." : ""}`,
       );
     });
 
@@ -103,7 +103,7 @@ export function useAccessibility({ engine, dialogs, doc, busy, run, applyInfo, g
   const remove = async (node: TagNode) => {
     const answer = await dialogs.choose({
       title: `Delete the ${node.type} tag?`,
-      message: "The tag and all tags under it are removed. Their content stays on the page, as an artifact that screen readers skip, or with no tag at all.",
+      message: "The program deletes this tag and all tags below it. Their content stays on the page. You can make the content an artifact, which screen readers skip. You can also keep it with no tag.",
       buttons: [
         { id: "artifact", label: "Make it an artifact", kind: "destructive" },
         { id: "untagged", label: "Leave it untagged" },
@@ -118,8 +118,8 @@ export function useAccessibility({ engine, dialogs, doc, busy, run, applyInfo, g
     run(async () => {
       if (!reading && !(await engine.call("accessibilityInfo")).tagged) {
         const answer = await dialogs.choose({
-          title: "No tags yet",
-          message: "Reading order comes from the tags, and this document has none. Tag it automatically first.",
+          title: "No tags",
+          message: "The reading order comes from the tags. This document has no tags. Tag the document automatically first.",
           buttons: [
             { id: "tag", label: "Tag the document", kind: "primary" },
             { id: "cancel", label: "Cancel" },

@@ -456,7 +456,7 @@ export function walk(frame: Frame, start: State, visitor: Visitor, cache: Cache 
     const num = stream.isIndirect() ? stream.asIndirect() : 0;
     if (depth >= 12 || (num && inside.has(num))) return;
     const content = read(stream, cache);
-    if (!content) return damaged("Part of the page cannot be decoded");
+    if (!content) return damaged("The program cannot decode a part of the page");
     visitor.enter?.(stream);
     const own = stream.get("Resources");
     const within = new Set(inside);
@@ -488,7 +488,7 @@ export function walk(frame: Frame, start: State, visitor: Visitor, cache: Cache 
 
   const show = (op: Op, parts: Value[]) => {
     const font = state.font;
-    if (!font) return damaged("Text is shown with no font chosen");
+    if (!font) return damaged("Text has no selected font");
     let advance = 0;
     let glyphs = 0;
     for (const part of parts) {
@@ -535,7 +535,7 @@ export function walk(frame: Frame, start: State, visitor: Visitor, cache: Cache 
       case "gs": {
         const gs = resource("ExtGState", nameArg(a[0]));
         if (!gs.isDictionary()) {
-          damaged("A graphics setting the page names is missing");
+          damaged("A graphics setting that the page uses is missing");
           break;
         }
         if (gs.get("LW").isNumber()) state.width = gs.get("LW").asNumber();
@@ -603,7 +603,7 @@ export function walk(frame: Frame, start: State, visitor: Visitor, cache: Cache 
       case "cs":
       case "CS": {
         const space = spaceOf(namedSpace(resources, nameArg(a[0])), resources);
-        if (space.model === "other") damaged("A color space the page names is missing or unknown");
+        if (space.model === "other") damaged("A color space that the page uses is missing or unknown");
         setColor(op, op.op === "CS", space, initialColor(space));
         break;
       }
@@ -618,7 +618,7 @@ export function walk(frame: Frame, start: State, visitor: Visitor, cache: Cache 
         const pattern = nameArg(a[a.length - 1]);
         if (space.model === "pattern" && pattern) {
           const object = resource("Pattern", pattern);
-          if (object.isNull()) damaged("A pattern the page names is missing");
+          if (object.isNull()) damaged("A pattern that the page uses is missing");
           // What an uncolored pattern paints takes the color given here.
           else if (object.isStream() && numberOf(object.get("PatternType")) === 1) {
             const under = space.base ? { ...initialState(state.ctm), fill: space.base, fillColor: values, stroke: space.base, strokeColor: values } : initialState(state.ctm);
@@ -634,7 +634,7 @@ export function walk(frame: Frame, start: State, visitor: Visitor, cache: Cache 
       case "sh": {
         const shading = resource("Shading", nameArg(a[0]));
         if (shading.isNull()) {
-          damaged("A shading the page names is missing");
+          damaged("A shading that the page uses is missing");
           break;
         }
         const box = shading.get("BBox");
@@ -664,7 +664,7 @@ export function walk(frame: Frame, start: State, visitor: Visitor, cache: Cache 
           visitor.paint?.({ kind: "image", box: boundsOf(state.ctm, [0, 0, 1, 0, 1, 1, 0, 1]), state, fills: mask, strokes: false, frame, op, image: object, space });
         } else if (subtype === "Form" && object.isStream()) {
           sub(object, state, matrixOf(object.get("Matrix")));
-        } else if (subtype !== "PS") damaged("A picture or form the page draws is missing");
+        } else if (subtype !== "PS") damaged("An image or form that the page draws is missing");
         break;
       }
       case "BT":
@@ -672,7 +672,7 @@ export function walk(frame: Frame, start: State, visitor: Visitor, cache: Cache 
         break;
       case "Tf": {
         const font = resource("Font", nameArg(a[0]));
-        if (!font.isDictionary()) damaged("A font the page names is missing");
+        if (!font.isDictionary()) damaged("A font that the page uses is missing");
         state.font = font.isDictionary() ? fontOf(font) : null;
         state.size = typeof a[1] === "number" ? a[1] : 0;
         break;
@@ -732,7 +732,7 @@ export function walk(frame: Frame, start: State, visitor: Visitor, cache: Cache 
         compatible--;
         break;
       default:
-        if (!compatible && !KNOWN.has(op.op)) damaged(`The page has an instruction that is not one of PDF's ("${op.op.slice(0, 20)}")`);
+        if (!compatible && !KNOWN.has(op.op)) damaged(`The page has an instruction that PDF does not define ("${op.op.slice(0, 20)}")`);
     }
   }
 }

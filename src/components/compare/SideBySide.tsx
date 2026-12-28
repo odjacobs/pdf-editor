@@ -46,8 +46,8 @@ function SidePage({ engine, side, of, page, changes, selected }: PageProps) {
   const title = side === "old" ? "Old" : "New";
   return (
     <figure className="compare-side" aria-label={`${title} version`}>
-      <figcaption>{page === null ? `${title}: no such page` : `${title}: page ${page + 1}`}</figcaption>
-      {failed && <p className="compare-warning">This page could not be drawn.</p>}
+      <figcaption>{page === null ? `${title}: no page` : `${title}: page ${page + 1}`}</figcaption>
+      {failed && <p className="compare-warning">The program cannot show this page.</p>}
       {page !== null && (
         <div className="compare-sheet">
           <canvas ref={canvas} />

@@ -11,7 +11,7 @@ export const CATEGORIES: { id: CompareCategory; label: string }[] = [
   { id: "inserted", label: "Inserted text" },
   { id: "deleted", label: "Deleted text" },
   { id: "moved", label: "Moved text" },
-  { id: "graphics", label: "Pictures and drawings" },
+  { id: "graphics", label: "Images and drawings" },
   { id: "comment", label: "Comments" },
   { id: "field", label: "Form values" },
   { id: "page", label: "Pages" },
@@ -60,18 +60,18 @@ const short = (s: string, most = 80) => (s.length > most ? `${s.slice(0, most - 
 export function describe(change: CompareChange): string {
   const [was, now] = [short(change.oldText), short(change.newText)];
   if (change.what === "text") {
-    if (change.kind === "replaced") return `“${was}” became “${now}”`;
-    if (change.kind === "inserted") return `Added “${now}”`;
-    if (change.kind === "deleted") return `Removed “${was}”`;
+    if (change.kind === "replaced") return `“${was}” changed to “${now}”`;
+    if (change.kind === "inserted") return `Inserted “${now}”`;
+    if (change.kind === "deleted") return `Deleted “${was}”`;
     return `Moved “${now}”`;
   }
   if (change.what === "page") {
     if (change.kind === "inserted") return `Page added${now ? `: ${now}` : ""}`;
-    if (change.kind === "deleted") return `Page removed${was ? `: ${was}` : ""}`;
-    return `${was} became ${now}`;
+    if (change.kind === "deleted") return `Page deleted${was ? `: ${was}` : ""}`;
+    return `${was} changed to ${now}`;
   }
-  const noun = { graphics: "Picture or drawing", comment: "Comment", field: "Form field" }[change.what];
-  const did = change.kind === "inserted" ? "added" : change.kind === "deleted" ? "removed" : "changed";
-  const detail = change.kind === "changed" && was !== now && (was || now) ? `: “${was}” became “${now}”` : now || was ? `: ${now || was}` : "";
+  const noun = { graphics: "Image or drawing", comment: "Comment", field: "Form field" }[change.what];
+  const did = change.kind === "inserted" ? "added" : change.kind === "deleted" ? "deleted" : "changed";
+  const detail = change.kind === "changed" && was !== now && (was || now) ? `: “${was}” changed to “${now}”` : now || was ? `: ${now || was}` : "";
   return `${noun} ${did}${change.what === "graphics" ? "" : detail}`;
 }

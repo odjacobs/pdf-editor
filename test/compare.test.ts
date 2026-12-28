@@ -117,7 +117,7 @@ describe("text", () => {
       expect(quads[0][1]).toBeGreaterThan(65);
       expect(quads[0][5]).toBeLessThan(90);
     }
-    expect(say(changes[0])).toBe("“weekday” became “Tuesday”");
+    expect(say(changes[0])).toBe("“weekday” changed to “Tuesday”");
   });
 
   it("finds words put in and taken out, and says where they were", () => {
@@ -288,7 +288,7 @@ describe("holding the other file", () => {
     engine.compareRestart({ openIs: "old", content: "text" });
     expect(finish(engine).changes).toMatchObject([{ oldText: "Tuesday", newText: "weekday" }]);
     engine.compareRelease();
-    expect(() => engine.compareStep(1)).toThrow("No comparison");
+    expect(() => engine.compareStep(1)).toThrow("no comparison");
   });
 
   it("draws a page of either", () => {
@@ -350,7 +350,7 @@ describe("the report", () => {
     finish(engine);
     const { pages, text } = validatePdf(engine.compareReport({ open: "a.pdf", other: "b.pdf" }));
     expect(pages).toBe(1);
-    expect(text[0]).toContain("No differences were found.");
+    expect(text[0]).toContain("The program found no differences.");
   });
 });
 

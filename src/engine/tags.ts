@@ -43,7 +43,7 @@ export function tagsApi(ctx: EngineContext): TagsApi {
   const forChange = (d: Doc, id: number): { tree: Tree; element: Element } => {
     const tree = readTree(d, true);
     const element = id === 0 ? tree?.root : tree?.elements.get(id);
-    if (!tree || !element) throw new Error("That tag is no longer there");
+    if (!tree || !element) throw new Error("The document no longer contains that tag");
     return { tree, element };
   };
 
@@ -63,7 +63,7 @@ export function tagsApi(ctx: EngineContext): TagsApi {
   };
 
   const move = (d: Doc, element: Element, parent: Element, index: number) => {
-    for (let up: Element | null = parent; up; up = up.parent) if (up === element) throw new Error("A tag cannot be moved into itself");
+    for (let up: Element | null = parent; up; up = up.parent) if (up === element) throw new Error("You cannot move a tag into itself");
     attach(d, parent, detach(d, element), index);
   };
 
@@ -160,12 +160,12 @@ export function tagsApi(ctx: EngineContext): TagsApi {
 
     setTagProperties(id, properties) {
       return ctx.edit(
-        "Edit tag",
+        "Change tag",
         (d) => {
           const { element } = forChange(d, id);
           if (properties.type !== undefined) {
             const type = properties.type.trim();
-            if (!type) throw new Error("A tag needs a type");
+            if (!type) throw new Error("A tag must have a type");
             element.object.put("S", d.newName(type));
           }
           for (const [name, key] of Object.entries(TEXT_KEYS)) {
@@ -185,7 +185,7 @@ export function tagsApi(ctx: EngineContext): TagsApi {
         (d) => {
           const { tree, element } = forChange(d, id);
           const to = parent === 0 ? tree.root : tree.elements.get(parent);
-          if (!to || element === tree.root) throw new Error("That tag is no longer there");
+          if (!to || element === tree.root) throw new Error("The document no longer contains that tag");
           move(d, element, to, index);
         },
         false,
@@ -197,7 +197,7 @@ export function tagsApi(ctx: EngineContext): TagsApi {
         "Delete tag",
         (d) => {
           const { tree, element } = forChange(d, id);
-          if (element === tree.root) throw new Error("That tag is no longer there");
+          if (element === tree.root) throw new Error("The document no longer contains that tag");
           remove(d, tree, element, content);
         },
         false,
@@ -232,7 +232,7 @@ export function tagsApi(ctx: EngineContext): TagsApi {
     },
 
     setTabsToStructure() {
-      return ctx.edit("Tab through pages by structure", (d) => tabsByStructure(d), false);
+      return ctx.edit("Set tab order from tags", (d) => tabsByStructure(d), false);
     },
 
     autotag(options = {}) {
@@ -265,7 +265,7 @@ export function tagsApi(ctx: EngineContext): TagsApi {
           const regions = reader(ctx.mupdf, d).regions(tree, index);
           const at = regions.indexOf(element);
           const other = regions[at + by];
-          if (at < 0 || !other) throw new Error("It cannot be moved further");
+          if (at < 0 || !other) throw new Error("You cannot move it farther");
           // Out first, so that its neighbour's place is counted without it.
           const kid = detach(d, element);
           const parent = other.parent!;
@@ -278,10 +278,10 @@ export function tagsApi(ctx: EngineContext): TagsApi {
 
     setRegionType(id, type) {
       return ctx.edit(
-        type === "Artifact" ? "Delete tag" : "Edit tag",
+        type === "Artifact" ? "Delete tag" : "Change tag",
         (d) => {
           const { tree, element } = forChange(d, id);
-          if (element === tree.root) throw new Error("That tag is no longer there");
+          if (element === tree.root) throw new Error("The document no longer contains that tag");
           if (type === "Artifact") return remove(d, tree, element, "artifact");
           // All it holds, out of whatever it was built of; links and fields keep their own elements.
           const content: Kid[] = [];

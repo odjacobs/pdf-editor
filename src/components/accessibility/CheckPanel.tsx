@@ -20,18 +20,18 @@ const FIXES: Record<CheckFix, string> = {
   tabs: "Set the tab order",
   alt: "Set alternate text…",
 };
-const STATUS: Record<CheckResult["status"], string> = { passed: "Passed", failed: "Failed", manual: "Check by eye" };
+const STATUS: Record<CheckResult["status"], string> = { passed: "Passed", failed: "Failed", manual: "Manual check" };
 
 /** The accessibility check of the document as it is now, with what can be done about each failure. */
 export function CheckPanel({ engine, revision, busy, onFix, onShow }: CheckPanelProps) {
   const { data, error } = useLoaded(engine, (e) => e.call("accessibilityCheck"), revision);
   if (error) return <p className="panel-note panel-error">{error}</p>;
-  if (!data) return <p className="panel-note">Checking…</p>;
+  if (!data) return <p className="panel-note">Check in progress</p>;
   const categories = [...new Set(data.results.map((r) => r.category))];
   return (
     <div className="a11y-panel">
       <p className="panel-note" role="status">
-        {data.failed} failed, {data.passed} passed, {data.manual} to check by eye
+        {data.failed} failed, {data.passed} passed, {data.manual} manual {data.manual === 1 ? "check" : "checks"}
       </p>
       <div className="a11y-scroll">
         {categories.map((category) => (

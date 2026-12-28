@@ -62,7 +62,7 @@ export function usePreflight({ engine, dialogs, doc, busy, run, applyInfo, showP
   const apply = async (offered: OfferedFix): Promise<{ line: string[]; changed: number }> => {
     const out = await engine.call("preflightFix", offered.fix);
     if (out.changed) applyInfo(out.info);
-    return { line: [out.changed ? `${offered.label}: done.` : `${offered.label}: nothing was changed.`, ...out.notes], changed: out.changed };
+    return { line: [out.changed ? `${offered.label}: complete.` : `${offered.label}: the program changed nothing.`, ...out.notes], changed: out.changed };
   };
 
   const analyze = (profile: PreflightProfile, andFix = false) =>
@@ -79,7 +79,7 @@ export function usePreflight({ engine, dialogs, doc, busy, run, applyInfo, showP
             lines.push(...out.line);
             if (out.changed) changes++;
           }
-          if (!lines.length) lines.push("Nothing found has a fix-up that can be made without asking. See the fix-ups below.");
+          if (!lines.length) lines.push("There are no automatic corrections for these findings. See the corrections below.");
           if (changes) {
             result = await look(profile);
             // Each change that was made is one revision on.
@@ -130,11 +130,11 @@ export function usePreflight({ engine, dialogs, doc, busy, run, applyInfo, showP
       if (!target) return;
       const out = await engine.call("convertToStandard", { standard });
       if (!out.bytes) {
-        setDone([`A ${standard} copy could not be made without losing something, or at all:`, ...out.remaining.map((p) => `${p.message}${p.fixable ? " (File, PDF/A and PDF/X can do this)" : ""}`)]);
+        setDone([`The program did not create a ${standard} copy because of these problems:`, ...out.remaining.map((p) => `${p.message}${p.fixable ? " (File > PDF/A and PDF/X can correct this)" : ""}`)]);
         return;
       }
       await writePdf(out.bytes, name, target);
-      setDone([`Saved a ${standard} copy.`]);
+      setDone([`The program saved a ${standard} copy.`]);
     }, true);
 
   const importProfile = () =>
@@ -209,7 +209,7 @@ export function usePreflight({ engine, dialogs, doc, busy, run, applyInfo, showP
   );
 
   return {
-    menu: [{ label: "Preflight…", description: "Check against printing rules, and fix", isDisabled: !doc || busy, onClick: () => setOpen(true) }],
+    menu: [{ label: "Preflight…", description: "Check against print rules and correct problems", isDisabled: !doc || busy, onClick: () => setOpen(true) }],
     element,
     panels: doc
       ? [
@@ -237,7 +237,7 @@ export function usePreflight({ engine, dialogs, doc, busy, run, applyInfo, showP
     // The workspace turns the whole face of a page with the view, so the box is given as the page lies.
     pageLayer: (index: number, page: PageInfo) =>
       mark && mark.page === index && !stale ? (
-        <svg className="preflight-mark" viewBox={`0 0 ${page.width} ${page.height}`} preserveAspectRatio="none" aria-label="Where it was found">
+        <svg className="preflight-mark" viewBox={`0 0 ${page.width} ${page.height}`} preserveAspectRatio="none" aria-label="Location of the finding">
           <rect x={mark.box[0] - 2} y={mark.box[1] - 2} width={mark.box[2] - mark.box[0] + 4} height={mark.box[3] - mark.box[1] + 4} />
         </svg>
       ) : null,

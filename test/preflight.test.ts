@@ -543,7 +543,7 @@ describe("fix-ups", () => {
     expect(difference(pixels(bytes), pixels(saved))).toBe(0);
     // A page already trimmed to its edge has nowhere for bleed to go, and is told of.
     const tight = fixed(make([{ page: (d, p) => p.put("TrimBox", array(d, [0, 0, 200, 200])) }]), profile, { kind: "set-boxes", bleed: 9 });
-    expect(tight.out.notes[0]).toContain("no room");
+    expect(tight.out.notes[0]).toContain("not have sufficient space");
   });
 
   it("downsamples pictures that have more than is needed", () => {
@@ -569,7 +569,7 @@ describe("profiles and reports", () => {
   });
 
   it("refuses what is not a profile, and drops what it does not know", () => {
-    expect(() => profileFromJson("nope")).toThrow(/not JSON/);
+    expect(() => profileFromJson("nope")).toThrow(/not a JSON file/);
     expect(() => profileFromJson("{}")).toThrow(/no name/);
     expect(() => profileFromJson('{"name":"x","checks":{"hairline":{"severity":"bad"}}}')).toThrow(/severity/);
     expect(() => profileFromJson('{"name":"x","checks":{"hairline":{"severity":"info","limit":-1}}}')).toThrow(/number/);
@@ -583,7 +583,7 @@ describe("profiles and reports", () => {
     const text = reportText(result, "sample.pdf");
     expect(text).toContain("Document: sample.pdf");
     expect(text).toContain("Error: RGB color: text (1)");
-    expect(text).toContain("Helvetica: Type 1, not in the file");
+    expect(text).toContain("Helvetica: Type 1, not embedded");
     const pdf = engine.preflightReport(result, "sample.pdf");
     const checked = validatePdf(pdf);
     expect(checked.text.join("\n")).toContain("Preflight report");
