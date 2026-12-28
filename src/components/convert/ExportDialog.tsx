@@ -32,11 +32,11 @@ export function ExportDialog(props: ExportDialogProps) {
 }
 
 const FORMATS: { value: ExportChoice["format"]; label: string; about: string }[] = [
-  { value: "word", label: "Word document", about: "Text, tables and pictures, to go on editing" },
+  { value: "word", label: "Word document", about: "Text, tables and images that you can change" },
   { value: "excel", label: "Excel workbook", about: "The tables on the pages, as sheets" },
   { value: "powerpoint", label: "PowerPoint presentation", about: "A slide for each page" },
-  { value: "pictures", label: "Pictures", about: "A PNG or JPEG file for each page" },
-  { value: "text", label: "Plain text", about: "The words alone" },
+  { value: "pictures", label: "Images", about: "A PNG or JPEG file for each page" },
+  { value: "text", label: "Plain text", about: "Only the text" },
 ];
 
 function Export({ pageCount, current, onExport, onClose }: ExportDialogProps) {
@@ -77,32 +77,32 @@ function Export({ pageCount, current, onExport, onClose }: ExportDialogProps) {
         {format === "word" && (
           <>
             <RadioList label="Layout" value={layout} onChange={(value) => setLayout(value as WordExport["layout"])}>
-              <RadioListItem label="Text that flows" description="Best for editing: paragraphs run on from page to page" value="flow" />
-              <RadioListItem label="Everything where it is" description="Best for looking the same: each piece is set at its place on the page" value="exact" />
+              <RadioListItem label="Text that flows" description="Best for changes. Paragraphs continue from page to page." value="flow" />
+              <RadioListItem label="Exact positions" description="Best for the same appearance. Each part stays at its position on the page." value="exact" />
             </RadioList>
-            <CheckboxInput label="Include pictures" value={pictures} onChange={setPictures} />
-            {layout === "flow" && <CheckboxInput label="Keep headers and footers" description="What repeats at the top and bottom of the pages, with page numbers that count" value={headers} onChange={setHeaders} />}
+            <CheckboxInput label="Include images" value={pictures} onChange={setPictures} />
+            {layout === "flow" && <CheckboxInput label="Keep headers and footers" description="The text that repeats at the top and bottom of the pages, with automatic page numbers" value={headers} onChange={setHeaders} />}
           </>
         )}
         {format === "excel" && (
           <>
             <RadioList label="Sheets" value={sheets} onChange={(value) => setSheets(value as ExcelExport["sheets"])}>
-              <RadioListItem label="A sheet for each table" description="Only the tables; other text is left out" value="tables" />
-              <RadioListItem label="A sheet for each page" description="All of the page's text, with its tables in their columns" value="pages" />
+              <RadioListItem label="A sheet for each table" description="Only the tables. The file does not include other text." value="tables" />
+              <RadioListItem label="A sheet for each page" description="All the text of the page, with its tables in columns" value="pages" />
             </RadioList>
-            <CheckboxInput label="Read numbers as numbers" description="So that they can be added up; turn off to keep every cell exactly as written" value={typed} onChange={setTyped} />
+            <CheckboxInput label="Read numbers as numbers" description="You can then add them. Clear this check box to keep each cell exactly as written." value={typed} onChange={setTyped} />
           </>
         )}
         {format === "powerpoint" && (
           <RadioList label="Slides" value={slides} onChange={(value) => setSlides(value as PowerPointExport["slides"])}>
-            <RadioListItem label="Text and pictures that can be changed" value="editable" />
-            <RadioListItem label="A picture of each page" description="Looks exactly as the page does; nothing on it can be changed" value="pictures" />
+            <RadioListItem label="Text and images that you can change" value="editable" />
+            <RadioListItem label="An image of each page" description="The slide looks exactly like the page. You cannot change its content." value="pictures" />
           </RadioList>
         )}
         {format === "pictures" && (
           <div className="convert-columns">
             <Selector
-              label="Kind of picture"
+              label="Image type"
               options={[
                 { value: "png", label: "PNG (exact)" },
                 { value: "jpeg", label: "JPEG (smaller)" },
@@ -128,7 +128,7 @@ function Export({ pageCount, current, onExport, onClose }: ExportDialogProps) {
             label="Between pages"
             options={[
               { value: "formFeed", label: "A page break" },
-              { value: "heading", label: "A line saying which page follows" },
+              { value: "heading", label: "A line with the page number" },
               { value: "nothing", label: "Nothing" },
             ]}
             value={between}

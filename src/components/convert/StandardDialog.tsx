@@ -26,11 +26,11 @@ export function StandardDialog(props: StandardDialogProps) {
 }
 
 const STANDARDS: { value: Standard; label: string }[] = [
-  { value: "PDF/A-2b", label: "PDF/A-2b: for keeping (the usual choice)" },
-  { value: "PDF/A-1b", label: "PDF/A-1b: for keeping, the oldest and strictest" },
-  { value: "PDF/A-2u", label: "PDF/A-2u: for keeping, with text that can always be searched" },
-  { value: "PDF/A-3b", label: "PDF/A-3b: for keeping, with other files attached" },
-  { value: "PDF/X-1a", label: "PDF/X-1a: for a print shop, CMYK and spot inks only" },
+  { value: "PDF/A-2b", label: "PDF/A-2b: for archives (the usual selection)" },
+  { value: "PDF/A-1b", label: "PDF/A-1b: for archives, the oldest and most strict" },
+  { value: "PDF/A-2u", label: "PDF/A-2u: for archives, with text that is always searchable" },
+  { value: "PDF/A-3b", label: "PDF/A-3b: for archives, with attachments" },
+  { value: "PDF/X-1a", label: "PDF/X-1a: for a print shop, only CMYK and spot inks" },
   { value: "PDF/X-3", label: "PDF/X-3: for a print shop, color-managed" },
 ];
 const CONDITIONS: { value: NonNullable<StandardOptions["intent"]>; label: string }[] = [
@@ -64,12 +64,12 @@ function Standards({ report, onCheck, onConvert, working, refused, onClose }: St
         <Selector label="Standard" options={STANDARDS} value={standard} onChange={(value) => choose(value as Standard)} />
         {printing && (
           <div className="convert-columns">
-            <Selector label="Printed on" description="Ask the print shop if unsure" options={CONDITIONS} value={intent} onChange={(value) => setIntent(value as typeof intent)} />
+            <Selector label="Print condition" description="If you are not sure, ask the print shop." options={CONDITIONS} value={intent} onChange={(value) => setIntent(value as typeof intent)} />
             <Selector
               label="Bleed"
-              description="How far ink runs past the cut edge, on pages that do not say where they are cut"
+              description="The distance that ink continues past the cut edge. It applies to pages that do not give a cut edge."
               options={[
-                { value: "0", label: "None: the page is cut at its edge" },
+                { value: "0", label: "None: cut at the page edge" },
                 { value: "8.504", label: "3 mm" },
                 { value: "9", label: "⅛ inch" },
               ]}
@@ -79,29 +79,29 @@ function Standards({ report, onCheck, onConvert, working, refused, onClose }: St
           </div>
         )}
         {working || !current ? (
-          <ProgressBar label={working ? "Converting…" : "Checking…"} isIndeterminate />
+          <ProgressBar label={working ? "Conversion in progress" : "Check in progress"} isIndeterminate />
         ) : current.conforms ? (
-          <p role="status">Nothing was found against {standard}. The file says it is {current.claimed}.</p>
+          <p role="status">The program found no problems for {standard}. The file says that it is {current.claimed}.</p>
         ) : (
           <>
             <p role="status">
               {stuck.length
-                ? `This document cannot be made ${standard} here: ${plural(stuck.length, "thing stands", "things stand")} in the way that this app cannot put right.`
-                : `This document is not ${standard} as it stands${current.claimed ? `, though it says it is ${current.claimed}` : ""}. Everything found can be put right in a copy.`}
+                ? `The program cannot convert this document to ${standard}. It cannot correct ${plural(stuck.length, "problem")}.`
+                : `This document is not ${standard} now${current.claimed ? `, but it says that it is ${current.claimed}` : ""}. The program can correct all the findings in a copy.`}
             </p>
-            <ul className="convert-problems" aria-label="What was found">
+            <ul className="convert-problems" aria-label="Findings">
               {problems.map((problem, i) => (
                 <li key={i} className={!problem.fixable ? "stuck" : problem.loss ? "loss" : undefined}>
                   {problem.message}
                   {problem.pages?.length ? ` (${pageList(problem.pages)}${problem.count > problem.pages.length ? " and more" : ""})` : ""}
-                  <small>{!problem.fixable ? "Cannot be put right here" : problem.loss ? `Put right by converting. ${problem.loss}.` : "Put right by converting"}</small>
+                  <small>{!problem.fixable ? "The program cannot correct this" : problem.loss ? `The conversion corrects this. ${problem.loss}.` : "The conversion corrects this"}</small>
                 </li>
               ))}
             </ul>
-            {losing.length > 0 && !stuck.length && <CheckboxInput label="Convert even so" description="The copy loses what is marked above; the open document keeps it" value={allowLoss} onChange={setAllowLoss} />}
+            {losing.length > 0 && !stuck.length && <CheckboxInput label="Convert with these losses" description="The copy loses the data that the marked findings give. The open document does not change." value={allowLoss} onChange={setAllowLoss} />}
           </>
         )}
-        <p className="convert-note">The check covers what most often keeps a file from a standard: fonts, color, see-through parts, scripts, attachments, comments. It is not a full validation: a fault inside a font itself, such as a letter whose width the font and the file give differently, is not seen. Where a standard is required of you, put the result through the validator of whoever requires it.</p>
+        <p className="convert-note">The check examines the most common problems: fonts, color, transparency, scripts, attachments and comments. It is not a full validation. For example, it does not find a character width that is different in the font and in the file. If a standard is mandatory, examine the result with the validator of the recipient.</p>
         <div className="modal-buttons">
           <Button variant="primary" label="Convert and save as…" isDisabled={!canConvert} onClick={() => onConvert({ standard, allowLoss, ...(printing ? { intent, bleed: Number(bleed) } : {}) })} />
           <Button label="Close" isDisabled={working} onClick={onClose} />

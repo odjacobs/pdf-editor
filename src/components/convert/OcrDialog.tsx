@@ -51,13 +51,13 @@ function Ocr({ pageCount, current, languages, plan, onRead, progress, onStop, re
           {result ? (
             <p role="status">
               {result.words
-                ? `${plural(result.words, "word")} found on ${plural(result.pages, "page")}${result.stopped ? ", before it was stopped" : ""}. The text is on the pages now, behind the picture: it can be searched, selected and copied. Undo takes it off again.`
+                ? `The program found ${plural(result.words, "word")} on ${plural(result.pages, "page")}.${result.stopped ? " You stopped the operation before the end." : ""} The text is now on the pages, behind the image. You can search, select and copy it. Undo removes it.`
                 : result.stopped
-                  ? "Stopped before any page was read. Nothing was changed."
-                  : "No words were found on these pages. Nothing was changed."}
+                  ? "You stopped the operation before the program read a page. Nothing changed."
+                  : "The program found no words on these pages. Nothing changed."}
             </p>
           ) : (
-            <ProgressBar label={`Reading page ${Math.min(progress!.done + 1, progress!.total)} of ${progress!.total}…`} value={progress!.done} max={progress!.total} hasValueLabel />
+            <ProgressBar label={`Page ${Math.min(progress!.done + 1, progress!.total)} of ${progress!.total}`} value={progress!.done} max={progress!.total} hasValueLabel />
           )}
           <div className="modal-buttons">{result ? <Button variant="primary" label="Close" onClick={onClose} /> : <Button label="Stop" onClick={onStop} />}</div>
         </div>
@@ -79,14 +79,14 @@ function Ocr({ pageCount, current, languages, plan, onRead, progress, onStop, re
     else void look();
   };
   return (
-    <Frame title={TITLE} width={520} action={known?.pages.length ? `Read ${plural(known.pages.length, "page")}` : "Look for pages to read"} valid={!("error" in ranges) && !looking && !(known && !known.pages.length)} onSubmit={submit} onCancel={onClose}>
-      <p className="convert-note">Reads the words in scanned pages and pictures of text, and puts them on the page where they cannot be seen but can be found. It works on this computer; nothing is sent anywhere.</p>
+    <Frame title={TITLE} width={520} action={known?.pages.length ? `Read ${plural(known.pages.length, "page")}` : "Find pages to read"} valid={!("error" in ranges) && !looking && !(known && !known.pages.length)} onSubmit={submit} onCancel={onClose}>
+      <p className="convert-note">The program finds the words in scanned pages and in images of text. It adds them to the page as invisible text that you can search. All of this occurs on this computer. The program sends no data.</p>
       <PageRangeField value={choice} onChange={setChoice} pageCount={pageCount} current={current} />
       <Selector label="Language of the text" options={languages.map(({ code, name }) => ({ value: code, label: name }))} value={language} onChange={setLanguage} />
       {known && (
         <p role="status">
-          {known.pages.length ? `${plural(known.pages.length, "page")} to read.` : "None of these pages needs reading."}
-          {known.withText.length > 0 && ` ${plural(known.withText.length, "page")} already ${known.withText.length === 1 ? "has" : "have"} text and ${known.withText.length === 1 ? "is" : "are"} left as ${known.withText.length === 1 ? "it is" : "they are"}.`}
+          {known.pages.length ? `${plural(known.pages.length, "page")} to read.` : "It is not necessary to read these pages."}
+          {known.withText.length > 0 && ` ${plural(known.withText.length, "page")} already ${known.withText.length === 1 ? "has" : "have"} text. The program does not change ${known.withText.length === 1 ? "it" : "them"}.`}
         </p>
       )}
     </Frame>

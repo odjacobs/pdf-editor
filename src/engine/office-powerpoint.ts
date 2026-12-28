@@ -126,7 +126,7 @@ function themeXml(): string {
 
 /** A presentation with a slide for each page. Slides are all the size of the first page; other pages are fitted onto them. */
 export function powerPointPresentation(sources: SlideSource[]): Uint8Array {
-  if (!sources.length) throw new Error("No pages given");
+  if (!sources.length) throw new Error("There are no pages to export.");
   const sizeOf = (s: SlideSource) => ("layout" in s ? [s.layout.width, s.layout.height] : [s.width, s.height]);
   let [width, height] = sizeOf(sources[0]);
   // PowerPoint takes slides from one inch to fifty-six inches a side.

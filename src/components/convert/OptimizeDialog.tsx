@@ -25,16 +25,16 @@ export function OptimizeDialog(props: OptimizeDialogProps) {
   return props.open ? <Optimize {...props} /> : null;
 }
 
-const TITLE = "Reduce file size";
+const TITLE = "Decrease file size";
 const ROWS: { key: Exclude<keyof SpaceUsed, "total">; label: string }[] = [
-  { key: "images", label: "Pictures" },
+  { key: "images", label: "Images" },
   { key: "fonts", label: "Fonts" },
-  { key: "content", label: "Text and drawing" },
+  { key: "content", label: "Text and graphics" },
   { key: "annotations", label: "Comments and form fields" },
   { key: "structure", label: "Bookmarks and structure" },
-  { key: "attachments", label: "Attached files" },
-  { key: "metadata", label: "Details about the document" },
-  { key: "overhead", label: "The file's own index" },
+  { key: "attachments", label: "Attachments" },
+  { key: "metadata", label: "Document information" },
+  { key: "overhead", label: "File index" },
 ];
 
 type Pictures = "keep" | "print" | "screen" | "small";
@@ -50,7 +50,7 @@ function Table({ before, after }: { before: SpaceUsed; after?: SpaceUsed }) {
     <table className="convert-space">
       <thead>
         <tr>
-          <th scope="col">What</th>
+          <th scope="col">Content</th>
           <th scope="col">{after ? "Before" : "Size"}</th>
           <th scope="col">{after ? "After" : "Share"}</th>
         </tr>
@@ -66,7 +66,7 @@ function Table({ before, after }: { before: SpaceUsed; after?: SpaceUsed }) {
       </tbody>
       <tfoot>
         <tr>
-          <td>The whole file</td>
+          <td>Total</td>
           <td>{sizeText(before.total)}</td>
           <td>{after ? sizeText(after.total) : ""}</td>
         </tr>
@@ -92,18 +92,18 @@ function Optimize({ space, onOptimize, working, result, onSave, onClose }: Optim
         <div className="modal-body organize-body">
           <DialogHeader title={TITLE} />
           {!result ? (
-            <ProgressBar label="Making the file smaller…" isIndeterminate />
+            <ProgressBar label="File size decrease in progress" isIndeterminate />
           ) : (
             <>
               <p role="status">
                 {saved > 0
-                  ? `${sizeText(result.after.total)}, down from ${sizeText(result.before.total)}: ${Math.round((saved / result.before.total) * 100)}% smaller.`
-                  : `No smaller: ${sizeText(result.after.total)}, from ${sizeText(result.before.total)}. This file is already about as small as these settings make it.`}
-                {result.images > 0 && ` ${plural(result.images, "picture")} made smaller.`}
-                {result.fonts > 0 && ` ${plural(result.fonts, "font")} cut down.`}
+                  ? `The new size is ${sizeText(result.after.total)}. The old size was ${sizeText(result.before.total)}. The decrease is ${Math.round((saved / result.before.total) * 100)}%.`
+                  : `The size did not decrease: ${sizeText(result.after.total)}, compared with ${sizeText(result.before.total)}. With these settings, this file is already approximately as small as possible.`}
+                {result.images > 0 && ` The program decreased the size of ${plural(result.images, "image")}.`}
+                {result.fonts > 0 && ` The program removed unused characters from ${plural(result.fonts, "font")}.`}
               </p>
               <Table before={result.before} after={result.after} />
-              <p className="convert-note">The open document is as it was. Save the smaller one as a file of its own.</p>
+              <p className="convert-note">The open document did not change. Save the smaller copy as a new file.</p>
             </>
           )}
           <div className="modal-buttons">
@@ -124,28 +124,28 @@ function Optimize({ space, onOptimize, working, result, onSave, onClose }: Optim
       flatten: flatten ? { forms: true, comments: true } : undefined,
     });
   return (
-    <Frame title={TITLE} width={620} action="Reduce" valid={!!space} onSubmit={submit} onCancel={onClose}>
-      {space ? <Table before={space} /> : <ProgressBar label="Seeing what takes up the room…" isIndeterminate />}
+    <Frame title={TITLE} width={620} action="Decrease" valid={!!space} onSubmit={submit} onCancel={onClose}>
+      {space ? <Table before={space} /> : <ProgressBar label="File measurement in progress" isIndeterminate />}
       <Selector
-        label="Pictures"
-        description="Pictures with more detail than this are brought down to it; photographs are stored as JPEG"
+        label="Images"
+        description="The program decreases images that have more detail than this. It stores photographs as JPEG."
         options={[
-          { value: "keep", label: "Leave as they are" },
-          { value: "print", label: "Good for printing (300 pixels per inch)" },
-          { value: "screen", label: "Good for reading on screen (150 pixels per inch)" },
-          { value: "small", label: "As small as can be read (96 pixels per inch)" },
+          { value: "keep", label: "Do not change" },
+          { value: "print", label: "For print (300 pixels per inch)" },
+          { value: "screen", label: "For the screen (150 pixels per inch)" },
+          { value: "small", label: "Smallest readable (96 pixels per inch)" },
         ]}
         value={pictures}
         onChange={(value) => setPictures(value as Pictures)}
       />
       <div className="convert-columns">
-        <CheckboxInput label="Cut fonts down to the characters used" value={fonts} onChange={setFonts} />
-        <CheckboxInput label="Remove what nothing uses" description="And keep one copy of what is there twice" value={unused} onChange={setUnused} />
-        <CheckboxInput label="Remove page thumbnails and other programs' private data" value={extras} onChange={setExtras} />
-        <CheckboxInput label="Remove details about the document" description="Title, author, dates" value={metadata} onChange={setMetadata} />
+        <CheckboxInput label="Remove unused characters from fonts" value={fonts} onChange={setFonts} />
+        <CheckboxInput label="Remove unused data" description="Also keep only one copy of duplicate data" value={unused} onChange={setUnused} />
+        <CheckboxInput label="Remove page thumbnails and private data of other programs" value={extras} onChange={setExtras} />
+        <CheckboxInput label="Remove document information" description="Title, author, dates" value={metadata} onChange={setMetadata} />
         <CheckboxInput label="Remove bookmarks" value={bookmarks} onChange={setBookmarks} />
-        <CheckboxInput label="Remove attached files" value={attachments} onChange={setAttachments} />
-        <CheckboxInput label="Flatten comments and form fields" description="They become part of the page and can no longer be changed" value={flatten} onChange={setFlatten} />
+        <CheckboxInput label="Remove attachments" value={attachments} onChange={setAttachments} />
+        <CheckboxInput label="Flatten comments and form fields" description="They become part of the page. You cannot change them after this." value={flatten} onChange={setFlatten} />
       </div>
     </Frame>
   );

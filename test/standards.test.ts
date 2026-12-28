@@ -114,7 +114,7 @@ describe("checking", () => {
     expect(a).toContain("not-marked");
     const x = engine.checkStandard("PDF/X-3").problems;
     expect(rules(x)).toEqual(expect.arrayContaining(["annotations-on-page", "no-trim-box", "trapped-unknown"]));
-    expect(x.find((p) => p.rule === "annotations-on-page")).toMatchObject({ fixable: true, loss: expect.stringContaining("links are removed") });
+    expect(x.find((p) => p.rule === "annotations-on-page")).toMatchObject({ fixable: true, loss: expect.stringContaining("removes links") });
   });
 });
 
@@ -195,7 +195,7 @@ describe("converting", () => {
     const engine = opened(withScript);
     const asked = engine.convertToStandard({ standard: "PDF/A-2b" });
     expect(asked.bytes).toBeUndefined();
-    expect(asked.remaining).toMatchObject([{ rule: "scripts", fixable: true, loss: expect.stringContaining("Scripts") }]);
+    expect(asked.remaining).toMatchObject([{ rule: "scripts", fixable: true, loss: expect.stringContaining("scripts") }]);
     const done = engine.convertToStandard({ standard: "PDF/A-2b", allowLoss: true });
     expect(rules(done.fixed)).toContain("scripts");
     expect(whole(done.bytes!)).not.toContain("app.alert");

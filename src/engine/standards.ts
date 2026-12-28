@@ -258,7 +258,7 @@ export function look(doc: Doc, standard: Standard, options: Partial<StandardOpti
   const trailer = doc.getTrailer();
   const root = trailer.get("Root");
 
-  if (!trailer.get("Encrypt").isNull()) add("encrypted", "The file is protected with a password or restrictions", 1, { fix: () => {}, loss: "The password and the restrictions are taken off" });
+  if (!trailer.get("Encrypt").isNull()) add("encrypted", "The file has a password or restrictions", 1, { fix: () => {}, loss: "The conversion removes the password and the restrictions" });
 
   // Which pages use which fonts, as far as their own lists of fonts tell.
   const pageCount = doc.countPages();
@@ -340,7 +340,7 @@ export function look(doc: Doc, standard: Standard, options: Partial<StandardOpti
   const standard14 = (name: string) => /^(Helvetica|Courier|Times-(Roman|Bold|Italic|BoldItalic))(-(Bold|Oblique|BoldOblique))?$/.test(name);
   const mendable = notEmbedded.filter(({ font, name }) => standard14(name) && nameOf(font.get("Encoding")) === "WinAnsiEncoding" && nameOf(font.get("Subtype")) === "Type1");
   const lost = notEmbedded.filter((f) => !mendable.includes(f));
-  const namesOf = (list: typeof notEmbedded) => [...new Set(list.map((f) => f.name || "a font without a name"))].slice(0, 4).join(", ");
+  const namesOf = (list: typeof notEmbedded) => [...new Set(list.map((f) => f.name || "a font with no name"))].slice(0, 4).join(", ");
   if (mendable.length) {
     add("font-not-embedded", `Fonts are not in the file: ${namesOf(mendable)}`, mendable.length, {
       pages: somePages(mendable.flatMap((f) => fontPages.get(f.num) ?? [])),
@@ -375,29 +375,29 @@ export function look(doc: Doc, standard: Standard, options: Partial<StandardOpti
       },
     });
   }
-  if (lost.length) add("font-not-embedded", `Fonts are not in the file, and this app does not have them to put in: ${namesOf(lost)}`, lost.length, { pages: somePages(lost.flatMap((f) => fontPages.get(f.num) ?? [])) });
-  if (noUnicode.length) add("font-no-unicode", "Text in some fonts cannot be told back into characters", noUnicode.length, { pages: somePages(noUnicode.flatMap((n) => fontPages.get(n) ?? [])) });
+  if (lost.length) add("font-not-embedded", `Fonts are not in the file, and the program cannot add them: ${namesOf(lost)}`, lost.length, { pages: somePages(lost.flatMap((f) => fontPages.get(f.num) ?? [])) });
+  if (noUnicode.length) add("font-no-unicode", "Some fonts do not give the characters for their text", noUnicode.length, { pages: somePages(noUnicode.flatMap((n) => fontPages.get(n) ?? [])) });
 
   if (a && !old) {
     // Later PDF/A does not ask for these lists, only that one that is there be exact; whether it is cannot be told here, so they go.
-    add("font-lists", "Fonts carry lists of their letters that may not be exact", lists.length, { fix: () => lists.forEach(({ descriptor, key }) => descriptor.delete(key)) });
+    add("font-lists", "Fonts have character lists that can be incorrect", lists.length, { fix: () => lists.forEach(({ descriptor, key }) => descriptor.delete(key)) });
   } else if (a) {
-    add("font-subset-unlisted", "Fonts that hold only some of their letters do not list which", unlisted.length, { pages: somePages(unlisted.flatMap((n) => fontPages.get(n) ?? [])) });
+    add("font-subset-unlisted", "Fonts that contain only some of their characters do not give a list of them", unlisted.length, { pages: somePages(unlisted.flatMap((n) => fontPages.get(n) ?? [])) });
   }
-  if (a) add("font-no-glyph-map", "Fonts do not say how their codes lead to their shapes", unmapped.length, { fix: (d) => unmapped.forEach((font) => font.put("CIDToGIDMap", d.newName("Identity"))) });
+  if (a) add("font-no-glyph-map", "Fonts do not give the shape for each of their codes", unmapped.length, { fix: (d) => unmapped.forEach((font) => font.put("CIDToGIDMap", d.newName("Identity"))) });
 
   // Transparency, where the standard is older than it.
   if (old) {
-    const way = a ? "PDF/A-2b allows it" : "it has to be flattened in the program the document was made in";
-    add("transparency", `Parts of the pages are see-through; ${way}`, transparent + softMasked.length);
+    const way = a ? "PDF/A-2b accepts transparency" : "You must flatten them in the program that created the document";
+    add("transparency", `Parts of the pages are transparent. ${way}`, transparent + softMasked.length);
     // A page that only says it may hold transparency, and holds none, just stops saying so.
-    if (!transparent && !softMasked.length) add("transparency-group", "Pages are marked as holding see-through parts", groups.length, { fix: () => groups.forEach((g) => g.delete("Group")) });
+    if (!transparent && !softMasked.length) add("transparency-group", "Pages have a mark for transparent parts", groups.length, { fix: () => groups.forEach((g) => g.delete("Group")) });
     else groups = [];
-    add("jpeg2000", "Pictures are stored as JPEG 2000, which the standard is older than", jpx);
+    add("jpeg2000", "The standard does not permit JPEG 2000 images", jpx);
     if (!root.get("OCProperties").isNull()) {
-      add("layers", "The document has layers that can be switched on and off", 1, {
+      add("layers", "The document has layers that you can show or hide", 1, {
         fix: (d) => void sanitize.remove(d, ["hiddenLayers"]),
-        loss: "Layers can no longer be switched; those switched off are removed",
+        loss: "The conversion removes hidden layers. You cannot show or hide the other layers",
       });
     }
   }
@@ -408,31 +408,31 @@ export function look(doc: Doc, standard: Standard, options: Partial<StandardOpti
   if (a) {
     const profile = intent?.get("DestOutputProfile");
     const covered = profile?.isStream() ? numberOf(profile.get("N")) : 3;
-    if (covered === 3 && colors.has("cmyk")) add("device-cmyk", "Some colors are CMYK with nothing to say which CMYK; that needs a printing color profile, which this app does not include", 1);
-    if (covered === 4 && colors.has("rgb")) add("device-rgb", "Some colors are RGB, and the file's color profile is for CMYK", 1);
-    if (!intent || !profile?.isStream()) add("no-output-intent", "The file does not say what its colors mean", 1, { fix: () => {} });
+    if (covered === 3 && colors.has("cmyk")) add("device-cmyk", "Some colors are CMYK, but the file does not identify which CMYK. A print color profile is necessary, and the program does not include one", 1);
+    if (covered === 4 && colors.has("rgb")) add("device-rgb", "Some colors are RGB, but the color profile of the file is for CMYK", 1);
+    if (!intent || !profile?.isStream()) add("no-output-intent", "The file does not give the meaning of its colors", 1, { fix: () => {} });
   } else {
-    if (standard === "PDF/X-1a" && (colors.has("rgb") || colors.has("managed"))) add("rgb-color", "Some colors are not CMYK, gray or spot inks; this app does not convert colors", 1);
+    if (standard === "PDF/X-1a" && (colors.has("rgb") || colors.has("managed"))) add("rgb-color", "Some colors are not CMYK, gray or spot inks. The program does not convert colors", 1);
     const condition = intent?.get("OutputConditionIdentifier");
-    if (!intent || !condition?.isString() || !condition.asString()) add("no-output-intent", "The file does not say which printing condition it is made for", 1, { fix: () => {} });
+    if (!intent || !condition?.isString() || !condition.asString()) add("no-output-intent", "The file does not identify its print condition", 1, { fix: () => {} });
   }
 
   // What must not be in the file at all.
   const scripts = !root.get("Names", "JavaScript").isNull() || !root.get("AA").isNull() || FORBIDDEN_ACTIONS.includes(nameOf(root.get("OpenAction", "S")));
   if (badActions || scripts) {
-    add("scripts", "The file has scripts or actions that run by themselves", Math.max(1, badActions), {
+    add("scripts", "The file has scripts or actions that run automatically", Math.max(1, badActions), {
       fix: (d) => void sanitize.remove(d, ["scripts"]),
-      loss: "Scripts and the actions that run by themselves are removed",
+      loss: "The conversion removes scripts and automatic actions",
     });
   }
   if (a && standard !== "PDF/A-3b" && (attachments || !root.get("Names", "EmbeddedFiles").isNull())) {
-    add("attachments", "The file has other files attached to it", Math.max(1, attachments), { fix: (d) => void sanitize.remove(d, ["attachments"]), loss: "Attached files are removed" });
+    add("attachments", "The file has attachments", Math.max(1, attachments), { fix: (d) => void sanitize.remove(d, ["attachments"]), loss: "The conversion removes the attachments" });
   }
   if (standard === "PDF/A-3b") {
     // Attachments are allowed, when each says what it is to the document.
     const known = associated(doc);
     const unsaid = fileSpecs(doc).filter((spec) => !spec.get("AFRelationship").isName() || !spec.isIndirect() || !known.has(spec.asIndirect()) || !spec.get("EF", "F", "Subtype").isName() || spec.get("UF").isNull());
-    add("attachment-relationship", "Attached files do not say what they are to the document", unsaid.length, {
+    add("attachment-relationship", "Attachments do not give their relation to the document", unsaid.length, {
       fix: (d) => {
         for (const spec of fileSpecs(d, true)) {
           if (!spec.get("AFRelationship").isName()) spec.put("AFRelationship", d.newName("Unspecified"));
@@ -451,40 +451,40 @@ export function look(doc: Doc, standard: Standard, options: Partial<StandardOpti
     // Layers may stay, with a name for each way of showing them and nothing that switches them by itself.
     const configs = [root.get("OCProperties", "D"), ...items(root.get("OCProperties", "Configs"))].filter((c) => c.isDictionary());
     const unnamed = configs.filter((c) => !c.get("Name").isString() || !c.get("Name").asString());
-    add("layers-unnamed", "The layers' settings have no name", unnamed.length, { fix: (d) => unnamed.forEach((c, i) => c.put("Name", d.newString(i ? `Layers ${i + 1}` : "Layers"))) });
+    add("layers-unnamed", "The layer settings have no name", unnamed.length, { fix: (d) => unnamed.forEach((c, i) => c.put("Name", d.newString(i ? `Layers ${i + 1}` : "Layers"))) });
     const automatic = configs.filter((c) => !c.get("AS").isNull());
-    add("layers-automatic", "Layers are switched by themselves for printing, zooming or exporting", automatic.length, {
+    add("layers-automatic", "Layers change automatically for print, zoom or export", automatic.length, {
       fix: () => automatic.forEach((c) => c.delete("AS")),
-      loss: "Layers stay as they are set when the document is printed or zoomed",
+      loss: "Layers do not change when you print or zoom the document",
     });
   }
   if (a) {
     const form = root.get("AcroForm");
     const asked = form.isDictionary() && form.get("NeedAppearances").isBoolean() && form.get("NeedAppearances").asBoolean();
-    add("need-appearances", "The form asks its reader to draw the fields anew", asked ? 1 : 0, {
+    add("need-appearances", "The form tells the program that opens it to draw the fields again", asked ? 1 : 0, {
       // Fields that have no look of their own are drawn by the rule for those; the rest keep the look they have, and the file no longer asks.
       fix: (d) => void d.getTrailer().get("Root", "AcroForm").delete("NeedAppearances"),
     });
   }
-  add("postscript", "The file has PostScript or refers to other files for part of its pages", postscript);
-  add("lzw", "Some data is packed in a way the standard does not allow (LZW)", lzw.length, {
+  add("postscript", "The file has PostScript, or uses other files for parts of its pages", postscript);
+  add("lzw", "Some data uses LZW compression, and the standard does not permit it", lzw.length, {
     fix: () => {
       for (const stream of lzw) stream.writeStream(stream.readStream());
     },
   });
   if (a) {
-    add("image-interpolate", "Pictures ask to be smoothed when shown", interpolated.length, { fix: () => interpolated.forEach((image) => image.delete("Interpolate")) });
-    add("transfer-function", "Colors are passed through a curve on their way to the page", transfers.length, {
+    add("image-interpolate", "Images have a setting that makes them smooth on screen", interpolated.length, { fix: () => interpolated.forEach((image) => image.delete("Interpolate")) });
+    add("transfer-function", "A curve changes the colors before the page shows them", transfers.length, {
       fix: () => {
         for (const state of transfers) {
           state.delete("TR");
           state.delete("TR2");
         }
       },
-      loss: "The curves are taken off; colors drawn through them may come out a little different",
+      loss: "The conversion removes the curves. Some colors can look a little different",
     });
   }
-  add("image-alternates", "Pictures have other versions of themselves for screen or print", alternates.length, {
+  add("image-alternates", "Images have other versions for screen or print", alternates.length, {
     fix: () => {
       for (const image of alternates) {
         image.delete("Alternates");
@@ -517,13 +517,13 @@ export function look(doc: Doc, standard: Standard, options: Partial<StandardOpti
       }
     }
   });
-  add("annotation-not-printed", "Comments or fields are set not to print", unprinted.length, { fix: () => unprinted.forEach((annot) => annot.put("F", numberOf(annot.get("F")) | 4)) });
-  add("annotation-hidden", "Comments or fields are hidden", hidden.length, {
+  add("annotation-not-printed", "Some comments or fields do not print", unprinted.length, { fix: () => unprinted.forEach((annot) => annot.put("F", numberOf(annot.get("F")) | 4)) });
+  add("annotation-hidden", "Some comments or fields are hidden", hidden.length, {
     pages: somePages(hidden.map((h) => h.page)),
     fix: () => hidden.forEach(({ annot }) => annot.put("F", (numberOf(annot.get("F")) & ~(1 | 2 | 32)) | 4)),
     loss: "Hidden comments and fields become visible",
   });
-  add("annotation-no-appearance", "Comments or fields do not say what they look like", bare.length, {
+  add("annotation-no-appearance", "Some comments or fields do not contain their appearance", bare.length, {
     pages: somePages(bare),
     // Their looks are drawn from what they say they are, as a reader would draw them.
     fix: (d) => {
@@ -543,7 +543,7 @@ export function look(doc: Doc, standard: Standard, options: Partial<StandardOpti
     },
   });
   add("annotation-kind", "The file has sound, video or 3D", kinds.length, { pages: somePages(kinds) });
-  add("annotations-on-page", "Comments, links or fields lie on the printed page", onPage.length, {
+  add("annotations-on-page", "Comments, links or fields are on the printed page", onPage.length, {
     pages: somePages(onPage),
     fix: (d) => {
       d.bake(true, true);
@@ -551,14 +551,14 @@ export function look(doc: Doc, standard: Standard, options: Partial<StandardOpti
       for (let i = 0; i < d.countPages(); i++) d.findPage(i).delete("Annots");
       d.getTrailer().get("Root").delete("AcroForm");
     },
-    loss: "Comments and fields become part of the page and can no longer be changed; links are removed",
+    loss: "Comments and fields become part of the page, and you cannot change them. The conversion removes links",
   });
 
   // Printing: what is the finished page.
   if (!a) {
     const untrimmed: number[] = [];
     pages.forEach((page, n) => void (!boxOf(page, "TrimBox") && !boxOf(page, "ArtBox") && untrimmed.push(n)));
-    add("no-trim-box", "Pages do not say where they are to be cut", untrimmed.length, {
+    add("no-trim-box", "Pages do not give their trim size", untrimmed.length, {
       pages: somePages(untrimmed),
       fix: (d) => {
         const bleed = Math.max(0, options.bleed ?? 0);
@@ -580,10 +580,10 @@ export function look(doc: Doc, standard: Standard, options: Partial<StandardOpti
     });
     const title = trailer.get("Info", "Title");
     if (!title.isString() || !title.asString().trim()) add("no-title", "The document has no title", 1, { fix: () => {} });
-    if (!["True", "False"].includes(nameOf(trailer.get("Info", "Trapped")))) add("trapped-unknown", "The file does not say whether it has been trapped for printing", 1, { fix: () => {} });
+    if (!["True", "False"].includes(nameOf(trailer.get("Info", "Trapped")))) add("trapped-unknown", "The file does not say if it has trapping for print", 1, { fix: () => {} });
   }
 
-  if (claimed(doc) !== standard) add("not-marked", `The file does not say it is ${standard}`, 1, { fix: () => {} });
+  if (claimed(doc) !== standard) add("not-marked", `The file does not say that it is ${standard}`, 1, { fix: () => {} });
   return found;
 }
 
@@ -701,7 +701,7 @@ function mark(doc: Doc, standard: Standard, options: StandardOptions, now: Date)
  */
 export function convertToStandard(doc: Doc, options: StandardOptions, reopen: (bytes: Uint8Array) => Doc, now = new Date()): StandardResult {
   const { standard } = options;
-  if (options.bleed !== undefined && !(options.bleed >= 0 && options.bleed <= 72)) throw new Error("The bleed must be between 0 and 72 points");
+  if (options.bleed !== undefined && !(options.bleed >= 0 && options.bleed <= 72)) throw new Error("The bleed must be between 0 and 72 points.");
   const before = look(doc, standard, options);
   const stuck = before.filter((p) => !p.fix || (p.loss && !options.allowLoss));
   if (stuck.length) return { fixed: [], remaining: stuck.map(plain) };

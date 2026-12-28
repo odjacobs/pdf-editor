@@ -215,7 +215,7 @@ describe("a document from pictures", () => {
 
   it("says which picture could not be read", () => {
     const made = createEngine(mupdf);
-    expect(() => made.pdfFromImages([{ bytes: tiff([0]) }, { bytes: new Uint8Array([1, 2, 3, 4]) }], { page: "image" })).toThrow(/Picture 2/);
-    expect(() => made.pdfFromImages([], { page: "image" })).toThrow(/no pictures/);
+    expect(() => made.pdfFromImages([{ bytes: tiff([0]) }, { bytes: new Uint8Array([1, 2, 3, 4]) }], { page: "image" })).toThrow(/image 2/);
+    expect(() => made.pdfFromImages([], { page: "image" })).toThrow(/no images/);
   });
 });

@@ -87,7 +87,7 @@ export function useConvert({ engine, dialogs, doc, run, applyInfo, current, sele
         close();
         const digits = String(pageCount).length;
         for (const page of pages) await writeInFolder(folder, `${base} page ${String(page + 1).padStart(digits, "0")}.${extension}`, await engine.call("exportImage", page, choice.options));
-        await told("Pictures exported", `${plural(pages.length, "picture")} saved in ${folderName(folder)}.`);
+        await told("Images exported", `The program saved ${plural(pages.length, "image")} in ${folderName(folder)}.`);
         return;
       }
       const name = `${base}.${EXTENSION[choice.format]}`;
@@ -190,7 +190,7 @@ export function useConvert({ engine, dialogs, doc, run, applyInfo, current, sele
         }
         await writePdf(result.bytes, name, target);
         close();
-        await told(`Saved as ${options.standard}`, `${name} is written. The open document is as it was.`);
+        await told(`Saved as ${options.standard}`, `The program saved ${name}. The open document did not change.`);
       } catch (err) {
         setShown((s) => (s?.kind === "standard" ? { ...s, working: false } : s));
         throw err;

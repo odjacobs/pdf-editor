@@ -276,7 +276,7 @@ function runsOn(last: Block | undefined, first: Block | undefined): boolean {
 
 /** A Word document of these pages. `body` is the size of their ordinary text. */
 export function wordDocument(pages: PageLayout[], numbers: number[], options: WordExport, body: number): Uint8Array {
-  if (!pages.length) throw new Error("No pages given");
+  if (!pages.length) throw new Error("There are no pages to export.");
   // Each page's layout is changed as it is written; the caller's stays as it was.
   pages = pages.map((page) => ({ ...page, blocks: [...page.blocks], header: [...page.header], footer: [...page.footer] }));
   const fonts = new Map<string, number>();

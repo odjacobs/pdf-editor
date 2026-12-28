@@ -17,12 +17,12 @@ const copy = (bytes: Uint8Array) => bytes.slice();
 
 /** A picture of a page, as a PNG or JPEG file. */
 export function exportImage(doc: Doc, index: number, options: ImageExport): Uint8Array {
-  if (!(options.dpi >= 1 && options.dpi <= 2400)) throw new Error("The resolution must be between 1 and 2400 pixels per inch");
+  if (!(options.dpi >= 1 && options.dpi <= 2400)) throw new Error("The resolution must be between 1 and 2400 pixels per inch.");
   const page = doc.loadPage(index);
   try {
     const [x0, y0, x1, y1] = page.getBounds();
     const scale = options.dpi / 72;
-    if ((x1 - x0) * scale * (y1 - y0) * scale > MOST_PIXELS) throw new Error("The page is too large to draw at this resolution");
+    if ((x1 - x0) * scale * (y1 - y0) * scale > MOST_PIXELS) throw new Error("The page is too large to draw at this resolution.");
     const jpeg = options.format === "jpeg";
     const space = options.gray ? mupdf.ColorSpace.DeviceGray : mupdf.ColorSpace.DeviceRGB;
     // JPEG has no way to leave the paper out.
@@ -238,7 +238,7 @@ const number = (n: number) => String(Math.round(n * 1000) / 1000);
 
 /** A new PDF with a page for each picture. */
 export function pdfFromImages(sources: SourceImage[], options: FromImages): Uint8Array {
-  if (!sources.length) throw new Error("There are no pictures to make pages of");
+  if (!sources.length) throw new Error("There are no images to create pages from.");
   const margin = Math.max(0, options.margin ?? 0);
   const out = new mupdf.PDFDocument();
   try {
@@ -247,7 +247,7 @@ export function pdfFromImages(sources: SourceImage[], options: FromImages): Uint
       try {
         images = readImages(source.bytes);
       } catch {
-        throw new Error(`Picture ${n + 1} is not a picture this app can read`);
+        throw new Error(`The program cannot read image ${n + 1}.`);
       }
       for (const { image, orientation } of images) {
         const [pw, ph] = [image.getWidth(), image.getHeight()];

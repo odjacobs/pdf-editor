@@ -251,7 +251,7 @@ describe("Excel", () => {
   it("says so when there are no tables", () => {
     const engine = createEngine(mupdf);
     engine.open(makePdf([t("F1", 11, 72, 100, "Nothing but a sentence.")]));
-    expect(() => engine.exportExcel([0], { sheets: "tables" })).toThrow(/No tables/);
+    expect(() => engine.exportExcel([0], { sheets: "tables" })).toThrow(/no tables/);
   });
 });
 
