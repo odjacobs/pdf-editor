@@ -51,18 +51,53 @@ export function pageTokens(page: MuPDF.PDFPage): Token[] {
   } finally {
     stext.destroy();
   }
+  return tokenize(
+    lines.map((line) => line.chars.join("")),
+    (n, from, to) => ({ line: n, vertical: lines[n].vertical, quad: span(lines[n].vertical, lines[n].quads[from], lines[n].quads[to]) }),
+  );
+}
 
+/**
+ * A page's lines of text alone, one to a line of the string: the same words
+ * as pageTokens finds, without where they are. Far quicker to get, which
+ * matters when every page of two long documents has to be read and nearly
+ * all of them turn out to be the same.
+ */
+export function pageLines(page: MuPDF.PDFPage): string {
+  const stext = page.toStructuredText("preserve-whitespace");
+  try {
+    return (
+      stext
+        .asText()
+        // Blocks are set apart by an empty line, which is no line of the page.
+        .replace(/\n{2,}/g, "\n")
+        .replace(/^\n|\n$/g, "")
+        // Walking a page gives only the lower half of the number of a character
+        // beyond the first 65,536; the same here, so that the two agree.
+        .replace(/[\u{10000}-\u{10ffff}]/gu, (c) => String.fromCharCode(c.codePointAt(0)!))
+    );
+  } finally {
+    stext.destroy();
+  }
+}
+
+/** Where characters `from` to `to` of line `line` are. */
+type Place = (line: number, from: number, to: number) => Token["parts"][number];
+
+const NOWHERE: Token["parts"][number] = { line: 0, vertical: false, quad: [0, 0, 0, 0, 0, 0, 0, 0] };
+
+/** Cut lines of text into words. Without `place`, the words are given no place on the page. */
+export function tokenize(lines: string[], place?: Place): Token[] {
   const tokens: Token[] = [];
   /** Set when the line before ended in a word and a hyphen. */
   let broken = false;
-  lines.forEach((line, n) => {
-    const text = line.chars.join("");
+  lines.forEach((text, n) => {
     let end = 0;
     let first = true;
     for (const found of text.matchAll(TOKEN)) {
       const at = found.index;
       const word = found[0];
-      const part = { line: n, vertical: line.vertical, quad: span(line.vertical, line.quads[at], line.quads[at + word.length - 1]) };
+      const part = place ? place(n, at, at + word.length - 1) : { ...NOWHERE, line: n };
       const space = first || at > end;
       end = at + word.length;
       if (first && broken && /^\p{Ll}/u.test(word)) {
@@ -70,7 +105,7 @@ export function pageTokens(page: MuPDF.PDFPage): Token[] {
         const hyphen = tokens.pop()!;
         const start = tokens[tokens.length - 1];
         start.text += word;
-        start.parts[start.parts.length - 1].quad = span(line.vertical, start.parts[0].quad, hyphen.parts[0].quad);
+        if (place) start.parts[start.parts.length - 1].quad = span(part.vertical, start.parts[0].quad, hyphen.parts[0].quad);
         start.parts.push(part);
         start.key = start.text.normalize("NFKC");
       } else if (word !== "\u{ad}") {

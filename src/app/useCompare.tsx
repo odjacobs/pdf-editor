@@ -5,12 +5,16 @@ import { CompareDialog, CompareProgressDialog } from "../components/compare/Comp
 import { ComparePanel, shownBy, type CompareFilter } from "../components/compare/ComparePanel";
 import { CompareMarks, isOnPage } from "../components/compare/marks";
 import { SideBySide } from "../components/compare/SideBySide";
-import type { CompareChange, CompareOptions, CompareResult } from "../engine/types";
+import type { CompareChange, CompareOptions, CompareResult, CompareSession } from "../engine/types";
 import { pickAnyFile } from "../platform/files";
 
 const PANEL = "compare";
-/** Pieces of work asked for in one call, so that progress shows and Stop is heard. */
-const STRETCH = 8;
+/**
+ * About how long one call for more work is to take, in milliseconds: long
+ * enough that the calls and the redrawing of progress cost little, short
+ * enough that progress shows and Stop is heard.
+ */
+const STRETCH_MS = 150;
 
 type Shown = { kind: "setup" } | { kind: "working"; done: number; total: number; changes: number } | { kind: "sides" };
 
@@ -27,7 +31,7 @@ export function useCompare({ engine, dialogs, doc, busy, run, openFile, goTo, sh
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [filter, setFilter] = useState<CompareFilter>("all");
-  const stop = useRef(false);
+  const stop = useRef<AbortController | null>(null);
 
   const forget = () => {
     setComparison(null);
@@ -41,15 +45,30 @@ export function useCompare({ engine, dialogs, doc, busy, run, openFile, goTo, sh
   }, [doc]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Work through the comparison the engine has been set up for. */
-  const work = async (otherName: string, revision: number) => {
-    stop.current = false;
+  const work = async (otherName: string, revision: number, session: CompareSession, options: CompareOptions) => {
+    const stopper = (stop.current = new AbortController());
     try {
-      let progress = { done: 0, total: 0, changes: 0 };
-      for (;;) {
-        setShown({ kind: "working", ...progress });
-        const next = await engine.call("compareStep", STRETCH);
-        progress = next;
-        if (next.finished || stop.current) break;
+      setShown({ kind: "working", done: 0, total: 0, changes: 0 });
+      let told = performance.now();
+      // The pages are read several at a time where that is worth it.
+      await engine.compareRead(
+        session,
+        options,
+        (done, total) => {
+          if (performance.now() - told < STRETCH_MS) return;
+          told = performance.now();
+          setShown({ kind: "working", done, total, changes: 0 });
+        },
+        stopper.signal,
+      );
+      let count = 8;
+      while (!stopper.signal.aborted) {
+        const began = performance.now();
+        const next = await engine.call("compareStep", count);
+        if (next.finished) break;
+        setShown({ kind: "working", ...next });
+        // As many pieces next time as would have taken the time aimed at, growing no more than fourfold.
+        count = Math.max(1, Math.min(4 * count, Math.round((count * STRETCH_MS) / Math.max(1, performance.now() - began))));
       }
       const result = await engine.call("compareResult");
       setComparison({ otherName, result, revision });
@@ -70,14 +89,15 @@ export function useCompare({ engine, dialogs, doc, busy, run, openFile, goTo, sh
       if (!started) return;
       // The engine holds the new file now; what was found against the last one no longer applies.
       forget();
-      await work(file.name, doc.revision);
+      await work(file.name, doc.revision, started, options);
     }, true);
 
   const again = () =>
     run(async () => {
       if (!doc || !comparison) return;
-      await engine.call("compareRestart", comparison.result.options);
-      await work(comparison.otherName, doc.revision);
+      const { options } = comparison.result;
+      const session = await engine.call("compareRestart", options);
+      await work(comparison.otherName, doc.revision, session, options);
     }, true);
 
   const report = () =>
@@ -123,7 +143,7 @@ export function useCompare({ engine, dialogs, doc, busy, run, openFile, goTo, sh
         onClose={() => setShown(null)}
       />
     ) : shown?.kind === "working" ? (
-      <CompareProgressDialog done={shown.done} total={shown.total} changes={shown.changes} onStop={() => (stop.current = true)} />
+      <CompareProgressDialog done={shown.done} total={shown.total} changes={shown.changes} onStop={() => stop.current?.abort()} />
     ) : shown?.kind === "sides" && comparison && !stale && listed.length ? (
       <SideBySide engine={engine} openIs={openIs} changes={listed} change={chosen ?? listed[0]} onSelect={show} onClose={() => setShown(null)} />
     ) : null;

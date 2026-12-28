@@ -98,7 +98,7 @@ let api: EngineApi | undefined;
 const post = (self as unknown as Worker).postMessage.bind(self);
 
 /** What an engine that only draws is asked for: it runs no scripts, and need not load what runs them. */
-const DRAWING = new Set(["open", "rebase", "renderPage", "searchPages", "follow", "setLayerVisible", "blocksRead", "close"]);
+const DRAWING = new Set(["open", "rebase", "renderPage", "searchPages", "follow", "setLayerVisible", "blocksRead", "close", "compareStart", "compareRead", "compareRelease"]);
 
 /** Settles when the last message's turn has come: messages are dealt with in the order they arrive, whatever each has to wait for. */
 let turn: Promise<unknown> = Promise.resolve();

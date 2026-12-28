@@ -2,6 +2,7 @@
 /// reported of them, the report, and that a long pair stays lined up.
 import { describe, expect, it } from "vitest";
 import { alignPages, diff } from "../src/engine/compare-diff";
+import { pageLines, pageTokens, tokenize } from "../src/engine/compare-text";
 import { categoryOf, countChanges, describe as say } from "../src/engine/compare-summary";
 import type { CompareOptions } from "../src/engine/compare-types";
 import { createEngine } from "../src/engine/engine";
@@ -376,4 +377,63 @@ describe("a long document", () => {
       expect(took).toBeLessThan(60_000);
     }
   }, 120_000);
+});
+
+describe("reading pages quickly", () => {
+  const sheet = (n: number) => lines([`Sheet ${n}`, ...PARAGRAPH, `Filed under number ${n * 13}.`]);
+
+  it("goes through hundreds of pages that are the same in little time", () => {
+    const same = makePdf(Array.from({ length: 500 }, (_, n) => sheet(n)));
+    const began = performance.now();
+    const { changes, pairs, complete } = compare(same, same, { content: "text" });
+    const took = performance.now() - began;
+    console.log(`compare, 500 pages against themselves: ${(took / 1000).toFixed(2)} s`);
+    expect([complete, pairs.length, changes.length]).toEqual([true, 500, 0]);
+    // Under a second on an ordinary machine.
+    expect(took).toBeLessThan(15_000);
+  }, 60_000);
+
+  it("finds the same differences in a long pair, in the same places", () => {
+    const older = Array.from({ length: 60 }, (_, n) => sheet(n));
+    const newer = [...older];
+    newer[5] = lines([`Sheet 5`, PARAGRAPH[0].replace("weekday", "Tuesday"), ...PARAGRAPH.slice(1), `Filed under number 65.`]);
+    newer[20] = lines([`Sheet 20`, PARAGRAPH[0], PARAGRAPH[2], `Filed under number 260.`]);
+    newer[41] = lines([`Sheet 41`, ...PARAGRAPH, `Filed under number 533.`, "Returns are booked in on Fridays."]);
+    newer.splice(50, 1);
+    newer.splice(30, 0, lines(["A wholly new page about forklifts and their keys."]));
+    const { changes, pairs } = compare(makePdf(older), makePdf(newer), { content: "text" });
+    expect(pairs).toHaveLength(61);
+    expect(changes.map((c) => [c.kind, c.what, c.oldPage, c.newPage, c.oldText, c.newText, ...[c.oldQuads, c.newQuads].map((q) => q.map((quad) => [Math.round(quad[0]), Math.round(quad[1])].join()).join(" "))])).toEqual([
+      ["replaced", "text", 5, 5, "weekday", "Tuesday", "275,85", "275,85"],
+      ["deleted", "text", 20, 20, "Each delivery is checked against its purchase order", "", "72,103", ""],
+      ["inserted", "page", null, 30, "", "A wholly new page about forklifts and their keys.", "", ""],
+      ["inserted", "text", 41, 42, "", "Returns are booked in on Fridays.", "", "72,157"],
+      ["deleted", "page", 50, null, "Sheet 50 The warehouse receives goods every weekday morning. Each delivery", "", "", ""],
+    ]);
+  });
+
+  it("finds by a page's lines of text the words that walking it finds", () => {
+    const [bytes] = [
+      makePdf([lines(["The goods are checked against the pur-", "chase order, item by item: 1,000 of 3.14 don't", "count; a dash - and a trailing one-", "Then more."], 80) + t("F1", 12, 72, 300, "A second block ends in a hy-") + t("F1", 12, 72, 500, "phen across blocks.")]),
+    ];
+    const doc = mupdf.Document.openDocument(bytes, "application/pdf") as InstanceType<typeof mupdf.PDFDocument>;
+    const page = doc.loadPage(0);
+    const words = (tokens: ReturnType<typeof pageTokens>) => tokens.map((token) => [token.key, token.text, token.space]);
+    expect(words(tokenize(pageLines(page).split("\n")))).toEqual(words(pageTokens(page)));
+    expect(words(pageTokens(page)).map(([key]) => key)).toContain("purchase");
+  });
+
+  it("says the same when the pages are read by another engine", () => {
+    const older = makePdf(Array.from({ length: 30 }, (_, n) => sheet(n)));
+    const newer = makePdf(Array.from({ length: 30 }, (_, n) => sheet(n === 7 ? 700 : n)));
+    const whole = compare(older, newer);
+    const engine = start(newer, older);
+    const reader = start(newer, older);
+    for (const side of ["old", "new"] as const) {
+      engine.compareTake(side, structuredClone([...reader.compareRead(side, 0, 24), ...reader.compareRead(side, 24, 24)]));
+    }
+    expect(engine.compareStep(1)).toMatchObject({ done: 60 });
+    expect(finish(engine)).toEqual(whole);
+    expect(whole.changes.length).toBeGreaterThan(0);
+  });
 });

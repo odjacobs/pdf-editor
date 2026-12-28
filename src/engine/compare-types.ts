@@ -49,6 +49,12 @@ export interface CompareProgress {
   changes: number;
 }
 
+/** What reading a page gives: its lines of text and, for a page with next to no words, how it looks very small. */
+export interface ComparePageRead {
+  text: string;
+  look: Uint8Array | null;
+}
+
 /** A page of the older version and the page of the newer one it is held against; null where a page has no counterpart. */
 export interface ComparePair {
   old: number | null;
@@ -82,6 +88,14 @@ export interface CompareApi {
   compareStart(other: Uint8Array, options: CompareOptions, password?: string): CompareSession;
   /** Start over with the file already held, under other options. */
   compareRestart(options: CompareOptions): CompareSession;
+  /**
+   * Read `count` of the pages to be compared of one version, starting with
+   * the one at `from` among them. Nothing is kept: this is for spreading the
+   * reading over several engines, whose results go to compareTake.
+   */
+  compareRead(side: "old" | "new", from: number, count: number): ComparePageRead[];
+  /** Take in the reading of all the pages of one version, done elsewhere. */
+  compareTake(side: "old" | "new", reads: ComparePageRead[]): void;
   /** Do up to `count` more pieces of work (reading a page, or comparing a pair of pages). */
   compareStep(count: number): CompareProgress;
   /** What has been found. */
