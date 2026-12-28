@@ -45,8 +45,8 @@ impl Platform for Windows {
   }
 
   fn store_sign(certificate: &[u8], kind: KeyKind, digest: &[u8; 32]) -> Result<Vec<u8>, String> {
-    let store = Store::of_user(w!("MY")).ok_or("The system's certificate store could not be opened")?;
-    let context = store.find(|_, der| der == certificate).ok_or("That certificate is no longer in the system's certificate store")?;
+    let store = Store::of_user(w!("MY")).ok_or("The program cannot open the certificate store of the system")?;
+    let context = store.find(|_, der| der == certificate).ok_or("That certificate is not in the certificate store of the system now")?;
     let (mut handle, mut spec, mut ours) = (HCRYPTPROV_OR_NCRYPT_KEY_HANDLE(0), CERT_KEY_SPEC(0), BOOL(0));
     // The key is opened where it is kept: nothing of it is read out. A key on a smart card makes the system ask for the card and its PIN.
     // SAFETY: 'context' lives until the end of this function, and the three results are written to locals.
@@ -67,13 +67,13 @@ impl Platform for Windows {
   }
 
   fn system_chain(chain: &[Vec<u8>], at: i64) -> SystemChain {
-    const HOW: &str = "This is the judgement of Windows, from the certificates in the signature and those this computer has; none were fetched from the network.";
-    let unknown = |why: &str| SystemChain { certificates: Vec::new(), trust: Trust::Unknown, detail: format!("Whether this computer trusts the certificate could not be checked: {why}.") };
+    const HOW: &str = "Windows made this decision from the certificates in the signature and on this computer. The program got no certificates from the network.";
+    let unknown = |why: &str| SystemChain { certificates: Vec::new(), trust: Trust::Unknown, detail: format!("The program cannot examine if this computer trusts the certificate: {why}.") };
     let Some(first) = chain.first() else { return unknown("there is no certificate") };
     // The other certificates go into a store that exists in memory only, for Windows to find issuers in.
     // SAFETY: a new memory store takes no parameters; it is closed when 'others' is dropped.
     let Ok(others) = unsafe { CertOpenStore(CERT_STORE_PROV_MEMORY, CERT_QUERY_ENCODING_TYPE(0), None, CERT_STORE_CREATE_NEW_FLAG, None) }.map(Store) else {
-      return unknown("Windows gave no room to work in");
+      return unknown("Windows gave no memory for this task");
     };
     for der in &chain[1..] {
       // SAFETY: 'der' is a slice that outlives the call, which copies it. A certificate Windows cannot read is left out.
@@ -82,7 +82,7 @@ impl Platform for Windows {
     // SAFETY: the slice outlives the call, which copies it; null comes back for what Windows cannot read.
     let leaf = unsafe { CertCreateCertificateContext(X509_ASN_ENCODING, first) };
     if leaf.is_null() {
-      return unknown("Windows could not read the certificate");
+      return unknown("Windows cannot read the certificate");
     }
     let leaf = Context(leaf);
     let parameters = CERT_CHAIN_PARA { cbSize: size_of::<CERT_CHAIN_PARA>() as u32, ..Default::default() };
@@ -94,7 +94,7 @@ impl Platform for Windows {
     // SAFETY: every pointer is to a live local or guard; the result is freed by 'Chain'.
     let made = unsafe { CertGetCertificateChain(None, leaf.0, Some(&time), Some(others.0), &parameters, CERT_CHAIN_DISABLE_AIA, None, &mut built) };
     if made.is_err() || built.is_null() {
-      return unknown("Windows could not follow the certificate to its issuers");
+      return unknown("Windows cannot find the issuers of the certificate");
     }
     let built = Chain(built);
     // SAFETY: Windows filled the chain context; its arrays hold as many entries as their counts say, each a live certificate until the chain is freed.
@@ -111,28 +111,28 @@ impl Platform for Windows {
     let mut status = CERT_CHAIN_POLICY_STATUS { cbSize: size_of::<CERT_CHAIN_POLICY_STATUS>() as u32, ..Default::default() };
     // SAFETY: the chain is live, and the two structures are locals that state their own size.
     if !unsafe { CertVerifyCertificateChainPolicy(CERT_CHAIN_POLICY_BASE, built.0, &policy, &mut status) }.as_bool() {
-      return unknown("Windows could not judge the chain of certificates");
+      return unknown("Windows cannot examine the certificate chain");
     }
     let top = certificates.last().and_then(|der| Cert::parse(der).ok());
     let top_name = top.as_ref().map(Cert::name).unwrap_or_else(|| "an authority".into());
     let alone = certificates.len() < 2;
     let code = HRESULT(status.dwError as i32);
     let (trust, found) = if status.dwError == 0 {
-      (Trust::Trusted, if alone { "The certificate is itself among those this computer trusts.".to_string() } else { format!("The certificate leads to {top_name}, an authority this computer trusts.") })
+      (Trust::Trusted, if alone { "This computer trusts the certificate directly.".to_string() } else { format!("The certificate leads to {top_name}, an authority that this computer trusts.") })
     } else if code == CERT_E_UNTRUSTEDROOT {
-      let found = if alone { "The certificate is self-signed (issued by its own holder) and is not among those this computer trusts.".to_string() } else { format!("The certificate leads to {top_name}, which this computer does not trust.") };
+      let found = if alone { "The certificate is self-signed (its owner issued it). This computer does not trust it.".to_string() } else { format!("The certificate leads to {top_name}, but this computer does not trust it.") };
       (Trust::Untrusted, found)
     } else if code == CERT_E_CHAINING {
       let issuer = top.as_ref().map(Cert::issuer_text).unwrap_or_default();
-      (Trust::Untrusted, format!("The certificate leads to no authority: the certificate of its issuer ({issuer}) is neither in the signature nor on this computer."))
+      (Trust::Untrusted, format!("The certificate leads to no authority. The certificate of its issuer ({issuer}) is not in the signature or on this computer."))
     } else if code == CERT_E_EXPIRED {
       (Trust::Expired, "A certificate in the chain was not valid at that time.".to_string())
     } else if code == CERT_E_REVOKED || code == CRYPT_E_REVOKED {
-      (Trust::Revoked, "A certificate in the chain was withdrawn by its issuer, as far as this computer already knows.".to_string())
+      (Trust::Revoked, "The data on this computer shows that an issuer revoked a certificate in the chain.".to_string())
     } else if code == TRUST_E_EXPLICIT_DISTRUST {
-      (Trust::Untrusted, "A certificate in the chain is marked on this computer as not to be trusted.".to_string())
+      (Trust::Untrusted, "This computer has a mark that tells it not to trust a certificate in the chain.".to_string())
     } else {
-      (Trust::Untrusted, format!("Windows does not accept the chain of certificates: {}", code.message().trim()))
+      (Trust::Untrusted, format!("Windows does not accept the certificate chain: {}", code.message().trim()))
     };
     SystemChain { certificates, trust, detail: format!("{found} {HOW}") }
   }
@@ -205,11 +205,11 @@ fn key_problem(error: &windows::core::Error) -> String {
   let code = error.code();
   // The last is "cancelled" as plain Windows errors say it.
   if code == NTE_USER_CANCELLED || code == SCARD_W_CANCELLED_BY_USER || code == HRESULT(0x800704C7_u32 as i32) {
-    "Signing was cancelled".into()
+    "You canceled the signature".into()
   } else if code == NTE_BAD_KEYSET || code == CRYPT_E_NO_KEY_PROPERTY {
-    "The private key of this certificate could not be found. If it is on a smart card or a token, connect it and try again.".into()
+    "The program cannot find the private key of this certificate. If the key is on a smart card or a token, connect it and try again.".into()
   } else {
-    format!("The system could not sign with this certificate's key: {}", error.message().trim())
+    format!("The system cannot sign with the key of this certificate: {}", error.message().trim())
   }
 }
 
@@ -241,7 +241,7 @@ fn ncrypt_sign(key: NCRYPT_KEY_HANDLE, kind: KeyKind, digest: &[u8; 32]) -> Resu
 
 /// Sign with a key held by one of the older providers (CryptoAPI), for certificates that only those can serve.
 fn legacy_sign(provider: usize, spec: CERT_KEY_SPEC, kind: KeyKind, digest: &[u8; 32]) -> Result<Vec<u8>, String> {
-  let too_old = || "The program that keeps this certificate's key cannot make SHA-256 signatures. The certificate would have to be moved to a newer key store.".to_string();
+  let too_old = || "The program that keeps the key of this certificate cannot create SHA-256 signatures. Move the certificate to a newer key store.".to_string();
   if kind != KeyKind::Rsa {
     return Err(too_old());
   }

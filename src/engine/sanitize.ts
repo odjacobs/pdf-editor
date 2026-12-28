@@ -288,7 +288,7 @@ function findMetadata(ctx: Ctx, swept: Sweep) {
   }
   if (swept.metadata.length) {
     count += swept.metadata.length;
-    packets.push("XMP metadata on " + plural(swept.metadata.length, "other object") + " (pages, pictures)");
+    packets.push("XMP metadata on " + plural(swept.metadata.length, "other object") + " (pages, images)");
   }
   const examples = [...entries.slice(0, MAX_EXAMPLES - packets.length), ...packets];
   return { count, examples, info, stray, hasPacket: !packet.isNull() };
@@ -343,7 +343,7 @@ function findAttachments(ctx: Ctx, swept: Sweep) {
       count++;
       pages.push(index);
       if (idOf(annot.get("FS"))) listed.add(idOf(annot.get("FS")));
-      if (examples.length < MAX_EXAMPLES) examples.push(fileLine(annot.get("FS"), "attachment") + ", pinned to page " + (index + 1));
+      if (examples.length < MAX_EXAMPLES) examples.push(fileLine(annot.get("FS"), "attachment") + ", attached to page " + (index + 1));
     }
   });
   const holders = swept.files.slice();
@@ -354,7 +354,7 @@ function findAttachments(ctx: Ctx, swept: Sweep) {
       if (!spec.isDictionary() || (idOf(spec) && listed.has(idOf(spec)))) continue;
       if (idOf(spec)) listed.add(idOf(spec));
       count++;
-      if (examples.length < MAX_EXAMPLES) examples.push(fileLine(spec, "attachment") + ", tied to part of the document");
+      if (examples.length < MAX_EXAMPLES) examples.push(fileLine(spec, "attachment") + ", connected to a part of the document");
     }
   }
   return { count, examples, pages, holders };
@@ -468,7 +468,7 @@ function fieldKind(field: Obj): string {
   const type = nameOf(inherited(field, "FT"));
   if (type !== "Btn") return FIELD_KINDS[type] ?? "field";
   const flags = numberOf(inherited(field, "Ff"));
-  return flags & 65536 ? "button" : flags & 32768 ? "choice" : "tick box";
+  return flags & 65536 ? "button" : flags & 32768 ? "radio button" : "check box";
 }
 
 /** Every node of the field tree: the fields, and the groups above them. */
@@ -507,7 +507,7 @@ function findFormFields(ctx: Ctx) {
     }
   });
   const examples = fields.slice(0, MAX_EXAMPLES).map((f) => (fieldName(f.node) || "(no name)") + " (" + fieldKind(f.node) + ")");
-  if (!fields.length && widgets) examples.push(plural(widgets, "field") + " on the pages that the document's form does not list");
+  if (!fields.length && widgets) examples.push(plural(widgets, "field") + " on the pages, but not in the form of the document");
   return { count: fields.length || widgets, examples, pages, widgets };
 }
 
@@ -584,10 +584,10 @@ function chain(action: Obj): Obj[] {
 }
 
 const EVENTS: Record<string, string> = {
-  O: "when opened", C: "when closed", WC: "before closing", WS: "before saving", DS: "after saving", WP: "before printing", DP: "after printing",
-  E: "when pointed at", X: "when the pointer leaves", D: "when pressed", U: "when clicked", Fo: "when entered", Bl: "when left",
+  O: "when opened", C: "when closed", WC: "before close", WS: "before save", DS: "after save", WP: "before print", DP: "after print",
+  E: "when the pointer is on it", X: "when the pointer leaves", D: "on mouse press", U: "on a click", Fo: "when it gets the focus", Bl: "when it loses the focus",
   PO: "when its page opens", PC: "when its page closes", PV: "when its page shows", PI: "when its page hides",
-  K: "as it is typed in", F: "to format its value", V: "to check its value",
+  K: "when you type in it", F: "to format its value", V: "to examine its value",
 };
 
 function fileName(spec: Obj): string {
@@ -602,11 +602,11 @@ function describeAction(action: Obj): string {
     case "Launch":
       return "starts a program or opens a file" + (file ? ": " + file : "");
     case "SubmitForm":
-      return "sends what is filled in to " + (file || "an address");
+      return "sends the form data to " + (file || "an address");
     case "ImportData":
       return "reads form data from a file" + (file ? ": " + file : "");
     case "GoToR":
-      return "opens another file" + (file ? ": " + file : "");
+      return "opens a different file" + (file ? ": " + file : "");
     case "GoToE":
       return "opens an attached file";
     case "URI":
@@ -662,7 +662,7 @@ function findScripts(ctx: Ctx, swept: Sweep) {
     for (const annot of annotsOn(page)) {
       const subtype = subtypeOf(annot);
       if (idOf(annot)) visited.add(idOf(annot));
-      const where = here + ", " + (subtype === "Link" ? "link" : subtype === "Widget" ? "field " + quoted(fieldName(annot), 24) : (subtype || "annotation").toLowerCase());
+      const where = here + ", " + (subtype === "Link" ? "link" : subtype === "Widget" ? "field " + quoted(fieldName(annot), 24) : (subtype || "comment").toLowerCase());
       add(annot, "A", where, index, subtype === "Link" ? annot : null);
       events(annot, where, subtype === "Widget", index);
     }
@@ -698,8 +698,8 @@ function findScripts(ctx: Ctx, swept: Sweep) {
   const stray = swept.actions.filter((action) => !reached.has(idOf(action)));
   count += stray.length;
   const examples: string[] = [];
-  if (fieldScripts) examples.push("Form fields lose " + plural(fieldScripts, "script") + " that format, check or calculate values");
-  const tail = stray.length ? [plural(stray.length, "more script or action", "more scripts or actions") + " elsewhere in the file"] : [];
+  if (fieldScripts) examples.push("Form fields lose " + plural(fieldScripts, "script") + " that format, examine or calculate values");
+  const tail = stray.length ? [plural(stray.length, "more script or action", "more scripts or actions") + " in other parts of the file"] : [];
   examples.push(...lines.slice(0, MAX_EXAMPLES - examples.length - tail.length), ...tail);
   return { count, examples, pages, sites, named, stray };
 }
@@ -751,9 +751,9 @@ function linkGroup(annot: Obj): string {
     if (web) return web[1].toLowerCase();
     return /^mailto:/i.test(address) ? "Mail addresses" : "Other addresses";
   }
-  if (kind === "GoTo" || (!kind && !annot.get("Dest").isNull())) return "Places in this document";
+  if (kind === "GoTo" || (!kind && !annot.get("Dest").isNull())) return "Locations in this document";
   if (kind === "GoToR" || kind === "GoToE" || kind === "Launch") return "Other files";
-  return kind ? "Other actions" : "Leading nowhere";
+  return kind ? "Other actions" : "No destination";
 }
 
 function findLinks(ctx: Ctx) {
@@ -786,7 +786,7 @@ function findThumbnails(ctx: Ctx) {
   ctx.pages.forEach((page, index) => {
     if (!page.get("Thumb").isNull()) pages.push(index);
   });
-  return { count: pages.length, examples: pages.length ? ["A small picture of " + (pages.length === 1 ? "page " + (pages[0] + 1) : pages.length + " pages")] : [], pages };
+  return { count: pages.length, examples: pages.length ? [pages.length === 1 ? "A thumbnail of page " + (pages[0] + 1) : "Thumbnails of " + pages.length + " pages"] : [], pages };
 }
 
 function removeThumbnails(ctx: Ctx): number {
@@ -821,16 +821,16 @@ function findLeftovers(ctx: Ctx, swept: Sweep) {
   const described = ctx.pages.filter((page) => !page.get("Metadata").isNull());
   const data = swept.priv.length + (web ? 1 : 0) + (portfolio ? 1 : 0) + described.length;
   const lines: string[] = [];
-  if (earlier === null) lines.push("Earlier versions of the file may be kept inside it: that cannot be told here");
-  else if (earlier) lines.push(plural(earlier, "earlier version") + " of the file kept inside it");
+  if (earlier === null) lines.push("The file can contain earlier versions. The program cannot examine this here.");
+  else if (earlier) lines.push(plural(earlier, "earlier version") + " of the file inside it");
   if (swept.priv.length) {
     const names = [...programs].slice(0, 3).join(", ");
     lines.push("Private data of programs on " + plural(swept.priv.length, "object") + (names ? " (" + names + ")" : ""));
   }
-  if (web) lines.push("What a web capture left behind");
-  if (portfolio) lines.push("The layout of a portfolio of attached files");
+  if (web) lines.push("Data from a web capture");
+  if (portfolio) lines.push("Portfolio layout of the attachments");
   if (described.length) lines.push("Metadata on " + plural(described.length, "page"));
-  const examples = [...lines.slice(0, MAX_EXAMPLES - 1), "Unused objects cannot be counted here; saving in full drops them"];
+  const examples = [...lines.slice(0, MAX_EXAMPLES - 1), "The program cannot count unused objects here. A full save removes them."];
   return { count: (earlier ?? 0) + data, data, offered: data > 0 || earlier !== 0, examples, described, web, portfolio };
 }
 
@@ -2258,11 +2258,11 @@ function findHiddenText(S: Scan) {
     if (P.scanLike) scans.push(P.index);
   }
   const first: string[] = [];
-  if (scans.length) first.push("Looks like a scan's searchable text (" + plural(scans.length, "page") + "): removing it ends searching");
-  if (left) first.push(plural(left, "piece") + " on a line with visible text cannot be taken out and will stay");
-  if (S.unread.length) first.push(plural(S.unread.length, "page") + " could not be read and " + (S.unread.length === 1 ? "was" : "were") + " not checked");
-  const reasons = ["invisible", "invisible", "off the page", "clipped away"];
-  const samples = S.samples.map((s) => "Page " + (s.page + 1) + ", " + reasons[s.why] + ": " + (s.text.trim() || "(text that cannot be read out here)"));
+  if (scans.length) first.push("Possibly scan search text (" + plural(scans.length, "page") + "). Without it, you cannot search the scan.");
+  if (left) first.push(plural(left, "piece") + " of text will stay, because visible text is on the same line");
+  if (S.unread.length) first.push(plural(S.unread.length, "page") + " that the program cannot read and did not examine");
+  const reasons = ["invisible", "invisible", "outside the page", "cut off by a clip path"];
+  const samples = S.samples.map((s) => "Page " + (s.page + 1) + ", " + reasons[s.why] + ": " + (s.text.trim() || "(text that the program cannot read)"));
   return { count, left, pages, examples: [...first, ...samples].slice(0, MAX_EXAMPLES) };
 }
 
@@ -2273,15 +2273,15 @@ function findHiddenLayers(S: Scan) {
   const lines: string[] = [];
   for (const group of off) {
     const use = S.use.get(idOf(group));
-    lines.push(quoted(textOf(group.get("Name")) || "(no name)", 30) + ": " + (use ? plural(use.pieces, "piece") + " of content on " + plural(use.pages.size, "page") : "nothing on the pages"));
+    lines.push(quoted(textOf(group.get("Name")) || "(no name)", 30) + ": " + (use ? plural(use.pieces, "piece") + " of content on " + plural(use.pages.size, "page") : "no content on the pages"));
   }
   const listed = new Set(off.map(idOf));
   let other = 0;
   for (const [id, use] of S.use) if (!listed.has(id)) other += use.pieces;
-  if (other) lines.push(plural(other, "piece") + " of content hidden by a rule about layers");
+  if (other) lines.push(plural(other, "piece") + " of content that a layer rule hides");
   const tail: string[] = [];
-  if (S.undecided) tail.push(plural(S.undecided, "piece") + " that cannot be judged will stay, and will then show");
-  tail.push("Layers can then no longer be switched: what is left always shows");
+  if (S.undecided) tail.push(plural(S.undecided, "piece") + " that the program cannot identify will stay and will show");
+  tail.push("Then you cannot turn layers on or off. The remaining content always shows.");
   const examples = [...lines.slice(0, MAX_EXAMPLES - tail.length), ...tail];
   return { count: off.length || other, offered: off.length > 0 || other > 0, examples, pages };
 }
@@ -2335,7 +2335,7 @@ export function inspect(doc: Doc, onPage?: Progress): HiddenItem[] {
  * go only with the full rewrite that every removal needs.
  */
 export function removeWithNotes(doc: Doc, kinds: HiddenKind[], onPage?: Progress): Removal {
-  for (const kind of kinds) if (!KINDS.includes(kind)) throw new Error("Unknown kind of hidden information: " + String(kind));
+  for (const kind of kinds) if (!KINDS.includes(kind)) throw new Error("Unknown type of hidden data: " + String(kind));
   const want = new Set(kinds);
   const ctx = context(doc);
   const counts: Partial<Record<HiddenKind, number>> = {};
@@ -2363,14 +2363,14 @@ export function removeWithNotes(doc: Doc, kinds: HiddenKind[], onPage?: Progress
     rewrite(S, want.has("hiddenText"), withLayers);
     if (want.has("hiddenText")) {
       counts.hiddenText = text.count - text.left;
-      if (text.left) notes.push(plural(text.left, "piece") + " of hidden text on a line with visible text could not be taken out without moving that text, and stayed.");
+      if (text.left) notes.push("The program did not remove " + plural(text.left, "piece") + " of hidden text on lines with visible text, because that moves the visible text.");
     }
     if (want.has("hiddenLayers")) {
       counts.hiddenLayers = withLayers ? layers.count : 0;
-      if (withLayers && S.undecided) notes.push(plural(S.undecided, "piece") + " of content could not be judged hidden or shown; it stayed, and now always shows.");
-      if (withLayers && S.shifted) notes.push(plural(S.shifted, "piece") + " of text in hidden layers was taken out of a line whose later text may have moved.");
+      if (withLayers && S.undecided) notes.push("The program kept " + plural(S.undecided, "piece") + " of content that it cannot identify as hidden or visible. This content now always shows.");
+      if (withLayers && S.shifted) notes.push("The program removed " + plural(S.shifted, "piece") + " of hidden-layer text from lines. The text that follows on these lines can be in a different position.");
     }
-    if (S.unread.length) notes.push("The content of " + plural(S.unread.length, "page") + " could not be read and was not changed: page " + S.unread.slice(0, 10).map((p) => p + 1).join(", ") + (S.unread.length > 10 ? ", \u{2026}" : "") + ".");
+    if (S.unread.length) notes.push("The program cannot read the content of " + plural(S.unread.length, "page") + " and did not change it: page " + S.unread.slice(0, 10).map((p) => p + 1).join(", ") + (S.unread.length > 10 ? ", \u{2026}" : "") + ".");
   } else onPage?.(ctx.pages.length, ctx.pages.length);
   if (want.has("formFields")) counts.formFields = removeFormFields(ctx);
   if (want.has("thumbnails")) counts.thumbnails = removeThumbnails(ctx);

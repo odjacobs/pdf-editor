@@ -86,7 +86,7 @@ fn write_temporary(root: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, Str
 pub async fn open_clip(request: Request<'_>) -> Result<(), String> {
   let name = request.headers().get("name").and_then(|v| v.to_str().ok()).and_then(unescaped).ok_or("The clip has no name")?;
   let InvokeBody::Raw(bytes) = request.body() else {
-    return Err("The clip did not arrive".into());
+    return Err("The program did not receive the clip".into());
   };
   let path = write_temporary(&std::env::temp_dir().join("pdf-editor-clips"), &name, bytes)?;
   tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
@@ -97,13 +97,13 @@ fn beside(folder: &Path, relative: &str) -> Result<PathBuf, String> {
   let asked = Path::new(relative);
   let plain = !relative.contains(':') && !relative.starts_with(['/', '\\']) && asked.components().all(|c| matches!(c, Component::Normal(_) | Component::CurDir));
   if !plain || !is_media(asked) {
-    return Err("Only audio and video files in the document's own folder can be played".into());
+    return Err("The program can play only audio and video files in the folder of the document".into());
   }
   // Links can lead anywhere: where the file really is decides.
   let folder = folder.canonicalize().map_err(|e| e.to_string())?;
-  let file = folder.join(asked).canonicalize().map_err(|_| format!("{relative} is not beside the document"))?;
+  let file = folder.join(asked).canonicalize().map_err(|_| format!("{relative} is not in the folder of the document"))?;
   if !file.starts_with(&folder) || !is_media(&file) {
-    return Err("Only audio and video files in the document's own folder can be played".into());
+    return Err("The program can play only audio and video files in the folder of the document".into());
   }
   Ok(file)
 }
@@ -114,7 +114,7 @@ pub async fn read_beside(files: State<'_, Files>, id: u32, path: String) -> Resu
   let document = files.path(id)?;
   let file = beside(document.parent().ok_or("The document has no folder")?, &path)?;
   if fs::metadata(&file).map_err(|e| e.to_string())?.len() > LARGEST {
-    return Err("The clip is too large to play here".into());
+    return Err("The clip is too large to play in the program".into());
   }
   fs::read(&file).map(Response::new).map_err(|e| e.to_string())
 }

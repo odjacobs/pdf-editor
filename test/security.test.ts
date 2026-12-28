@@ -111,14 +111,14 @@ describe("checkSettings", () => {
   });
 
   it.each<[string, Partial<SecuritySettings>, RegExp]>([
-    ["nothing to protect", {}, /protect nothing/],
-    ["no permissions password", { openPassword: "a", permissions: NONE }, /permissions password is needed/],
+    ["nothing to protect", {}, /give no protection/],
+    ["no permissions password", { openPassword: "a", permissions: NONE }, /permissions password is necessary/],
     ["equal passwords", { openPassword: "a", permissionsPassword: "a" }, /must be different/],
     ["too long for AES-256", { openPassword: "é".repeat(64) }, /127 bytes of UTF-8/],
     ["too long for AES-128", { openPassword: "x".repeat(33), method: "aes-128" }, /32 bytes/],
     ["beyond Latin-1", { openPassword: "€", method: "aes-128" }, /Latin-1/],
     ["a null character", { openPassword: "a\0b" }, /null/],
-    ["plain metadata", { openPassword: "a", plainMetadata: true }, /not supported/],
+    ["plain metadata", { openPassword: "a", plainMetadata: true }, /cannot keep the title and author readable/],
   ])("refuses %s", (_, more, expected) => {
     expect(checkSettings(settings(more)).join(" ")).toMatch(expected);
     expect(() => saveOptions(settings(more))).toThrow(expected);

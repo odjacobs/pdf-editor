@@ -10,7 +10,7 @@ pub type Res<T> = Result<T, String>;
 const DEPTH: usize = 40;
 
 fn damaged() -> String {
-  "it is damaged or cut short".into()
+  "it is damaged or not complete".into()
 }
 
 /// One element: its first byte, all of its bytes, and those of its content.

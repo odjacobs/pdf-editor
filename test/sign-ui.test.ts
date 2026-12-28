@@ -51,23 +51,23 @@ const pages: SignedChange = { kind: "pages", detail: "page 2 was removed" };
 const later = (...changesAfter: SignedChange[]) => info({ coversWholeFile: false, changesAfter });
 const yes = { ok: true, why: "These changes are permitted" };
 const no = { ok: false, why: "The certification allows no changes" };
-const INVALID = "INVALID: the document was altered after signing";
+const INVALID = "NOT VALID: the document changed after the signature";
 const brokenStamp = { time: "2026-01-02T03:04:05Z", authority: "TSA", intact: false };
 
 describe("verdict", () => {
   const is = (v: Verdict, level: Verdict["level"], headline: string) => expect([v.level, v.headline]).toEqual([level, headline]);
 
   it("says when there is nothing to judge yet", () => {
-    is(verdict(info(), undefined, yes), "unknown", "Not checked yet");
-    is(verdict(info(), null), "unknown", "Not checked yet");
-    is(verdict(info(), "checking", no), "unknown", "Checking…");
-    is(verdict(info(), check({ error: "bad DER", intact: false }), yes), "unknown", "Could not be checked: bad DER");
-    is(verdict(info(), check({ error: "" })), "unknown", "Could not be checked: the signature could not be read");
+    is(verdict(info(), undefined, yes), "unknown", "Not validated");
+    is(verdict(info(), null), "unknown", "Not validated");
+    is(verdict(info(), "checking", no), "unknown", "Validation in progress");
+    is(verdict(info(), check({ error: "bad DER", intact: false }), yes), "unknown", "The program cannot validate the signature: bad DER");
+    is(verdict(info(), check({ error: "" })), "unknown", "The program cannot validate the signature: it cannot read the signature");
   });
 
   it("is valid when nothing changed", () => {
-    is(verdict(info(), check(), yes), "ok", "Valid: the document has not changed since this signature");
-    is(verdict(info(), check()), "ok", "Valid: the document has not changed since this signature");
+    is(verdict(info(), check(), yes), "ok", "Valid: the document did not change after this signature");
+    is(verdict(info(), check()), "ok", "Valid: the document did not change after this signature");
   });
 
   it("is invalid for altered bytes, whatever else holds", () => {
@@ -85,7 +85,7 @@ describe("verdict", () => {
   });
 
   it("is invalid for a revoked certificate", () => {
-    is(verdict(info(), check({ trust: "revoked" })), "bad", "INVALID: the signer's certificate has been revoked");
+    is(verdict(info(), check({ trust: "revoked" })), "bad", "NOT VALID: the issuer revoked the signer's certificate");
   });
 
   it("is not moved by a refusal when the signature covers the whole file", () => {
@@ -93,29 +93,29 @@ describe("verdict", () => {
   });
 
   it("tells apart the ways an identity is not confirmed", () => {
-    const head = "Valid, but the signer's identity could not be confirmed";
-    is(verdict(info(), check({ trust: "untrusted" })), "warn", head + " (certificate not trusted on this computer)");
-    is(verdict(info(), check({ trust: "unknown" })), "warn", head + " (trust could not be checked here)");
-    is(verdict(info(), check({ trust: "expired" })), "warn", "Valid, but the signer's certificate was not valid at the time of signing");
+    const head = "Valid, but the program cannot make sure of the signer's identity";
+    is(verdict(info(), check({ trust: "untrusted" })), "warn", head + " (this computer does not trust the certificate)");
+    is(verdict(info(), check({ trust: "unknown" })), "warn", head + " (the program cannot examine trust here)");
+    is(verdict(info(), check({ trust: "expired" })), "warn", "Valid, but the signer's certificate was not valid at the signature time");
     const v = verdict(later(form), check({ trust: "untrusted", trustDetail: "Self-signed" }), yes);
     expect(v.detail).toContain("Self-signed.");
-    expect(v.detail).toContain("form filled in");
+    expect(v.detail).toContain("form changes");
   });
 
   it("names permitted changes", () => {
-    is(verdict(later(form, comments), check(), yes), "warn", "Valid, but the document was changed afterwards (form filled in, comments added)");
-    is(verdict(later(another, form), check(), yes), "warn", "Valid, but the document was changed afterwards (form filled in)");
-    is(verdict(later(another), check(), yes), "ok", "Valid: signed again afterwards, and nothing else was changed");
-    is(verdict(later(), check(), yes), "warn", "Valid, but the document was changed afterwards");
+    is(verdict(later(form, comments), check(), yes), "warn", "Valid, but the document changed after this signature (form changes, comment changes)");
+    is(verdict(later(another, form), check(), yes), "warn", "Valid, but the document changed after this signature (form changes)");
+    is(verdict(later(another), check(), yes), "ok", "Valid: a later signature is the only change");
+    is(verdict(later(), check(), yes), "warn", "Valid, but the document changed after this signature");
   });
 
   it("says when changes were not judged", () => {
-    expect(verdict(later(form), check()).detail).toContain("not judged");
-    expect(verdict(later(form), check(), yes).detail).not.toContain("not judged");
+    expect(verdict(later(form), check()).detail).toContain("did not examine");
+    expect(verdict(later(form), check(), yes).detail).not.toContain("did not examine");
   });
 
   it("does not pass over a broken timestamp", () => {
-    is(verdict(info(), check({ timestamp: brokenStamp })), "warn", "Valid, but the timestamp could not be verified");
+    is(verdict(info(), check({ timestamp: brokenStamp })), "warn", "Valid, but the program cannot validate the timestamp");
     expect(verdict(info(), check({ trust: "untrusted", timestamp: brokenStamp })).detail).toContain("timestamp");
   });
 });
@@ -133,11 +133,11 @@ describe("summary", () => {
 
 describe("words", () => {
   it("describes changes", () => {
-    expect(describeChange(form)).toBe("Form fields were filled in or changed: a");
-    expect(describeChange({ kind: "comments", count: 1 })).toBe("1 comment was added or changed");
-    expect(describeChange(comments)).toBe("2 comments were added or changed");
+    expect(describeChange(form)).toBe("New or changed form field values: a");
+    expect(describeChange({ kind: "comments", count: 1 })).toBe("1 new or changed comment");
+    expect(describeChange(comments)).toBe("2 new or changed comments");
     expect(describeChange(another)).toContain("Signature2");
-    expect(describeChange(pages)).toBe("Pages were changed: page 2 was removed");
+    expect(describeChange(pages)).toBe("Page changes: page 2 was removed");
     expect(describeChange({ kind: "other", detail: "x" })).toContain("x");
   });
 
@@ -148,7 +148,7 @@ describe("words", () => {
     expect(east).toContain("1 Mar 2026");
     expect(formatWhen("2026-03-01T01:00:00-08:00", "en-GB")).toMatch(/1 Mar 2026.*01:00:00.*\(UTC-08:00\)/);
     expect(formatWhen("2026-03-01T12:00:00Z", "en-GB")).toMatch(/12:00:00 \(UTC\)$/);
-    expect(formatWhen("2026-03-01T12:00:00", "en-GB")).toContain("no time zone given");
+    expect(formatWhen("2026-03-01T12:00:00", "en-GB")).toContain("no time zone");
     expect(formatWhen("yesterday")).toBe("yesterday");
   });
 
@@ -157,7 +157,7 @@ describe("words", () => {
     expect(signingTime(info(), stamped, "en-GB")).toMatch(/2026.*from a timestamp by TSA/);
     expect(signingTime(info(), check({ timestamp: brokenStamp, claimedTime: "2025-01-01T00:00:00Z" }), "en-GB")).toMatch(/2025.*signer's computer/);
     expect(signingTime(info({ date: "2024-01-01T00:00:00Z" }), null, "en-GB")).toMatch(/2024.*signer's computer/);
-    expect(signingTime(info(), null)).toBe("No signing time given");
+    expect(signingTime(info(), null)).toBe("No signature time");
   });
 
   it("names the signer from the certificate first", () => {

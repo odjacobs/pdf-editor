@@ -412,7 +412,7 @@ describe("the fixtures", () => {
     expect(of(found, "bookmarks")!.examples[0]).toBe("Introduction");
     expect(of(found, "hiddenLayers")!.examples[0]).toBe("\u{201c}Grid\u{201d}: 1 piece of content on 1 page");
     expect(of(found, "hiddenLayers")!.pages).toEqual([0]);
-    expect(of(found, "links")!.examples.sort()).toEqual(["Places in this document: 1 link", "example.com: 1 link"]);
+    expect(of(found, "links")!.examples.sort()).toEqual(["Locations in this document: 1 link", "example.com: 1 link"]);
     expect(of(found, "links")!.pages).toEqual([0]);
     // Inspecting changed nothing.
     expect(doc.hasUnsavedChanges()).toBe(false);
@@ -496,7 +496,7 @@ describe("the fixtures", () => {
     const r = run(bytes, ["formFields"]);
     expect(of(r.before, "formFields")).toEqual({
       kind: "formFields", count: 6, pages: [0],
-      examples: ["name (text)", "notes (text)", "agree (tick box)", "size (choice)", "colour (list)"],
+      examples: ["name (text)", "notes (text)", "agree (check box)", "size (radio button)", "colour (list)"],
     });
     expect(r.removed).toEqual({ formFields: 6 });
     expect(of(r.after, "formFields")).toBeUndefined();
@@ -539,7 +539,7 @@ describe("metadata", () => {
     expect(of(r.before, "metadata")!.count).toBe(10);
     expect(of(r.before, "metadata")!.examples).toEqual([
       "Title: TITLESECRET", "Author: AUTHORSECRET", "Subject: SUBJECTSECRET",
-      expect.stringMatching(/^XMP metadata of the document \(\d+ bytes\)$/), "XMP metadata on 2 other objects (pages, pictures)",
+      expect.stringMatching(/^XMP metadata of the document \(\d+ bytes\)$/), "XMP metadata on 2 other objects (pages, images)",
     ]);
     expect(r.removed).toEqual({ metadata: 10 });
     expect(of(r.after, "metadata")).toBeUndefined();
@@ -558,7 +558,7 @@ describe("metadata", () => {
   it("a page's metadata is also a leftover, and goes with either", () => {
     const r = run(metadataDoc(), ["leftovers"]);
     expect(of(r.before, "leftovers")).toMatchObject({ count: 1, pages: [0] });
-    expect(of(r.before, "leftovers")!.examples).toEqual(["Metadata on 1 page", "Unused objects cannot be counted here; saving in full drops them"]);
+    expect(of(r.before, "leftovers")!.examples).toEqual(["Metadata on 1 page", "The program cannot count unused objects here. A full save removes them."]);
     expect(r.removed).toEqual({ leftovers: 1 });
     expect(of(r.saved, "leftovers")).toBeUndefined();
     expect(of(r.saved, "metadata")!.count).toBe(9);
@@ -578,7 +578,7 @@ describe("comments and attachments", () => {
     expect(of(r.before, "comments")).toMatchObject({ count: 5, pages: [0] });
     expect(of(r.before, "comments")!.examples[0]).toBe("Text by AUTHORSECRET: COMMENTSECRET one");
     expect(of(r.before, "comments")!.examples[1]).toMatch(/^Highlight( by .+)?: COMMENTSECRET two$/);
-    expect(of(r.before, "attachments")).toEqual({ kind: "attachments", count: 1, pages: [0], examples: ["pinned.txt (22 bytes), pinned to page 1"] });
+    expect(of(r.before, "attachments")).toEqual({ kind: "attachments", count: 1, pages: [0], examples: ["pinned.txt (22 bytes), attached to page 1"] });
     expect(of(r.before, "links")!.count).toBe(1);
     expect(r.removed).toEqual({ comments: 5 });
     expect(of(r.after, "comments")).toBeUndefined();
@@ -614,11 +614,11 @@ describe("hidden text", () => {
     expect(found.count).toBe(14);
     expect(found.pages).toEqual([0, 1, 2, 4, 5, 6]);
     expect(found.examples).toEqual([
-      "Looks like a scan's searchable text (1 page): removing it ends searching",
+      "Possibly scan search text (1 page). Without it, you cannot search the scan.",
       "Page 1, invisible: OCRSECRET alpha",
       "Page 1, invisible: OCRSECRET beta",
-      "Page 2, off the page: OFFPAGESECRET",
-      "Page 2, clipped away: CLIPSECRET",
+      "Page 2, outside the page: OFFPAGESECRET",
+      "Page 2, cut off by a clip path: CLIPSECRET",
     ]);
   });
 
@@ -663,10 +663,10 @@ describe("hidden text", () => {
       const result = removeWithNotes(doc, ["hiddenText"]);
       expect(result.removed).toEqual({ hiddenText: 13 });
       expect(result.notes.length).toBe(1);
-      expect(result.notes[0]).toMatch(/^1 piece of hidden text/);
+      expect(result.notes[0]).toMatch(/^The program did not remove 1 piece of hidden text/);
       const left = of(inspect(doc), "hiddenText")!;
       expect(left.count).toBe(1);
-      expect(left.examples[0]).toBe("1 piece on a line with visible text cannot be taken out and will stay");
+      expect(left.examples[0]).toBe("1 piece of text will stay, because visible text is on the same line");
       const out = save(doc);
       doc.destroy();
       expect(has(out, "BARESECRET")).toBe(true);
@@ -690,8 +690,8 @@ describe("hidden layers", () => {
       kind: "hiddenLayers", count: 1, pages: [0],
       examples: [
         "\u{201c}OFFLAYERNAME\u{201d}: 6 pieces of content on 1 page",
-        "1 piece of content hidden by a rule about layers",
-        "Layers can then no longer be switched: what is left always shows",
+        "1 piece of content that a layer rule hides",
+        "Then you cannot turn layers on or off. The remaining content always shows.",
       ],
     });
     expect(of(found, "hiddenText")).toBeUndefined();
@@ -741,11 +741,11 @@ describe("scripts", () => {
     expect(scripts.count).toBe(15);
     expect(scripts.pages).toEqual([0]);
     expect(scripts.examples).toEqual([
-      "Form fields lose 4 scripts that format, check or calculate values",
+      "Form fields lose 4 scripts that format, examine or calculate values",
       "Document script \u{201c}init\u{201d}: var NAMEDSECRET = 1;",
       "When the document opens: script: app.alert('OPENSECRET');",
-      "The document, before closing: script: console.println('CLOSESECRET');",
-      "1 more script or action elsewhere in the file",
+      "The document, before close: script: console.println('CLOSESECRET');",
+      "1 more script or action in other parts of the file",
     ]);
     expect(of(found, "links")!.count).toBe(6);
     expect(of(found, "bookmarks")!.count).toBe(2);
@@ -787,7 +787,7 @@ describe("thumbnails", () => {
     const bytes = thumbnailDoc();
     expect(countImages(bytes)).toBe(1);
     const r = run(bytes, ["thumbnails"]);
-    expect(of(r.before, "thumbnails")).toEqual({ kind: "thumbnails", count: 1, pages: [0], examples: ["A small picture of page 1"] });
+    expect(of(r.before, "thumbnails")).toEqual({ kind: "thumbnails", count: 1, pages: [0], examples: ["A thumbnail of page 1"] });
     expect(r.removed).toEqual({ thumbnails: 1 });
     expect(of(r.after, "thumbnails")).toBeUndefined();
     expect(of(r.saved, "thumbnails")).toBeUndefined();
@@ -809,11 +809,11 @@ describe("leftovers", () => {
     // One earlier version, private data on the catalog and the page, a web capture and a portfolio.
     expect(found.count).toBe(5);
     expect(found.examples).toEqual([
-      "1 earlier version of the file kept inside it",
+      "1 earlier version of the file inside it",
       "Private data of programs on 2 objects (SomeProgram, OtherProgram)",
-      "What a web capture left behind",
-      "The layout of a portfolio of attached files",
-      "Unused objects cannot be counted here; saving in full drops them",
+      "Data from a web capture",
+      "Portfolio layout of the attachments",
+      "The program cannot count unused objects here. A full save removes them.",
     ]);
   });
 
@@ -829,7 +829,7 @@ describe("leftovers", () => {
     // Until it is saved in full the earlier version is still there, and inspect goes on saying so.
     const still = of(inspect(doc), "leftovers")!;
     expect(still.count).toBe(1);
-    expect(still.examples[0]).toBe("1 earlier version of the file kept inside it");
+    expect(still.examples[0]).toBe("1 earlier version of the file inside it");
     const appended = save(doc, "incremental");
     for (const word of secrets) expect(has(appended, word), word).toBe(true);
     const out = save(doc);
@@ -869,7 +869,7 @@ describe("everything at once", () => {
 
   it("refuses a kind it does not know", () => {
     const doc = open(fixture("sample.pdf"));
-    expect(() => remove(doc, ["metadata", "everything" as HiddenKind])).toThrow(/Unknown kind/);
+    expect(() => remove(doc, ["metadata", "everything" as HiddenKind])).toThrow(/Unknown type of hidden data/);
     expect(doc.hasUnsavedChanges()).toBe(false);
     doc.destroy();
   });

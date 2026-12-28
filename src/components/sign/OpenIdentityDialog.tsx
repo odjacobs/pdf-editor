@@ -25,13 +25,13 @@ function Password({ fileName, onOpen, busy, error, onClose }: OpenIdentityDialog
     <Frame
       title="Open a digital ID"
       width={440}
-      action={busy ? "Opening…" : "Open"}
+      action={busy ? "Open in progress" : "Open"}
       // A file may have no password at all.
       valid={!busy}
       onSubmit={() => onOpen(password)}
       onCancel={onClose}
     >
-      <p>Enter the password for {fileName}. It is not stored.</p>
+      <p>Type the password for {fileName}. The program does not keep it.</p>
       <TextInput
         label="Password"
         type={shown ? "text" : "password"}

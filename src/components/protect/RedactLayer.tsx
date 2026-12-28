@@ -328,7 +328,7 @@ export function RedactLayer(props: RedactLayerProps) {
         >
           {props.onLook && (
             <button type="button" disabled={busy} onClick={() => props.onLook!(chosen.map((m) => m.id))}>
-              <Palette size={16} aria-hidden="true" /> Look…
+              <Palette size={16} aria-hidden="true" /> Appearance…
             </button>
           )}
           <button type="button" disabled={busy} onClick={() => remove(chosen.map((m) => m.id))}>

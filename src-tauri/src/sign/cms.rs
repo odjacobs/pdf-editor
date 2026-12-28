@@ -82,10 +82,10 @@ pub fn sign_reader(mut covered: impl Read, signer: &dyn Signer, chain: &[Cert]) 
       Ok(0) => break,
       Ok(count) => hasher.update(&buffer[..count]),
       Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-      Err(e) => return Err(format!("The document could not be read: {e}")),
+      Err(e) => return Err(format!("The program cannot read the document: {e}")),
     }
   }
-  let digest: [u8; 32] = hasher.finish().try_into().map_err(|_| "The digest came out wrong".to_string())?;
+  let digest: [u8; 32] = hasher.finish().try_into().map_err(|_| "The digest is not correct".to_string())?;
   sign(&digest, signer, chain)
 }
 
@@ -94,7 +94,7 @@ pub fn sign_reader(mut covered: impl Read, signer: &dyn Signer, chain: &[Cert]) 
 pub fn build(content_type: &str, content: Option<&[u8]>, digest: &[u8; 32], signer: &dyn Signer, chain: &[Cert]) -> Res<Signature> {
   let certificate = chain.first().ok_or("There is no certificate to sign with")?;
   if certificate.key_kind() != Some(signer.kind()) {
-    return Err("The certificate and the key do not go together".into());
+    return Err("The certificate and the key do not agree".into());
   }
   // The signer's certificate by its SHA-256 digest, so that no other can be put in its place (ESS signing-certificate-v2).
   let named = ber::sequence(&[&ber::sequence(&[&ber::sequence(&[&ber::octets(&keys::sha256(&certificate.der))])])]);

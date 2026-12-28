@@ -144,7 +144,7 @@ export function useProtect({ engine, doc, run, applyInfo, askPassword, confirmRe
 
   const applyMarks = ({ alsoRemoveHidden }: { alsoRemoveHidden: boolean }) =>
     void change(async () => {
-      if (!(await confirmRewrite("Redacting"))) throw new Error("Nothing was redacted: the document's signatures were kept instead");
+      if (!(await confirmRewrite("A redaction"))) throw new Error("The program redacted nothing. It kept the signatures of the document.");
       const { info, ...result } = await engine.call("applyRedactions");
       let last = info;
       if (alsoRemoveHidden && !result.leftBehind.length) {
@@ -167,14 +167,14 @@ export function useProtect({ engine, doc, run, applyInfo, askPassword, confirmRe
         onApply={(settings) => {
           setShown(null);
           void change(async () => {
-            if (!(await confirmRewrite("Changing its protection"))) throw new Error("The protection was left as it is: the document's signatures were kept instead");
+            if (!(await confirmRewrite("A change of the protection"))) throw new Error("The protection did not change. The program kept the signatures of the document.");
             return engine.call("setSecurity", settings);
           });
         }}
         onUnlock={() => {
           setShown(null);
           void (async () => {
-            const password = await askPassword({ title: "Permissions password", message: `Enter the permissions password of ${doc?.name ?? "this document"}, to change it without the limits it sets.` });
+            const password = await askPassword({ title: "Permissions password", message: `Type the permissions password of ${doc?.name ?? "this document"}. Then you can change the document without limits.` });
             if (password === null) return;
             const ok = await change(() => engine.call("unlock", password));
             if (ok) open("security");
@@ -220,7 +220,7 @@ export function useProtect({ engine, doc, run, applyInfo, askPassword, confirmRe
         items={shown.items}
         onRemove={(kinds) =>
           void change(async () => {
-            if (!(await confirmRewrite("Removing hidden information"))) throw new Error("Nothing was removed: the document's signatures were kept instead");
+            if (!(await confirmRewrite("The removal of hidden data"))) throw new Error("The program removed nothing. It kept the signatures of the document.");
             const { info, removed } = await engine.call("removeHidden", kinds);
             setShown((s) => (s?.kind === "hidden" ? { ...s, removed } : s));
             return info;

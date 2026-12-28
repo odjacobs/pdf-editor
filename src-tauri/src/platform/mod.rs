@@ -52,7 +52,7 @@ pub trait Platform {
   /// a smart card's PIN itself. An RSA key answers with a PKCS#1 v1.5
   /// signature, an elliptic-curve key with an ECDSA signature in DER.
   fn store_sign(_certificate: &[u8], _kind: KeyKind, _digest: &[u8; 32]) -> Result<Vec<u8>, String> {
-    Err("Signing with a certificate that the system keeps is not available on this system".into())
+    Err("On this system, you cannot sign with a certificate from the system".into())
   }
 
   /// Ask the system where a certificate leads and whether it trusts that,
@@ -63,7 +63,7 @@ pub trait Platform {
     SystemChain {
       certificates: Vec::new(),
       trust: Trust::Unknown,
-      detail: "Whether this computer trusts the signer's certificate could not be checked: asking the system for its trusted authorities is not available on this system.".into(),
+      detail: "The program cannot examine if this computer trusts the signer's certificate. On this system, the program cannot get the trusted authorities.".into(),
     }
   }
 

@@ -233,15 +233,15 @@ impl Cert {
       warnings.push(format!("This certificate is not valid until {}.", time::day(self.not_before)));
     }
     if self.key_usage.is_some_and(|usage| usage & (DIGITAL_SIGNATURE | NON_REPUDIATION) == 0) {
-      warnings.push("This certificate is not meant for signing: its key usage does not allow signatures.".into());
+      warnings.push("This certificate is not for signatures: its key usage does not let you sign.".into());
     }
     // Any purpose, e-mail, document signing (the standard one, Microsoft's and Adobe's).
     const FOR_DOCUMENTS: [&str; 5] = ["2.5.29.37.0", "1.3.6.1.5.5.7.3.4", "1.3.6.1.5.5.7.3.36", "1.3.6.1.4.1.311.10.3.12", "1.2.840.113583.1.1.5"];
     if self.extended_usage.as_ref().is_some_and(|uses| !uses.iter().any(|usage| FOR_DOCUMENTS.contains(&usage.as_str()))) {
-      warnings.push("This certificate was issued for another purpose than signing documents or e-mail; other programs may not accept signatures made with it.".into());
+      warnings.push("The issuer created this certificate for a purpose other than document or email signatures. Other programs can reject signatures that use it.".into());
     }
     if self.key_kind().is_none() {
-      warnings.push("This certificate's key is of a kind this version cannot sign with.".into());
+      warnings.push("This version cannot sign with the type of key in this certificate.".into());
     }
     warnings
   }

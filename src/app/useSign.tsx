@@ -178,7 +178,7 @@ export function useSign({ engine, doc, sign, setError, setTool, goTo, listing }:
       }
       setPlace(null);
       setTool("select");
-      if (signed.warnings.length) setError(`Signed. ${signed.warnings.join(" ")}`);
+      if (signed.warnings.length) setError(`The program signed the document. ${signed.warnings.join(" ")}`);
     } catch (err) {
       setFailure(reason(err));
     } finally {

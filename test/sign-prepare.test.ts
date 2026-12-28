@@ -264,7 +264,7 @@ describe("making a document ready to be signed", () => {
     const text = latin1(alone.newIndirect(id).get("AP", "N").readStream().asUint8Array());
     expect(text).toContain("/Img Do");
     expect(text).not.toContain("Tj");
-    expect(() => addSignature(alone, request({ page: 1, bounds: [60, 280, 330, 360] }, { look: { ...off, image: new Uint8Array([1, 2, 3]) } }))).toThrow(/picture could not be read/);
+    expect(() => addSignature(alone, request({ page: 1, bounds: [60, 280, 330, 360] }, { look: { ...off, image: new Uint8Array([1, 2, 3]) } }))).toThrow(/cannot read the signature image/);
     alone.destroy();
   });
 
@@ -300,13 +300,13 @@ describe("making a document ready to be signed", () => {
     const [id] = formEdit.addFields(doc, 1, [{ type: "signature", bounds: [72, 100, 272, 160], props: { name: "approval.manager" } }]);
     const nameId = formEdit.formFields(doc, 0).find((f) => f.name === "Name")!.id;
     expect(() => addSignature(doc, request({ page: 0, field: nameId }))).toThrow('"Name" is not a signature field.');
-    expect(() => addSignature(doc, request({ page: 1, field: 99999 }))).toThrow("That form field no longer exists");
+    expect(() => addSignature(doc, request({ page: 1, field: 99999 }))).toThrow("That form field does not exist now");
     const made = addSignature(doc, request({ page: 1, field: id }));
     expect(made.fieldName).toBe("approval.manager");
     expect(formEdit.allFields(doc).filter((f) => f.type === "signature")).toHaveLength(1);
     expect(doc.newIndirect(id).get("V", "Type").asName()).toBe("Sig");
     expect(doc.newIndirect(id).get("F").asNumber() & 132).toBe(132);
-    expect(() => addSignature(doc, request({ page: 1, field: id }))).toThrow('The signature field "approval.manager" is already signed.');
+    expect(() => addSignature(doc, request({ page: 1, field: id }))).toThrow('The signature field "approval.manager" already has a signature.');
     doc.destroy();
   });
 
@@ -316,9 +316,9 @@ describe("making a document ready to be signed", () => {
     const where = { page: 0, bounds: [60, 280, 330, 360] as Rect };
     expect(() => addSignature(doc, request({ page: 9, bounds: null }))).toThrow("Page 9 is out of range");
     expect(() => addSignature(doc, request(where, { signer: " " }))).toThrow(/signer's name/);
-    expect(() => addSignature(doc, request(where, { date: "yesterday" }))).toThrow(/signing time/);
-    expect(() => addSignature(doc, request(where, { reserve: 10 }))).toThrow(/room left for the signature/);
-    expect(() => addSignature(doc, request({ page: 0, bounds: [10, 10, 10, 40] }))).toThrow(/needs an area/);
+    expect(() => addSignature(doc, request(where, { date: "yesterday" }))).toThrow(/signature time/);
+    expect(() => addSignature(doc, request(where, { reserve: 10 }))).toThrow(/space for the signature/);
+    expect(() => addSignature(doc, request({ page: 0, bounds: [10, 10, 10, 40] }))).toThrow(/must have an area/);
     expect(doc.countObjects()).toBe(before);
     expect(formEdit.allFields(doc).map((f) => f.name)).toEqual(["Name"]);
     doc.destroy();
@@ -338,7 +338,7 @@ describe("making a document ready to be signed", () => {
       expect(reference.get("TransformParams", "V").asName()).toBe("1.2");
       expect(doc.getTrailer().get("Root", "Perms", "DocMDP").asIndirect()).toBe(value.asIndirect());
       expect(() => addSignature(doc, request({ page: 0, bounds: null }, { certify }))).toThrow(/Only the first signature of a document can certify it/);
-      if (certify === "no-changes") expect(() => addSignature(doc, request({ page: 0, bounds: null }))).toThrow(/certified with no changes allowed/);
+      if (certify === "no-changes") expect(() => addSignature(doc, request({ page: 0, bounds: null }))).toThrow(/lets no changes occur/);
       else addSignature(doc, request({ page: 0, bounds: null }));
       doc.destroy();
     });
@@ -426,7 +426,7 @@ describe("the room for the signature in the bytes written", () => {
         changesAfter: [],
       });
       expect(Buffer.from(found[0].contents).equals(Buffer.from(signed.signature))).toBe(true);
-      expect(allowed(found[0])).toEqual({ ok: true, why: "The signature covers the whole file: nothing was changed after it." });
+      expect(allowed(found[0])).toEqual({ ok: true, why: "The signature covers the whole file. There are no later changes." });
       // Before the signature is put in, the room reads as no signature.
       expect(read(unsigned)[0].contents.length).toBe(0);
     });
@@ -452,26 +452,26 @@ describe("the room for the signature in the bytes written", () => {
   it("is not found when it is not there, is there twice, or is packed away", () => {
     const original = base();
     const signed = sign(original, request({ page: 0, bounds: null }));
-    expect(() => locate(signed.section, "1".repeat(32), original.length)).toThrow("The room left for the signature was not found in the bytes written.");
-    expect(() => locate(join(signed.section, signed.section), signed.marker, original.length)).toThrow(/found more than once/);
+    expect(() => locate(signed.section, "1".repeat(32), original.length)).toThrow("The program cannot find the space for the signature in the written bytes.");
+    expect(() => locate(join(signed.section, signed.section), signed.marker, original.length)).toThrow(/more than once/);
     expect(() => locate(signed.section, "not a marker", original.length)).toThrow(/not a marker/);
     // The marker is used up: the same section cannot be located twice.
-    expect(() => locate(signed.patched, signed.marker, original.length)).toThrow(/was not found/);
+    expect(() => locate(signed.patched, signed.marker, original.length)).toThrow(/cannot find the space/);
 
     // A full save with object streams packs the signature dictionary where it cannot be written to.
     const doc = open(original);
     const made = addSignature(doc, request({ page: 0, bounds: null }));
     const packed = doc.saveToBuffer("garbage=4,compress=yes,objstms=yes").asUint8Array().slice();
     doc.destroy();
-    expect(() => locate(packed, made.marker, 0)).toThrow(/packed into an object stream/);
+    expect(() => locate(packed, made.marker, 0)).toThrow(/contain an object stream/);
   });
 
   it("takes a signature only if it fits", () => {
     const signed = sign(base(), request({ page: 0, bounds: null }, { reserve: 512 }), der(508));
     expect(read(signed.file)[0].contents.length).toBe(512);
-    expect(() => embed(signed.unsigned, signed.contents, new Uint8Array(513))).toThrow("The signature does not fit: it is 513 bytes, and room was left for 512.");
-    expect(() => embed(signed.unsigned, { offset: signed.contents.offset + 1, length: signed.contents.length }, der(10))).toThrow(/not where this file has room/);
-    expect(() => digestInput(signed.file, [0, 10, 5, signed.file.length])).toThrow(/does not lie within the file/);
+    expect(() => embed(signed.unsigned, signed.contents, new Uint8Array(513))).toThrow("The signature is too large. It is 513 bytes, and the space is 512 bytes.");
+    expect(() => embed(signed.unsigned, { offset: signed.contents.offset + 1, length: signed.contents.length }, der(10))).toThrow(/does not have space for a signature at that position/);
+    expect(() => digestInput(signed.file, [0, 10, 5, signed.file.length])).toThrow(/is not inside the file/);
   });
 });
 
@@ -496,7 +496,7 @@ describe("reading signatures back", () => {
     const pages = changesAfter(shorter);
     expect(pages).toHaveLength(1);
     expect(pages[0]).toMatchObject({ kind: "pages" });
-    expect((pages[0] as { detail: string }).detail).toBe("there were 6 pages and now there are 5; page 4 of the signed document was removed or replaced");
+    expect((pages[0] as { detail: string }).detail).toBe("the number of pages changed from 6 to 5, page 4 of the signed document was removed or replaced");
 
     // All of them, one after another.
     const all = after(after(after(after(signed, fillName("Ada")), addNote), signAgain), dropPage);
@@ -521,14 +521,14 @@ describe("reading signatures back", () => {
       page.put("Contents", list);
     });
     validatePdf(drawn);
-    expect(changesAfter(drawn, 1)).toEqual([{ kind: "pages", detail: "the content of page 3 was changed" }]);
+    expect(changesAfter(drawn, 1)).toEqual([{ kind: "pages", detail: "the content of page 3 changed" }]);
 
     // The content stream itself written again, the page left as it is.
     const rewritten = after(signed, (doc) => {
       const contents = doc.findPage(4).get("Contents");
       (contents.isArray() ? contents.get(0) : contents).writeStream("0 0 50 50 re f");
     });
-    expect(changesAfter(rewritten, 1)).toEqual([{ kind: "pages", detail: "what is drawn on page 5 was changed" }]);
+    expect(changesAfter(rewritten, 1)).toEqual([{ kind: "pages", detail: "the objects on page 5 changed" }]);
 
     // A comment changed, and one removed.
     const reworded = after(signed, (doc) => {
@@ -552,12 +552,12 @@ describe("reading signatures back", () => {
       doc.getTrailer().get("Root").put("OpenAction", action);
     });
     const other = changesAfter(scripted, 1);
-    expect(other).toEqual([{ kind: "other", detail: "what happens when the document opens (OpenAction)" }]);
+    expect(other).toEqual([{ kind: "other", detail: "the open action (OpenAction)" }]);
     expect(allowed(read(scripted)[1]).ok).toBe(false);
 
     // A field added after signing is not filling in.
     const grown = after(signed, (doc) => void formEdit.addFields(doc, 0, [{ type: "text", bounds: [72, 500, 272, 524], props: { name: "Extra" } }]));
-    expect(changesAfter(grown, 1)).toEqual([{ kind: "other", detail: "form fields added: Extra" }]);
+    expect(changesAfter(grown, 1)).toEqual([{ kind: "other", detail: "new form fields: Extra" }]);
   });
 
   it("finds changes in a file that keeps its objects packed", () => {
@@ -588,7 +588,7 @@ describe("reading signatures back", () => {
       for (const kind of Object.keys(kinds) as (keyof typeof kinds)[]) {
         if (kind === "signature" && level === "no-changes") {
           // Such a document will not be made ready for another signature here.
-          expect(() => step(signed, kinds[kind])).toThrow(/certified with no changes allowed/);
+          expect(() => step(signed, kinds[kind])).toThrow(/lets no changes occur/);
           const info = { ...read(signed)[0], coversWholeFile: false, changesAfter: [{ kind: "signature", fieldName: "Signature2" }] as SignedChange[] };
           expect(allowed(info).ok).toBe(false);
           continue;
@@ -602,10 +602,10 @@ describe("reading signatures back", () => {
     }
     const signed = sign(base(), request(where, { certify: "form-filling" })).file;
     expect(allowed(read(after(signed, addNote))[0]).why).toBe(
-      "Not permitted after this signature: 1 comment was added, changed or removed. (This signature certifies the document and permits only form filling and signing.)",
+      "The signature does not let these changes occur: 1 new, changed or deleted comment. This signature certifies the document and lets users only fill in forms and sign.",
     );
     expect(allowed(read(after(signed, fillName("Ada")))[0]).why).toBe(
-      "After this signature, form fields were filled in (Name). That is permitted: this signature certifies the document and permits only form filling and signing.",
+      "Later changes: new form field values (Name). The signature lets these changes occur, because this signature certifies the document and lets users only fill in forms and sign.",
     );
     // Validation information and the document's properties say nothing new about the document.
     const info = read(signed)[0];

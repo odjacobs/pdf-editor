@@ -67,19 +67,19 @@ function Create({ onCreate, busy, error, onClose }: NewIdentityDialogProps) {
     <Frame
       title="Create a digital ID"
       width={560}
-      action={busy ? "Creating…" : "Create…"}
+      action={busy ? "Creation in progress" : "Create…"}
       valid={!busy && !problem}
       onSubmit={() => onCreate(newIdentity(form), form.password)}
       onCancel={onClose}
     >
       <div className="sign-scroll">
         <p>
-          This makes a self-signed ID: you vouch for your own name. A signature made with it shows whether the document has
-          changed, but others cannot check who you are unless they choose to trust your certificate.
+          This creates a self-signed ID. Only you confirm your name. A signature with this ID shows if the document changed.
+          Other people cannot make sure of your identity if they do not trust your certificate.
         </p>
         <TextInput label="Name" isRequired value={form.name} autoComplete="off" onChange={(name) => set({ name })} status={status("name")} />
         <div className="sign-pair">
-          <TextInput label="Organisation" value={form.organization} onChange={(organization) => set({ organization })} status={status("organization")} />
+          <TextInput label="Organization" value={form.organization} onChange={(organization) => set({ organization })} status={status("organization")} />
           <TextInput label="Unit" value={form.unit} onChange={(unit) => set({ unit })} status={status("unit")} />
         </div>
         <TextInput label="Email" type="email" value={form.email} autoComplete="off" onChange={(email) => set({ email })} status={status("email")} />
@@ -87,7 +87,7 @@ function Create({ onCreate, busy, error, onClose }: NewIdentityDialogProps) {
           <Selector
             label="Country"
             options={[
-              { value: NONE, label: "Not given" },
+              { value: NONE, label: "None" },
               ...COUNTRIES.map(([value, label]) => ({ value, label: `${label} (${value})` })),
               { value: OTHER, label: "Other…" },
             ]}
@@ -140,7 +140,7 @@ function Create({ onCreate, busy, error, onClose }: NewIdentityDialogProps) {
           status={status("confirm")}
         />
         <CheckboxInput label="Show password" value={shown} onChange={setShown} />
-        <p>Keep this password safe: it cannot be recovered. Without it the file cannot be used.</p>
+        <p>Keep this password in a safe location. You cannot get it back. You cannot use the file without it.</p>
       </div>
       {error && (
         <p className="sign-failure" role="alert">

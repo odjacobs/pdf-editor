@@ -250,7 +250,7 @@ interface Stamp {
 
 function stampOf(iso: string): Stamp {
   const m = typeof iso === "string" ? /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):(\d\d)(?::(\d\d))?(?:[.,]\d+)?(Z|[+-]\d\d(?::?\d\d)?)$/.exec(iso.trim()) : null;
-  need(m !== null, "The signing time must be a date and time with its offset, such as 2026-12-23T16:40:00+01:00.");
+  need(m !== null, "The signature time must be a date and time with its offset, for example 2026-12-23T16:40:00+01:00.");
   const [, year, month, day, hour, minute, second = "00", zone] = m;
   const offset = zone === "Z" ? "Z" : zone.slice(0, 3) + "'" + (zone.replace(":", "").slice(3, 5) || "00") + "'";
   return {
@@ -288,7 +288,7 @@ interface Glyph {
 
 /** Text as it can be written: line breaks and tabs become spaces, and what Helvetica in WinAnsi does not have becomes "?". */
 function glyphs(line: string): Glyph[] {
-  if (!mupdf) throw new Error("The signing module has not been given MuPDF (useMupdf).");
+  if (!mupdf) throw new Error("The signature module did not get MuPDF (useMupdf).");
   const font = (helvetica ??= new mupdf.Font("Helvetica"));
   const out: Glyph[] = [];
   for (const ch of line.replace(/\s+/g, " ").trim()) {
@@ -462,24 +462,24 @@ function newMarker(): string {
  * emoji…) is shown as "?". The signature dictionary keeps the text as given.
  */
 export function addSignature(doc: Doc, request: SignRequest): { fieldName: string; marker: string } {
-  if (!mupdf) throw new Error("The signing module has not been given MuPDF (useMupdf).");
+  if (!mupdf) throw new Error("The signature module did not get MuPDF (useMupdf).");
   const { where } = request;
   need(Number.isInteger(where.page) && where.page >= 0 && where.page < doc.countPages(), "Page " + where.page + " is out of range");
-  need(typeof request.signer === "string" && request.signer.trim() !== "", "A signature needs the signer's name.");
+  need(typeof request.signer === "string" && request.signer.trim() !== "", "A signature must have the signer's name.");
   const stamp = stampOf(request.date);
   const reserve = request.reserve ?? DEFAULT_RESERVE;
   need(
     Number.isInteger(reserve) && reserve >= MIN_RESERVE && reserve <= MAX_RESERVE,
-    "The room left for the signature must be between " + MIN_RESERVE + " and " + MAX_RESERVE + " bytes.",
+    "The space for the signature must be between " + MIN_RESERVE + " and " + MAX_RESERVE + " bytes.",
   );
-  need(request.certify === undefined || LEVELS.includes(request.certify), "That is not a way to certify a document.");
+  need(request.certify === undefined || LEVELS.includes(request.certify), "That is not a certification type.");
 
   const root = doc.getTrailer().get("Root");
   const signed = fieldsOf(doc).filter(isSigned);
-  need(!request.certify || !signed.length, "Only the first signature of a document can certify it, and this document is already signed.");
+  need(!request.certify || !signed.length, "Only the first signature of a document can certify it. This document already has a signature.");
   need(
     !signed.some((f) => certifyOf(f.node.getInheritable("V")) === "no-changes"),
-    "This document was certified with no changes allowed, so it cannot be signed again.",
+    "The certification of this document lets no changes occur. You cannot sign it again.",
   );
 
   let image: MuPDF.Image | null = null;
@@ -488,22 +488,22 @@ export function addSignature(doc: Doc, request: SignRequest): { fieldName: strin
       image = new mupdf.Image(request.look.image);
       need(image.getWidth() > 0 && image.getHeight() > 0, "");
     } catch {
-      throw new Error("The signature's picture could not be read: it must be a PNG or JPEG.");
+      throw new Error("The program cannot read the signature image. It must be a PNG or JPEG image.");
     }
   }
 
   let widget: Obj;
   if ("field" in where) {
     const listed = formFields(doc, where.page).find((f) => f.id === where.field);
-    need(listed !== undefined, "That form field no longer exists");
+    need(listed !== undefined, "That form field does not exist now");
     need(listed.type === "signature", JSON.stringify(listed.name) + " is not a signature field.");
     widget = doc.newIndirect(listed.id);
-    need(fieldOf(widget).getInheritable("V").isNull(), "The signature field " + JSON.stringify(listed.name) + " is already signed.");
+    need(fieldOf(widget).getInheritable("V").isNull(), "The signature field " + JSON.stringify(listed.name) + " already has a signature.");
   } else {
     const { bounds } = where;
     need(
       bounds === null || (Array.isArray(bounds) && bounds.length === 4 && bounds.every(Number.isFinite) && bounds[2] - bounds[0] >= 1 && bounds[3] - bounds[1] >= 1),
-      "A signature that shows needs an area on the page, at least one point each way.",
+      "A visible signature must have an area on the page, at least 1 point wide and 1 point high.",
     );
     const [id] = addFields(doc, where.page, [
       { type: "signature", bounds: bounds ?? [0, 0, 1, 1], props: { borderColor: null, borderWidth: 0, fillColor: null } },
@@ -620,39 +620,39 @@ export function locate(
   marker: string,
   offset: number,
 ): { byteRange: [number, number, number, number]; contents: { offset: number; length: number }; patched: Uint8Array } {
-  need(/^\d{32}$/.test(marker), "That is not a marker addSignature gave.");
-  need(Number.isSafeInteger(offset) && offset >= 0, "The place of the section in the file must be a whole number, 0 or more.");
+  need(/^\d{32}$/.test(marker), "That is not a marker from addSignature.");
+  need(Number.isSafeInteger(offset) && offset >= 0, "The position of the section in the file must be a whole number, 0 or more.");
   const hits = findAll(bytes, marker);
   if (!hits.length) {
     const packed = findAll(bytes, "/ObjStm").length > 0;
     throw new Error(
       packed
-        ? "The room left for the signature cannot be seen in the bytes written: they hold objects packed into an object stream. A document must be signed in an incremental section, with its objects written plainly."
-        : "The room left for the signature was not found in the bytes written.",
+        ? "The program cannot find the space for the signature in the written bytes, because they contain an object stream. Sign the document in an incremental section with uncompressed objects."
+        : "The program cannot find the space for the signature in the written bytes.",
     );
   }
-  need(hits.length === 1, "The room left for the signature was found more than once in the bytes written: they must be the section of one signature only.");
+  need(hits.length === 1, "The program found the space for the signature more than once in the written bytes. The bytes must be the section of only one signature.");
   const start = hits[0];
-  need(bytes[start - 1] === 60, "The room left for the signature is not written as a hexadecimal string.");
+  need(bytes[start - 1] === 60, "The space for the signature is not a hexadecimal string.");
   let end = start;
   while (end < bytes.length && isHexDigit(bytes[end])) end++;
-  need(bytes[end] === 62 && (end - start) % 2 === 0, "The room left for the signature is not written as a hexadecimal string.");
+  need(bytes[end] === 62 && (end - start) % 2 === 0, "The space for the signature is not a hexadecimal string.");
 
   // The byte range is in the same object: between the "obj" before the room and the "endobj" after it.
   const before = findAll(bytes, " obj", 0, start).pop() ?? 0;
   const after = findAll(bytes, "endobj", end)[0] ?? bytes.length;
   const ranges = findAll(bytes, "/ByteRange", before, after);
-  need(ranges.length === 1, "The signature's byte range was not found beside the room left for it.");
+  need(ranges.length === 1, "The program cannot find the byte range of the signature near its space.");
   let open = ranges[0] + 10;
   while (bytes[open] === 32 || bytes[open] === 10 || bytes[open] === 13) open++;
   const close = bytes.indexOf(93, open);
-  need(bytes[open] === 91 && close > open && close < after, "The signature's byte range is not written as expected.");
-  need(/^[\d\s]+$/.test(ascii(bytes, open + 1, close)), "The signature's byte range is not written as expected.");
+  need(bytes[open] === 91 && close > open && close < after, "The format of the signature's byte range is not correct.");
+  need(/^[\d\s]+$/.test(ascii(bytes, open + 1, close)), "The format of the signature's byte range is not correct.");
 
   const total = offset + bytes.length;
   const byteRange: [number, number, number, number] = [0, offset + start - 1, offset + end + 1, total - (offset + end + 1)];
   const numbers = byteRange.join(" ");
-  need(numbers.length <= close - open - 1, "The file is too large for the room left for the signature's byte range.");
+  need(numbers.length <= close - open - 1, "The file is too large for the space for the signature's byte range.");
   const patched = bytes.slice();
   const padded = numbers.padEnd(close - open - 1, " ");
   for (let i = 0; i < padded.length; i++) patched[open + 1 + i] = padded.charCodeAt(i);
@@ -665,11 +665,11 @@ export function embed(file: Uint8Array, contents: { offset: number; length: numb
   const { offset, length } = contents;
   need(
     Number.isInteger(offset) && Number.isInteger(length) && offset > 0 && length >= 0 && offset + length < file.length && file[offset - 1] === 60 && file[offset + length] === 62,
-    "That is not where this file has room for a signature.",
+    "This file does not have space for a signature at that position.",
   );
   need(
     signature.length * 2 <= length,
-    "The signature does not fit: it is " + signature.length + " bytes, and room was left for " + Math.floor(length / 2) + ". Sign again with more room reserved.",
+    "The signature is too large. It is " + signature.length + " bytes, and the space is " + Math.floor(length / 2) + " bytes. Sign again with more space.",
   );
   const out = file.slice();
   out.fill(48, offset, offset + length);
@@ -686,7 +686,7 @@ export function digestInput(file: Uint8Array, byteRange: [number, number, number
   const [a, lengthA, b, lengthB] = byteRange;
   need(
     [a, lengthA, b, lengthB].every((n) => Number.isInteger(n) && n >= 0) && a + lengthA <= b && b + lengthB <= file.length,
-    "The byte range does not lie within the file.",
+    "The byte range is not inside the file.",
   );
   const out = new Uint8Array(lengthA + lengthB);
   out.set(file.subarray(a, a + lengthA), 0);
@@ -871,8 +871,8 @@ function writtenAfter(now: Doc, file: FileBytes, from: number): Set<number> | nu
 
 /** What was done to the file after its first \`size\` bytes, which a signature covers. */
 function changesSince(now: Doc, file: FileBytes, size: number): SignedChange[] {
-  if (!mupdf) throw new Error("The signing module has not been given MuPDF (useMupdf).");
-  if (size > file.size) return [{ kind: "other", detail: "the file is shorter than what was signed" }];
+  if (!mupdf) throw new Error("The signature module did not get MuPDF (useMupdf).");
+  if (size > file.size) return [{ kind: "other", detail: "the file is shorter than the signed content" }];
   let then: Doc | null = null;
   try {
     const stream = new mupdf.Stream({
@@ -888,12 +888,12 @@ function changesSince(now: Doc, file: FileBytes, size: number): SignedChange[] {
     then = opened.asPDF();
     if (!then) {
       opened.destroy();
-      throw new Error("not a PDF");
+      throw new Error("the file is not a PDF");
     }
-    if (then.needsPassword() && !then.authenticatePassword("")) throw new Error("it needs its password");
+    if (then.needsPassword() && !then.authenticatePassword("")) throw new Error("a password is necessary");
     return changesBetween(then, now, writtenAfter(now, file, size));
   } catch (error) {
-    return [{ kind: "other", detail: "the document as it was signed could not be opened to compare (" + (error instanceof Error ? error.message : String(error)) + ")" }];
+    return [{ kind: "other", detail: "the program cannot open the signed version of the document to compare it (" + (error instanceof Error ? error.message : String(error)) + ")" }];
   } finally {
     then?.destroy();
   }
@@ -908,14 +908,14 @@ const CATALOG_WORDS: Record<string, string> = {
   Metadata: "document properties (Metadata)",
   Extensions: "document properties (Extensions)",
   Version: "document properties (Version)",
-  Perms: "what the document's signatures permit (Perms)",
-  Names: "named items, such as attachments and scripts (Names)",
+  Perms: "the permissions of the signatures (Perms)",
+  Names: "named objects, for example attachments and scripts (Names)",
   Outlines: "bookmarks (Outlines)",
-  OpenAction: "what happens when the document opens (OpenAction)",
-  AA: "actions that run by themselves (AA)",
+  OpenAction: "the open action (OpenAction)",
+  AA: "automatic actions (AA)",
   OCProperties: "layers (OCProperties)",
   PageLabels: "page labels (PageLabels)",
-  StructTreeRoot: "the reading structure (StructTreeRoot)",
+  StructTreeRoot: "the tag tree (StructTreeRoot)",
 };
 /** Changes of kind "other" that every signature lets through: they say nothing new about the document. */
 const HARMLESS = ["validation information", "document properties"];
@@ -978,14 +978,14 @@ function changesBetween(then: Doc, now: Doc, rewritten: Set<number> | null): Sig
   const pageNotes: string[] = [];
   const touched = new Map<string, Set<number>>();
   const touch = (what: string, index: number) => touched.set(what, (touched.get(what) ?? new Set()).add(index));
-  if (before.length !== after.length) pageNotes.push("there were " + before.length + " pages and now there are " + after.length);
+  if (before.length !== after.length) pageNotes.push("the number of pages changed from " + before.length + " to " + after.length);
   const removed = before.map((n, i) => (afterAt.has(n) ? -1 : i)).filter((i) => i >= 0);
   const added = after.map((n, i) => (beforeAt.has(n) ? -1 : i)).filter((i) => i >= 0);
   if (removed.length) pageNotes.push(numbersList(removed) + " of the signed document " + (removed.length === 1 ? "was" : "were") + " removed or replaced");
-  if (added.length) pageNotes.push(numbersList(added) + " " + (added.length === 1 ? "was" : "were") + " added or put in place of another");
-  if (!removed.length && !added.length && before.some((n, i) => after[i] !== n)) pageNotes.push("the pages were put in another order");
+  if (added.length) pageNotes.push(numbersList(added) + " " + (added.length === 1 ? "was" : "were") + " added as new or replacement content");
+  if (!removed.length && !added.length && before.some((n, i) => after[i] !== n)) pageNotes.push("the sequence of the pages changed");
 
-  const wordsFor = (key: string) => (key === "Contents" ? "the content of" : key === "Resources" ? "what is drawn with (fonts, pictures) on" : PAGE_BOXES.includes(key) ? "the size, boxes or rotation of" : "/" + key + " of");
+  const wordsFor = (key: string) => (key === "Contents" ? "the content of" : key === "Resources" ? "the resources (fonts, images) of" : PAGE_BOXES.includes(key) ? "the size, boxes or rotation of" : "/" + key + " of");
   let treeChanged = false;
   const lists: number[] = [];
   for (const n of differing) {
@@ -1034,15 +1034,15 @@ function changesBetween(then: Doc, now: Doc, rewritten: Set<number> | null): Sig
       explain(value);
       const signedThen = was !== undefined && isSigned(was);
       if (isSigned(field) && !signedThen) changes.push({ kind: "signature", fieldName: field.name });
-      else if (isSigned(field) && !same(was!.node.getInheritable("V"), value)) other.push("the signature in " + JSON.stringify(field.name) + " was replaced");
+      else if (isSigned(field) && !same(was!.node.getInheritable("V"), value)) other.push("a different signature replaced the signature in " + JSON.stringify(field.name));
       else if (!isSigned(field) && signedThen) other.push("the signature in " + JSON.stringify(field.name) + " was removed");
       else if (!was) fieldsAdded.push(field.name);
     } else if (!was) fieldsAdded.push(field.name);
     else if (valueOf(was) !== valueOf(field)) filled.push(field.name);
   }
   if (filled.length) changes.push({ kind: "form", fields: filled });
-  if (fieldsAdded.length) other.push("form fields added: " + fieldsAdded.join(", "));
-  if (formThen.size) other.push("form fields removed: " + [...formThen.keys()].join(", "));
+  if (fieldsAdded.length) other.push("new form fields: " + fieldsAdded.join(", "));
+  if (formThen.size) other.push("removed form fields: " + [...formThen.keys()].join(", "));
 
   // Comments: annotations other than widgets, by object.
   const isAnnotation = (o: Obj) => o.isDictionary() && !o.isStream() && o.get("Subtype").isName() && o.get("Rect").isArray();
@@ -1088,7 +1088,7 @@ function changesBetween(then: Doc, now: Doc, rewritten: Set<number> | null): Sig
   // Every program that saves a file says so here.
   const routine = new Set(["ModDate", "Producer"]);
   if ([...new Set([...keys(infoThen), ...keys(infoNow)])].some((key) => !routine.has(key) && infoThen.get(key).toString(true) !== infoNow.get(key).toString(true))) {
-    catalogNotes.add("document properties (title, author and the like)");
+    catalogNotes.add("document properties (title, author and other data)");
   }
 
   // Whatever else was written again: find what uses it.
@@ -1116,7 +1116,7 @@ function changesBetween(then: Doc, now: Doc, rewritten: Set<number> | null): Sig
     };
     for (let i = 0; i < after.length && open.size; i++) {
       const page = now.findPage(i);
-      walk(keys(page).filter((key) => !PAGE_ASIDE.has(key)).map((key) => page.get(key)), () => touch("what is drawn on", i));
+      walk(keys(page).filter((key) => !PAGE_ASIDE.has(key)).map((key) => page.get(key)), () => touch("the objects on", i));
     }
     // How fields look goes with filling them in.
     walk([rootNow.get("AcroForm")], () => {});
@@ -1126,13 +1126,13 @@ function changesBetween(then: Doc, now: Doc, rewritten: Set<number> | null): Sig
       }
     }
     for (const key of catalogKeys) walk([rootNow.get(key)], () => catalogNotes.add(CATALOG_WORDS[key] ?? "the catalog's /" + key));
-    walk([infoNow], () => catalogNotes.add("document properties (title, author and the like)"));
+    walk([infoNow], () => catalogNotes.add("document properties (title, author and other data)"));
     // What is left is used by nothing in the document as it is now.
   }
 
   if (comments.size) changes.push({ kind: "comments", count: comments.size });
-  for (const [what, indexes] of touched) pageNotes.push(what + " " + numbersList([...indexes].sort((a, b) => a - b)) + " was changed");
-  if (pageNotes.length) changes.push({ kind: "pages", detail: pageNotes.join("; ") });
+  for (const [what, indexes] of touched) pageNotes.push(what + " " + numbersList([...indexes].sort((a, b) => a - b)) + " changed");
+  if (pageNotes.length) changes.push({ kind: "pages", detail: pageNotes.join(", ") });
   for (const detail of [...other, ...catalogNotes]) changes.push({ kind: "other", detail });
   return changes;
 }
@@ -1148,7 +1148,7 @@ function changesBetween(then: Doc, now: Doc, rewritten: Set<number> | null): Sig
  */
 export function allowed(info: SignatureInfo): { ok: boolean; why: string } {
   if (!info.changesAfter.length) {
-    return { ok: true, why: info.coversWholeFile ? "The signature covers the whole file: nothing was changed after it." : "Nothing in the document was changed after this signature." };
+    return { ok: true, why: info.coversWholeFile ? "The signature covers the whole file. There are no later changes." : "The document did not change after this signature." };
   }
   const level = info.certify;
   const permits = {
@@ -1159,26 +1159,26 @@ export function allowed(info: SignatureInfo): { ok: boolean; why: string } {
   const fine: string[] = [];
   const wrong: string[] = [];
   for (const change of info.changesAfter) {
-    if (change.kind === "pages") wrong.push("pages were changed (" + change.detail + ")");
+    if (change.kind === "pages") wrong.push("page changes (" + change.detail + ")");
     else if (change.kind === "other") (HARMLESS.some((start) => change.detail.startsWith(start)) ? fine : wrong).push(change.detail);
     else {
       const words =
         change.kind === "signature"
-          ? "the document was signed again (" + change.fieldName + ")"
+          ? "a new signature (" + change.fieldName + ")"
           : change.kind === "form"
-            ? "form fields were filled in (" + change.fields.join(", ") + ")"
-            : change.count === 1 ? "1 comment was added, changed or removed" : change.count + " comments were added, changed or removed";
+            ? "new form field values (" + change.fields.join(", ") + ")"
+            : change.count === 1 ? "1 new, changed or deleted comment" : change.count + " new, changed or deleted comments";
       (permits[change.kind] ? fine : wrong).push(words);
     }
   }
   const rule =
     level === null
-      ? "an ordinary signature permits later signatures, form filling and comments"
+      ? "an ordinary signature lets users add signatures, fill in forms and add comments"
       : level === "no-changes"
-        ? "this signature certifies the document with no changes allowed"
+        ? "this signature certifies the document and lets no changes occur"
         : level === "form-filling"
-          ? "this signature certifies the document and permits only form filling and signing"
-          : "this signature certifies the document and permits only form filling, signing and comments";
-  if (wrong.length) return { ok: false, why: "Not permitted after this signature: " + wrong.join("; ") + ". (" + rule[0].toUpperCase() + rule.slice(1) + ".)" };
-  return { ok: true, why: "After this signature, " + fine.join("; ") + ". That is permitted: " + rule + "." };
+          ? "this signature certifies the document and lets users only fill in forms and sign"
+          : "this signature certifies the document and lets users only fill in forms, sign and add comments";
+  if (wrong.length) return { ok: false, why: "The signature does not let these changes occur: " + wrong.join(", ") + ". " + rule[0].toUpperCase() + rule.slice(1) + "." };
+  return { ok: true, why: "Later changes: " + fine.join(", ") + ". The signature lets these changes occur, because " + rule + "." };
 }

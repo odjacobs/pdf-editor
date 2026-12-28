@@ -239,8 +239,8 @@ describe("marks", () => {
     // Now the lower of the two.
     expect(marks(doc).map((m) => m.id)).toEqual([b, a]);
 
-    expect(() => updateMark(doc, 1, a, {})).toThrow("no longer exists");
-    expect(() => removeMarks(doc, 0, [a, 9999])).toThrow("no longer exists");
+    expect(() => updateMark(doc, 1, a, {})).toThrow("does not exist now");
+    expect(() => removeMarks(doc, 0, [a, 9999])).toThrow("does not exist now");
     expect(marks(doc).length).toBe(2);
     removeMarks(doc, 0, [a]);
     expect(marks(doc).map((m) => m.id)).toEqual([b]);
@@ -254,12 +254,12 @@ describe("marks", () => {
     const doc = sample();
     const ok = { page: 0, quads: [box(60, 60, 300, 130)] };
     expect(() => addMarks(doc, [ok, { page: 6, quads: [box(0, 0, 10, 10)] }])).toThrow("Page 6 is out of range");
-    expect(() => addMarks(doc, [ok, { page: 0, quads: [] }])).toThrow("needs an area");
-    expect(() => addMarks(doc, [ok, { page: 0, quads: [box(10, 10, 10, 50)] }])).toThrow("needs an area");
+    expect(() => addMarks(doc, [ok, { page: 0, quads: [] }])).toThrow("must have an area");
+    expect(() => addMarks(doc, [ok, { page: 0, quads: [box(10, 10, 10, 50)] }])).toThrow("must have an area");
     expect(() => addMarks(doc, [ok, { page: 0, quads: [box(10, 10, NaN, 50)] }])).toThrow("not an area");
     expect(() => addMarks(doc, [ok, { page: 0, quads: [box(700, 10, 750, 50)] }])).toThrow("not on the page");
     expect(() => addMarks(doc, [{ ...ok, look: { fill: [2, 0, 0] } }])).toThrow("between 0 and 1");
-    expect(() => addMarks(doc, [{ ...ok, look: { overlay: "秘密" } }])).toThrow("cannot be written in overlay text");
+    expect(() => addMarks(doc, [{ ...ok, look: { overlay: "秘密" } }])).toThrow("Overlay text cannot contain");
     expect(marks(doc)).toEqual([]);
     expect(doc.findPage(0).get("Annots").isNull()).toBe(true);
   });
@@ -515,7 +515,7 @@ describe("find", () => {
     expect(texts("^sample")).toEqual(["Sample"]);
     expect(texts("^sample", true)).toEqual([]);
     expect(texts("dog\\.$")).toEqual(["dog."]);
-    expect(() => texts("(unclosed")).toThrow("not a regular expression that can be used");
+    expect(() => texts("(unclosed")).toThrow("cannot use this regular expression");
     expect(() => texts("")).toThrow("Type the regular expression");
     // These can match nothing at all: only their real matches come back, and the search ends.
     expect(texts("\\b")).toEqual([]);
@@ -647,7 +647,7 @@ describe("apply", () => {
     const doc = sample();
     const held = (doc.loadPage(0) as MuPDF.PDFPage);
     markHits(doc, find(doc, [0], [{ kind: "text", text: "quick" }]));
-    expect(() => apply(doc)).toThrow("Page 1 could not be redacted");
+    expect(() => apply(doc)).toThrow("cannot redact page 1");
     held.destroy();
   });
 
@@ -906,7 +906,7 @@ describe("apply", () => {
     const kept = make();
     apply(kept, undefined, { lineArt: "keep" });
     expect(render(kept, 0).at(250, 285)).toEqual([0, 0, 255]);
-    expect(() => apply(make(), undefined, { lineArt: "cut" as never })).toThrow("Line art");
+    expect(() => apply(make(), undefined, { lineArt: "cut" as never })).toThrow("For line art");
     validatePdf(touched.saveToBuffer(REDACTED_SAVE_OPTIONS).asUint8Array().slice());
   });
 

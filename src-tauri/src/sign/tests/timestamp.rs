@@ -140,7 +140,7 @@ fn a_timestamp_is_fetched_checked_and_carried() {
   // The time authority's root unknown: said in a note.
   let check = document.check(&contents, CADES, None, &Roots(vec![root.cert.der.clone()]));
   assert_eq!((check.intact, check.trust), (true, Trust::Trusted));
-  assert!(check.notes.iter().any(|note| note.contains("time authority's own certificate was not found to be trusted")), "{:?}", check.notes);
+  assert!(check.notes.iter().any(|note| note.contains("does not trust the certificate of the timestamp authority")), "{:?}", check.notes);
   // Without the stamp the same signature is from a certificate that has expired.
   let document = Document::new(8192);
   document.sign(&signer.key, &[signer.cert.clone(), root.cert.clone()]);
@@ -155,7 +155,7 @@ fn a_timestamp_is_fetched_checked_and_carried() {
   assert!(check.intact);
   assert_eq!(check.timestamp.as_ref().map(|stamp| stamp.intact), Some(false));
   assert_eq!(check.trust, Trust::Expired, "the stamp's time must not be used");
-  assert!(check.notes.iter().any(|note| note.contains("does not fit the signature")), "{:?}", check.notes);
+  assert!(check.notes.iter().any(|note| note.contains("does not agree with the signature")), "{:?}", check.notes);
 }
 
 impl Document {
@@ -170,11 +170,11 @@ fn a_bad_answer_from_the_time_authority_is_an_error_in_words() {
   let authority = Arc::new(Authority::new(time::now()));
   let value = b"a signature value";
   for (answer, words) in [
-    (Answer::WrongImprint, "the timestamp is for something else than this signature"),
-    (Answer::WrongNonce, "the timestamp does not answer this request"),
-    (Answer::Refuse, "the time authority refused the request (it says: not today)"),
-    (Answer::Spoiled, "the timestamp's own signature does not fit"),
-    (Answer::Nonsense, "the time authority's answer could not be read"),
+    (Answer::WrongImprint, "the timestamp is not for this signature"),
+    (Answer::WrongNonce, "the timestamp does not agree with this request"),
+    (Answer::Refuse, "the timestamp authority rejected the request (its message: not today)"),
+    (Answer::Spoiled, "the signature of the timestamp is not correct"),
+    (Answer::Nonsense, "the program cannot read the answer of the timestamp authority"),
   ] {
     let (address, served) = serve(authority.clone(), answer);
     assert_eq!(tsp::fetch(&address, value).err().as_deref(), Some(words));
@@ -183,10 +183,10 @@ fn a_bad_answer_from_the_time_authority_is_an_error_in_words() {
   // Nobody listening: the port was just given back.
   let free = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap();
   let error = tsp::fetch(&format!("http://{free}/"), value).err().unwrap();
-  assert!(error.starts_with("the time authority could not be reached"), "{error}");
+  assert!(error.starts_with("the program cannot connect to the timestamp authority"), "{error}");
   // An address that is none.
   for address in ["", "ftp://127.0.0.1/", "timestamp.example"] {
-    assert_eq!(tsp::fetch(address, value).err().as_deref(), Some("the time authority's address must begin with http:// or https://"));
+    assert_eq!(tsp::fetch(address, value).err().as_deref(), Some("the address of the timestamp authority must start with http:// or https://"));
   }
   // The pieces by themselves: a request is 8 random bytes of number, and an answer to another request is refused.
   let (request, nonce) = tsp::request(value).unwrap();

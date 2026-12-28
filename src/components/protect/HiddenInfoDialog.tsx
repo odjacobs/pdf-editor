@@ -5,7 +5,7 @@ import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
 import { ProgressBar } from "@astryxdesign/core/ProgressBar";
 import type { HiddenItem, HiddenKind } from "../../engine/protect-types";
 import { Frame } from "../organize/fields";
-import { HIDDEN_LABELS, pageList, plural } from "./protect";
+import { HIDDEN_LABELS, pageList } from "./protect";
 import "./protect.css";
 
 export interface HiddenInfoDialogProps {
@@ -24,7 +24,7 @@ export function HiddenInfoDialog(props: HiddenInfoDialogProps) {
   return props.open ? <Hidden {...props} /> : null;
 }
 
-const TITLE = "Remove hidden information";
+const TITLE = "Remove hidden data";
 
 function Hidden({ items, progress, onRemove, removed, onClose }: HiddenInfoDialogProps) {
   /** What is ticked, and of which list. */
@@ -40,7 +40,7 @@ function Hidden({ items, progress, onRemove, removed, onClose }: HiddenInfoDialo
           <DialogHeader title={TITLE} />
           {removed ? (
             <>
-              <p role="status">{done.length ? "Removed:" : "Nothing was removed."}</p>
+              <p role="status">{done.length ? "Removed:" : "The program removed nothing."}</p>
               {done.length > 0 && (
                 <ul className="protect-found">
                   {done.map(([kind, count]) => (
@@ -50,10 +50,10 @@ function Hidden({ items, progress, onRemove, removed, onClose }: HiddenInfoDialo
                   ))}
                 </ul>
               )}
-              <p>The cleaned file is written when you save the document.</p>
+              <p>When you save the document, the program writes the file without this data.</p>
             </>
           ) : (
-            <p role="status">Nothing hidden was found.</p>
+            <p role="status">The program found no hidden data.</p>
           )}
           <div className="modal-buttons">
             <Button variant="primary" label="Close" onClick={onClose} />
@@ -74,7 +74,7 @@ function Hidden({ items, progress, onRemove, removed, onClose }: HiddenInfoDialo
     >
       {!items ? (
         <ProgressBar
-          label="Looking for hidden information…"
+          label="Search for hidden data in progress"
           isIndeterminate={!progress}
           value={progress?.done}
           max={progress?.total}
@@ -93,7 +93,7 @@ function Hidden({ items, progress, onRemove, removed, onClose }: HiddenInfoDialo
               return (
                 <li key={item.kind}>
                   <CheckboxInput
-                    label={`${name} (${plural(item.count, "item")})`}
+                    label={`${name} (${item.count.toLocaleString("en-US")})`}
                     description={about}
                     value={on}
                     onChange={(ticked) => choose(ticked ? [...kinds, item.kind] : kinds.filter((k) => k !== item.kind))}

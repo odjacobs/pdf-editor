@@ -36,14 +36,14 @@ function Look({ look: initial, count, onApply, onClose }: RedactLookDialogProps)
 
   return (
     <Frame
-      title="Look of redacted areas"
+      title="Appearance of redacted areas"
       width={560}
       action="Apply"
       valid
       onSubmit={() => onApply(look, asDefault)}
       onCancel={onClose}
     >
-      {count > 0 && <p>Changes {plural(count, "mark")}.</p>}
+      {count > 0 && <p>This changes {plural(count, "mark")}.</p>}
       <fieldset className="organize-swatches protect-fill">
         <legend>Fill color</legend>
         {FILL_CHOICES.map((c) => (
@@ -66,7 +66,7 @@ function Look({ look: initial, count, onApply, onClose }: RedactLookDialogProps)
           aria-pressed={!look.fill}
           onClick={() => change({ fill: null })}
         />
-        <label htmlFor={customId}>{custom ? "Custom (chosen)" : "Custom"}</label>
+        <label htmlFor={customId}>{custom ? "Custom (selected)" : "Custom"}</label>
         <input
           id={customId}
           type="color"
@@ -76,20 +76,20 @@ function Look({ look: initial, count, onApply, onClose }: RedactLookDialogProps)
       </fieldset>
 
       <div className="organize-pair">
-        <TextInput label="Words over the area" value={look.overlay} autoComplete="off" onChange={(overlay) => change({ overlay })} />
+        <TextInput label="Text on the area" value={look.overlay} autoComplete="off" onChange={(overlay) => change({ overlay })} />
         <Selector
-          label="Common words and FOIA codes"
+          label="Common text and FOIA codes"
           options={[
-            { value: "none", label: "No words" },
-            { value: "custom", label: "My own words" },
+            { value: "none", label: "No text" },
+            { value: "custom", label: "Custom text" },
             ...OVERLAY_PRESETS.map((value) => ({ value, label: value })),
           ]}
           value={!look.overlay ? "none" : OVERLAY_PRESETS.includes(look.overlay) ? look.overlay : "custom"}
           onChange={(value) => value !== "custom" && change({ overlay: value === "none" ? "" : value })}
         />
       </div>
-      <Swatches label="Color of the words" colors={OVERLAY_COLORS} value={look.overlayColor} onChange={(overlayColor) => change({ overlayColor })} />
-      <CheckboxInput label="Repeat the words to fill the area" value={look.repeat} onChange={(repeat) => change({ repeat })} />
+      <Swatches label="Text color" colors={OVERLAY_COLORS} value={look.overlayColor} onChange={(overlayColor) => change({ overlayColor })} />
+      <CheckboxInput label="Repeat the text to fill the area" value={look.repeat} onChange={(repeat) => change({ repeat })} />
 
       <figure className="protect-preview">
         <div
@@ -105,7 +105,7 @@ function Look({ look: initial, count, onApply, onClose }: RedactLookDialogProps)
         </div>
         <figcaption>Preview</figcaption>
       </figure>
-      <CheckboxInput label="Use for new marks too" value={asDefault} onChange={setAsDefault} />
+      <CheckboxInput label="Also use for new marks" value={asDefault} onChange={setAsDefault} />
     </Frame>
   );
 }

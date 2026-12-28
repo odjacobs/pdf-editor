@@ -128,9 +128,9 @@ impl Platform for MacOs {
     let identity = identities()
       .into_iter()
       .find(|identity| identity.certificate().is_ok_and(|found| found.to_der() == certificate))
-      .ok_or("That certificate is no longer in the keychain")?;
+      .ok_or("That certificate is not in the keychain now")?;
     // The key is used where it is kept: nothing of it is read out. The system asks the user whether this app may use it, and for a smart card's PIN.
-    let key = identity.private_key().map_err(|e| format!("The private key of this certificate could not be found. If it is on a smart card or a token, connect it and try again. ({e})"))?;
+    let key = identity.private_key().map_err(|e| format!("The program cannot find the private key of this certificate. If the key is on a smart card or a token, connect it and try again. ({e})"))?;
     // Both kinds are given the digest as it is; an elliptic-curve signature comes back in DER already.
     let algorithm = match kind {
       KeyKind::Rsa => Algorithm::RSASignatureDigestPKCS1v15SHA256,
@@ -140,24 +140,24 @@ impl Platform for MacOs {
   }
 
   fn system_chain(chain: &[Vec<u8>], at: i64) -> SystemChain {
-    const HOW: &str = "This is the judgement of macOS, from the certificates in the signature and those this computer has; none were fetched from the network.";
-    let unknown = |why: &str| SystemChain { certificates: Vec::new(), trust: Trust::Unknown, detail: format!("Whether this computer trusts the certificate could not be checked: {why}.") };
+    const HOW: &str = "macOS made this decision from the certificates in the signature and on this computer. The program got no certificates from the network.";
+    let unknown = |why: &str| SystemChain { certificates: Vec::new(), trust: Trust::Unknown, detail: format!("The program cannot examine if this computer trusts the certificate: {why}.") };
     if chain.is_empty() {
       return unknown("there is no certificate");
     }
     // The certificate itself must be readable; one of the others that is not is left out.
-    let Ok(leaf) = SecCertificate::from_der(&chain[0]) else { return unknown("macOS could not read the certificate") };
+    let Ok(leaf) = SecCertificate::from_der(&chain[0]) else { return unknown("macOS cannot read the certificate") };
     let mut given = vec![leaf];
     given.extend(chain[1..].iter().filter_map(|der| SecCertificate::from_der(der).ok()));
     // The plain policy: a chain of sound certificates up to a trusted authority, for no purpose in particular.
     let Ok(mut trust) = SecTrust::create_with_certificates(&given, &[SecPolicy::create_x509()]) else {
-      return unknown("macOS could not follow the certificate to its issuers");
+      return unknown("macOS cannot find the issuers of the certificate");
     };
     // macOS counts time in seconds from the start of 2001.
     let time = CFDate::new((at.max(0) - 978_307_200) as f64);
     // Missing issuers are not fetched from addresses inside certificates, and nothing is asked about revocation.
     if trust.set_trust_verify_date(&time).is_err() || trust.set_network_fetch_allowed(false).is_err() {
-      return unknown("macOS could not be told how to judge the chain of certificates");
+      return unknown("macOS cannot set the rules to examine the certificate chain");
     }
     let verdict = trust.evaluate_with_error();
     let certificates: Vec<Vec<u8>> = trust.chain().iter().map(SecCertificate::to_der).collect();
@@ -165,15 +165,15 @@ impl Platform for MacOs {
     let top_name = top.as_ref().map(Cert::name).unwrap_or_else(|| "an authority".into());
     let alone = certificates.len() < 2;
     let (trust, found) = match verdict {
-      Ok(()) => (Trust::Trusted, if alone { "The certificate is itself among those this computer trusts.".to_string() } else { format!("The certificate leads to {top_name}, an authority this computer trusts.") }),
+      Ok(()) => (Trust::Trusted, if alone { "This computer trusts the certificate directly.".to_string() } else { format!("The certificate leads to {top_name}, an authority that this computer trusts.") }),
       Err(error) if EXPIRED.contains(&error.code()) => (Trust::Expired, "A certificate in the chain was not valid at that time.".to_string()),
-      Err(error) if error.code() == REVOKED => (Trust::Revoked, "A certificate in the chain was withdrawn by its issuer, as far as this computer already knows.".to_string()),
+      Err(error) if error.code() == REVOKED => (Trust::Revoked, "The data on this computer shows that an issuer revoked a certificate in the chain.".to_string()),
       // macOS gives one answer for every other way a chain falls short; where the chain stops says which it was.
       Err(error) => match &top {
-        Some(top) if top.self_issued() && alone => (Trust::Untrusted, "The certificate is self-signed (issued by its own holder) and is not among those this computer trusts.".to_string()),
-        Some(top) if top.self_issued() => (Trust::Untrusted, format!("The certificate leads to {top_name}, which this computer does not trust.")),
-        Some(top) => (Trust::Untrusted, format!("The certificate leads to no authority: the certificate of its issuer ({}) is neither in the signature nor on this computer.", top.issuer_text())),
-        None => (Trust::Untrusted, format!("macOS does not accept the chain of certificates: {}", error.description())),
+        Some(top) if top.self_issued() && alone => (Trust::Untrusted, "The certificate is self-signed (its owner issued it). This computer does not trust it.".to_string()),
+        Some(top) if top.self_issued() => (Trust::Untrusted, format!("The certificate leads to {top_name}, but this computer does not trust it.")),
+        Some(top) => (Trust::Untrusted, format!("The certificate leads to no authority. The certificate of its issuer ({}) is not in the signature or on this computer.", top.issuer_text())),
+        None => (Trust::Untrusted, format!("macOS does not accept the certificate chain: {}", error.description())),
       },
     };
     SystemChain { certificates, trust, detail: format!("{found} {HOW}") }
@@ -195,9 +195,9 @@ fn identities() -> Vec<SecIdentity> {
 /// Why a key could not be used, in words.
 fn key_problem(error: &CFError) -> String {
   if CANCELLED.contains(&error.code()) {
-    "Signing was cancelled".into()
+    "You canceled the signature".into()
   } else {
-    format!("The system could not sign with this certificate's key: {}", error.description())
+    format!("The system cannot sign with the key of this certificate: {}", error.description())
   }
 }
 

@@ -142,20 +142,20 @@ pub async fn recent_files(app: AppHandle) -> Vec<RecentEntry> {
 #[tauri::command]
 pub async fn open_recent(app: AppHandle, files: State<'_, Files>, index: usize) -> Result<Picked, String> {
   let path = with_list(&app, |list| (list.get(index).map(|entry| entry.path.clone()), false))
-    .ok_or_else(|| "That file is no longer in the list".to_string())?;
+    .ok_or_else(|| "That file is not in the list now".to_string())?;
   let shown = path.display();
   let gone = match fs::metadata(&path) {
     Ok(found) => !found.is_file(),
     Err(error) if error.kind() == io::ErrorKind::NotFound => true,
     // It may well be there: keep it in the list.
-    Err(error) => return Err(format!("Could not open {shown}: {error}")),
+    Err(error) => return Err(format!("The program cannot open {shown}: {error}")),
   };
   if gone {
     with_list(&app, |list| {
       list.retain(|entry| entry.path != path);
       ((), true)
     });
-    return Err(format!("{shown} no longer exists"));
+    return Err(format!("{shown} does not exist now"));
   }
   note(&app, &path);
   Ok(files.add(path))

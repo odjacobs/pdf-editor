@@ -39,7 +39,7 @@ pub fn ranges(byte_range: [u64; 4], size: u64) -> Result<[(u64, u64); 2], String
   let second_end = second.checked_add(second_length);
   match (first_end, second_end) {
     (Some(first_end), Some(second_end)) if first_end <= second && second_end <= size => Ok([(first, first_length), (second, second_length)]),
-    _ => Err("The bytes the signature is said to cover do not fit the document".into()),
+    _ => Err("The bytes that the signature covers do not agree with the document".into()),
   }
 }
 
@@ -71,7 +71,7 @@ impl Read for Covered {
     let want = buffer.len().min(self.left.min(usize::MAX as u64) as usize);
     let count = self.file.read(&mut buffer[..want])?;
     if count == 0 && want > 0 {
-      return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the document is shorter than the signature says"));
+      return Err(io::Error::new(io::ErrorKind::UnexpectedEof, "the document is shorter than the signature shows"));
     }
     self.left -= count as u64;
     Ok(count)
@@ -96,7 +96,7 @@ pub fn digest(path: &Path, ranges: &[(u64, u64)], hash: Hash) -> io::Result<Vec<
 /// Check that the room left for a signature is as it should be: 'length'
 /// zero digits starting at 'offset', between angle brackets.
 pub fn check_gap(file: &mut File, offset: u64, length: u64) -> Result<(), Failure> {
-  let spoiled = || Failure::Said("The place left for the signature in the document is not empty or is not where it was said to be".into());
+  let spoiled = || Failure::Said("The space for the signature in the document is not empty or is not at the given position".into());
   if offset == 0 || length == 0 || length % 2 != 0 || length > 1 << 24 {
     return Err(spoiled());
   }
@@ -118,7 +118,7 @@ pub fn write_signature(path: &Path, offset: u64, length: u64, signature: &[u8]) 
   check_gap(&mut file, offset, length)?;
   if signature.len() as u64 * 2 > length {
     return Err(Failure::Said(format!(
-      "The signature needs {} bytes and the document left room for {}. Sign again leaving more room for the signature.",
+      "The signature must have {} bytes, but the document has space for {}. Sign again with more space for the signature.",
       signature.len(),
       length / 2
     )));

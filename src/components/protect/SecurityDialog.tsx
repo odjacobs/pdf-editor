@@ -42,15 +42,15 @@ function Current({ info, labels }: Pick<SecurityDialogProps, "info" | "labels">)
   return (
     <section className="protect-current" aria-label="Protection now">
       <p>
-        {info.encrypted ? `Protected with ${info.method ?? "encryption"}.` : "This document is not protected."}{" "}
-        {info.openPassword ? "A password is needed to open it." : "No password is needed to open it."}
+        {info.encrypted ? `This document has ${info.method ?? "encryption"} protection.` : "This document has no protection."}{" "}
+        {info.openPassword ? "A password is necessary to open it." : "No password is necessary to open it."}
       </p>
       <dl className="protect-permissions">
         {(Object.keys(labels) as Permission[]).map((permission) => (
           <div key={permission}>
             <dt>{labels[permission]}</dt>
             <dd className={info.permissions[permission] ? undefined : "protect-denied"}>
-              {info.permissions[permission] ? "Allowed" : "Not allowed"}
+              {info.permissions[permission] ? "Yes" : "No"}
             </dd>
           </div>
         ))}
@@ -86,7 +86,7 @@ function Passwords({ name, password, confirm, errors, onPassword, onConfirm }: P
       />
       <TextInput
         type={type}
-        label={`Confirm ${name.toLowerCase()}`}
+        label={`${name} (again)`}
         value={confirm}
         autoComplete="new-password"
         hasSpellCheck={false}
@@ -113,9 +113,9 @@ function Security({ info, labels, check, onApply, onUnlock, onClose }: SecurityD
         <div className="modal-body organize-body">
           <DialogHeader title="Protect document" />
           <Current info={info} labels={labels} />
-          <p>The permissions password is needed to change or remove this protection, and to do what it does not allow.</p>
+          <p>To change or remove this protection, you must type the permissions password. The password also removes the limits.</p>
           <div className="modal-buttons">
-            {onUnlock && <Button label="Enter the permissions password…" onClick={onUnlock} />}
+            {onUnlock && <Button label="Type the permissions password…" onClick={onUnlock} />}
             <Button variant="primary" label="Close" onClick={onClose} />
           </div>
         </div>
@@ -143,7 +143,7 @@ function Security({ info, labels, check, onApply, onUnlock, onClose }: SecurityD
       <Current info={info} labels={labels} />
 
       <CheckboxInput
-        label="Require a password to open"
+        label="Set a password to open"
         aria-describedby={errors.nothing ? nothingId : undefined}
         value={form.requireOpen}
         onChange={(requireOpen) => change({ requireOpen })}
@@ -160,33 +160,33 @@ function Security({ info, labels, check, onApply, onUnlock, onClose }: SecurityD
       )}
 
       <CheckboxInput
-        label="Restrict what readers may do"
+        label="Limit what users can do"
         aria-describedby={errors.nothing ? nothingId : undefined}
         value={form.restrict}
         onChange={(restrict) => change({ restrict })}
       />
       {form.restrict && (
         <fieldset className="protect-group">
-          <legend>Restrictions</legend>
+          <legend>Limits</legend>
           <Selector
-            label="Printing"
+            label="Print"
             options={PRINT_OPTIONS}
             value={form.choices.printing}
             onChange={(printing) => change({ choices: { ...form.choices, printing: printing as PrintChoice } })}
           />
           <Selector
-            label="Changes allowed"
+            label="Changes that users can make"
             options={CHANGE_OPTIONS}
             value={form.choices.changes}
             onChange={(changes) => change({ choices: { ...form.choices, changes: changes as ChangeChoice } })}
           />
           <CheckboxInput
-            label="Allow copying text and pictures"
+            label="Let users copy text and images"
             value={form.choices.copy}
             onChange={(copy) => change({ choices: { ...form.choices, copy } })}
           />
           <CheckboxInput
-            label="Allow screen readers to read the text"
+            label="Let screen readers read the text"
             value={form.choices.accessibility}
             onChange={(accessibility) => change({ choices: { ...form.choices, accessibility } })}
           />
@@ -205,11 +205,11 @@ function Security({ info, labels, check, onApply, onUnlock, onClose }: SecurityD
         <>
           <RadioList label="Encryption" value={form.method} onChange={(m) => change({ method: m as SecurityForm["method"] })}>
             <RadioListItem value="aes-256" label="AES 256-bit" description="Recommended." />
-            <RadioListItem value="aes-128" label="AES 128-bit" description="For old PDF readers." />
+            <RadioListItem value="aes-128" label="AES 128-bit" description="For old PDF programs." />
           </RadioList>
           <p className="protect-warning">
-            A forgotten password cannot be recovered. Passwords already on the document are not shown here: type them
-            again to keep them.
+            If you forget a password, you cannot get it back. This dialog box does not show the current passwords. To keep
+            them, type them again.
           </p>
         </>
       )}
@@ -222,7 +222,7 @@ function Security({ info, labels, check, onApply, onUnlock, onClose }: SecurityD
           ))}
         </ul>
       )}
-      <p>Protection takes effect when the document is next saved.</p>
+      <p>The protection starts when you save the document.</p>
     </Frame>
   );
 }
