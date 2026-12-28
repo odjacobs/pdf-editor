@@ -67,12 +67,12 @@ export function ResizeHandles({ turn }: { turn: Turn }) {
 const SIDES: Side[] = ["left", "top", "right", "bottom"];
 const SIDE_HANDLE: Record<Side, Handle> = { left: "w", top: "n", right: "e", bottom: "s" };
 
-const KIND: Record<PageObject["kind"], string> = { image: "Picture", path: "Drawing", group: "Group" };
+const KIND: Record<PageObject["kind"], string> = { image: "Image", path: "Drawing", group: "Group" };
 
 const describe = ({ kind, bounds: [x0, y0, x1, y1] }: PageObject) =>
-  kind === "image" ? `Picture, ${Math.round(x1 - x0)} by ${Math.round(y1 - y0)} points` : KIND[kind];
+  kind === "image" ? `Image, ${Math.round(x1 - x0)} by ${Math.round(y1 - y0)} points` : KIND[kind];
 
-const NOT_ALONE = "This is part of a group and cannot be changed on its own.";
+const NOT_ALONE = "This object is part of a group. You cannot change it separately.";
 
 type Drag = { pointer: number; object: PageObject; x: number; y: number; start: Point; moved: boolean } & (
   | { mode: "move" }
@@ -348,7 +348,7 @@ export function ObjectLayer(props: ObjectLayerProps) {
               <button type="button" className="edit-done" disabled={busy} onClick={() => endCrop(true)}>
                 <Check size={16} aria-hidden="true" /> Done
               </button>
-              <Action label="Cancel cropping" onClick={() => endCrop(false)}>
+              <Action label="Cancel crop" onClick={() => endCrop(false)}>
                 <X size={16} />
               </Action>
             </>
@@ -356,18 +356,18 @@ export function ObjectLayer(props: ObjectLayerProps) {
             <>
               {current.kind === "image" && (
                 <>
-                  <Action label="Replace picture" disabled={busy} onClick={() => props.onReplace(current)}>
+                  <Action label="Replace image" disabled={busy} onClick={() => props.onReplace(current)}>
                     <Replace size={16} />
                   </Action>
                   <Action
-                    label="Crop picture"
+                    label="Crop image"
                     disabled={busy || !isUpright(current.quad)}
-                    title={isUpright(current.quad) ? undefined : "A tilted picture cannot be cropped."}
+                    title={isUpright(current.quad) ? undefined : "You cannot crop a tilted image."}
                     onClick={startCrop}
                   >
                     <Crop size={16} />
                   </Action>
-                  <Action label="Save picture" disabled={busy} onClick={() => props.onSavePicture(current)}>
+                  <Action label="Save image" disabled={busy} onClick={() => props.onSavePicture(current)}>
                     <Download size={16} />
                   </Action>
                 </>
@@ -401,7 +401,7 @@ function RotateHandle({ turn }: { turn: Turn }) {
       className="edit-rotate-arm"
       style={{ left: `${(x + 1) * 50}%`, top: `${(y + 1) * 50}%`, transform: `rotate(${-90 * turn}deg)` }}
     >
-      <span data-handle="rotate" className="edit-handle rotate" aria-hidden="true" title="Drag to rotate; Shift snaps to 15°" />
+      <span data-handle="rotate" className="edit-handle rotate" aria-hidden="true" title="Drag to rotate. Hold Shift to rotate in steps of 15°." />
     </span>
   );
 }
@@ -427,7 +427,7 @@ function CropFrame({ box, crop, page, turn }: { box: Rect; crop: ImageCrop; page
               // The first gets the focus, so that Enter and Escape work at once.
               ref={side === "left" ? focusOnce : undefined}
               role="slider"
-              aria-label={`Crop ${side} edge, percent cut off`}
+              aria-label={`Crop ${side} edge, percent removed`}
               aria-orientation={x ? "horizontal" : "vertical"}
               aria-valuemin={0}
               aria-valuemax={100}

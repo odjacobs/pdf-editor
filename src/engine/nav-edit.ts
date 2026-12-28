@@ -13,7 +13,7 @@ import type { Rect } from "./types";
 const MAX_DEPTH = 64;
 const MAX_OUTLINE_ITEMS = 20_000;
 
-const STALE_LINK = "The page has changed; select the link again.";
+const STALE_LINK = "The page changed. Select the link again.";
 
 function checkPage(doc: MuPDF.PDFDocument, page: number): void {
   if (!Number.isInteger(page) || page < 0 || page >= doc.countPages()) throw new Error(`Page ${page} is out of range`);
@@ -37,33 +37,33 @@ function fromPageSpace(doc: MuPDF.PDFDocument, pageIndex: number) {
 function checkAddress(uri: string): string {
   const address = uri.trim();
   if (!/^(?:https?:\/\/[^/?#]|mailto:.)/i.test(address) || /\p{Cc}/u.test(address)) {
-    throw new Error("Only web and mail addresses can be linked.");
+    throw new Error("A link can open only web and mail addresses.");
   }
   try {
     // Spaces and letters outside ASCII are percent-encoded; what is already encoded stays.
     return address.replace(/[^\x21-\x7e]+/g, (run) => encodeURIComponent(run));
   } catch {
-    throw new Error("Only web and mail addresses can be linked.");
+    throw new Error("A link can open only web and mail addresses.");
   }
 }
 
 /** The entry that makes an annotation or bookmark lead to `target`: its /Dest or its /A. */
 function targetEntry(doc: MuPDF.PDFDocument, target: LinkTarget): { key: "Dest" | "A"; value: MuPDF.PDFObject } {
   const { page, at, uri } = target;
-  if (page !== null && uri !== null) throw new Error("A link leads to a page or to an address, not both.");
+  if (page !== null && uri !== null) throw new Error("A link can go to a page or to an address. It cannot go to both.");
   if (uri !== null) {
     const action = doc.newDictionary();
     action.put("S", doc.newName("URI"));
     action.put("URI", doc.newString(checkAddress(uri)));
     return { key: "A", value: action };
   }
-  if (page === null) throw new Error("Choose a page or an address to link to.");
+  if (page === null) throw new Error("Select a page or an address for the link.");
   checkPage(doc, page);
   const dest = doc.newArray();
   dest.push(doc.findPage(page));
   if (at === null) dest.push(doc.newName("Fit"));
   else {
-    if (!at.every(Number.isFinite)) throw new Error("That is not a place on the page.");
+    if (!at.every(Number.isFinite)) throw new Error("That position is not on the page.");
     const [left, top] = fromPageSpace(doc, page)(at[0], at[1]);
     dest.push(doc.newName("XYZ"));
     dest.push(left);
@@ -83,7 +83,7 @@ function setTarget(object: MuPDF.PDFObject, entry: ReturnType<typeof targetEntry
 
 function pdfRect(doc: MuPDF.PDFDocument, page: number, bounds: Rect): Rect {
   const [left, top, right, bottom] = bounds;
-  if (!bounds.every(Number.isFinite) || left === right || top === bottom) throw new Error("The link needs an area on the page.");
+  if (!bounds.every(Number.isFinite) || left === right || top === bottom) throw new Error("The link must have an area on the page.");
   const convert = fromPageSpace(doc, page);
   const [ax, ay] = convert(left, top);
   const [bx, by] = convert(right, bottom);
@@ -188,7 +188,7 @@ function readTree(doc: MuPDF.PDFDocument) {
         seen.add(item.asIndirect());
       }
       // Writing back a tree that was not all read would lose the rest.
-      if (depth >= MAX_DEPTH || count >= MAX_OUTLINE_ITEMS) throw new Error("This file has too many bookmarks to edit.");
+      if (depth >= MAX_DEPTH || count >= MAX_OUTLINE_ITEMS) throw new Error("This file has too many bookmarks. The program cannot edit them.");
       count++;
       const open = item.get("Count");
       items.push({
@@ -212,7 +212,7 @@ function itemAt(top: Item, path: BookmarkPath): Item {
   let item = top;
   for (const index of path) {
     const child = item.children[index];
-    if (!child) throw new Error("That bookmark is no longer there.");
+    if (!child) throw new Error("The program cannot find that bookmark.");
     item = child;
   }
   return item;
@@ -220,7 +220,7 @@ function itemAt(top: Item, path: BookmarkPath): Item {
 
 /** The bookmark at `path`, which must name one, and the item it is under. */
 function locate(top: Item, path: BookmarkPath) {
-  if (!path.length) throw new Error("That bookmark is no longer there.");
+  if (!path.length) throw new Error("The program cannot find that bookmark.");
   const item = itemAt(top, path);
   return { item, parent: itemAt(top, path.slice(0, -1)) };
 }
@@ -232,7 +232,7 @@ function insert(parent: Item, index: number, item: Item): void {
 }
 
 function checkIndex(index: number): void {
-  if (!Number.isInteger(index)) throw new Error("That is not a place among the bookmarks.");
+  if (!Number.isInteger(index)) throw new Error("That is not a position in the bookmarks.");
 }
 
 /** How many levels a bookmark and those under it take up. */
@@ -281,7 +281,7 @@ function writeTree(doc: MuPDF.PDFDocument, top: Item): void {
 
 function titleString(doc: MuPDF.PDFDocument, title: string): MuPDF.PDFObject {
   const clean = title.replace(/\p{Cc}+/gu, " ").trim();
-  if (!clean) throw new Error("A bookmark needs a title.");
+  if (!clean) throw new Error("A bookmark must have a title.");
   // A PDF text string: plain bytes for ASCII, otherwise UTF-16BE with its mark.
   return doc.newString(clean);
 }
@@ -290,8 +290,8 @@ export function addBookmark(doc: MuPDF.PDFDocument, parent: BookmarkPath, index:
   checkIndex(index);
   const { top, count } = readTree(doc);
   const under = itemAt(top, parent);
-  if (parent.length >= MAX_DEPTH) throw new Error("Bookmarks cannot be nested that deeply.");
-  if (count >= MAX_OUTLINE_ITEMS) throw new Error("The document cannot hold more bookmarks.");
+  if (parent.length >= MAX_DEPTH) throw new Error("Bookmarks cannot have that many levels.");
+  if (count >= MAX_OUTLINE_ITEMS) throw new Error("You cannot add more bookmarks to this document.");
   const title = titleString(doc, item.title);
   const entry = targetEntry(doc, item.target);
 
@@ -329,9 +329,9 @@ export function moveBookmark(doc: MuPDF.PDFDocument, path: BookmarkPath, toParen
   checkIndex(index);
   const { top } = readTree(doc);
   const { item, parent } = locate(top, path);
-  if (path.every((v, i) => toParent[i] === v)) throw new Error("A bookmark cannot be moved inside itself.");
+  if (path.every((v, i) => toParent[i] === v)) throw new Error("You cannot move a bookmark into itself.");
   const under = itemAt(top, toParent);
-  if (toParent.length + height(item) > MAX_DEPTH) throw new Error("Bookmarks cannot be nested that deeply.");
+  if (toParent.length + height(item) > MAX_DEPTH) throw new Error("Bookmarks cannot have that many levels.");
   const hadChildren = under.children.length > 0;
   const wasOpen = under.open;
   parent.children.splice(parent.children.indexOf(item), 1);

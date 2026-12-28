@@ -130,18 +130,18 @@ describe("bookmarks", () => {
     const doc = tier1();
     const before = outline(doc);
     const item = { title: "x", target: to(0) };
-    expect(() => moveBookmark(doc, [2], [2], 0)).toThrow("inside itself");
-    expect(() => moveBookmark(doc, [2], [2, 0], 0)).toThrow("inside itself");
-    expect(() => moveBookmark(doc, [20], [], 0)).toThrow("no longer there");
-    expect(() => moveBookmark(doc, [0], [20], 0)).toThrow("no longer there");
-    expect(() => deleteBookmark(doc, [])).toThrow("no longer there");
-    expect(() => updateBookmark(doc, [0, 0], { title: "x" })).toThrow("no longer there");
-    expect(() => addBookmark(doc, [9], 0, item)).toThrow("no longer there");
-    expect(() => addBookmark(doc, [], 0.5, item)).toThrow("not a place");
-    expect(() => addBookmark(doc, [], 0, { ...item, title: " " })).toThrow("needs a title");
-    expect(() => addBookmark(doc, [], 0, { ...item, target: web("javascript:alert(1)") })).toThrow("Only web and mail");
+    expect(() => moveBookmark(doc, [2], [2], 0)).toThrow("into itself");
+    expect(() => moveBookmark(doc, [2], [2, 0], 0)).toThrow("into itself");
+    expect(() => moveBookmark(doc, [20], [], 0)).toThrow("cannot find that bookmark");
+    expect(() => moveBookmark(doc, [0], [20], 0)).toThrow("cannot find that bookmark");
+    expect(() => deleteBookmark(doc, [])).toThrow("cannot find that bookmark");
+    expect(() => updateBookmark(doc, [0, 0], { title: "x" })).toThrow("cannot find that bookmark");
+    expect(() => addBookmark(doc, [9], 0, item)).toThrow("cannot find that bookmark");
+    expect(() => addBookmark(doc, [], 0.5, item)).toThrow("not a position");
+    expect(() => addBookmark(doc, [], 0, { ...item, title: " " })).toThrow("must have a title");
+    expect(() => addBookmark(doc, [], 0, { ...item, target: web("javascript:alert(1)") })).toThrow("only web and mail");
     expect(() => addBookmark(doc, [], 0, { ...item, target: to(99) })).toThrow("out of range");
-    expect(() => updateBookmark(doc, [0], { title: "new", target: { page: null, at: null, uri: null } })).toThrow("Choose a page");
+    expect(() => updateBookmark(doc, [0], { title: "new", target: { page: null, at: null, uri: null } })).toThrow("Select a page");
     expect(outline(doc)).toEqual(before);
     expect(doc.hasUnsavedChanges()).toBe(false);
   });
@@ -172,10 +172,10 @@ describe("bookmarks", () => {
       addBookmark(doc, path, 0, { title: String(i), target: to(0) });
       path.push(0);
     }
-    expect(() => addBookmark(doc, path, 0, { title: "deeper", target: to(0) })).toThrow("that deeply");
+    expect(() => addBookmark(doc, path, 0, { title: "deeper", target: to(0) })).toThrow("that many levels");
     addBookmark(doc, [], 1, { title: "other", target: to(0) });
-    expect(() => moveBookmark(doc, [1], path, 0)).toThrow("that deeply");
-    expect(() => moveBookmark(doc, [0], [1], 0)).toThrow("that deeply");
+    expect(() => moveBookmark(doc, [1], path, 0)).toThrow("that many levels");
+    expect(() => moveBookmark(doc, [0], [1], 0)).toThrow("that many levels");
     checkTree(doc);
     // A file that already goes further is left alone.
     let last = catalog(doc).get("Outlines", "First");
@@ -344,12 +344,12 @@ describe("links", () => {
     const doc = blank(1);
     const area: Rect = [1, 1, 50, 50];
     for (const uri of ["javascript:alert(1)", "file:///c:/x", "ftp://example.com", "example.com", "https://", "mailto:", "https://a\nb", ""]) {
-      expect(() => addLink(doc, 0, area, web(uri)), uri).toThrow("Only web and mail addresses can be linked.");
+      expect(() => addLink(doc, 0, area, web(uri)), uri).toThrow("A link can open only web and mail addresses.");
     }
-    expect(() => addLink(doc, 0, area, { page: null, at: null, uri: null })).toThrow("Choose a page");
-    expect(() => addLink(doc, 0, area, { page: 0, at: null, uri: "https://a.example" })).toThrow("not both");
-    expect(() => addLink(doc, 0, [1, 1, 1, 9], to(0))).toThrow("needs an area");
-    expect(() => addLink(doc, 0, [1, NaN, 5, 9], to(0))).toThrow("needs an area");
+    expect(() => addLink(doc, 0, area, { page: null, at: null, uri: null })).toThrow("Select a page");
+    expect(() => addLink(doc, 0, area, { page: 0, at: null, uri: "https://a.example" })).toThrow("cannot go to both");
+    expect(() => addLink(doc, 0, [1, 1, 1, 9], to(0))).toThrow("must have an area");
+    expect(() => addLink(doc, 0, [1, NaN, 5, 9], to(0))).toThrow("must have an area");
     expect(() => addLink(doc, 1, area, to(0))).toThrow("out of range");
     expect(doc.findPage(0).get("Annots").isNull()).toBe(true);
     addLink(doc, 0, area, web(" https://example.com/é?q=%20 "));
@@ -363,7 +363,7 @@ describe("links", () => {
     addLink(doc, 0, [60, 60, 90, 90], to(0));
     const [first, second] = editableLinks(doc, 0);
     deleteLink(doc, 0, first);
-    const message = "The page has changed; select the link again.";
+    const message = "The page changed. Select the link again.";
     expect(() => deleteLink(doc, 0, first)).toThrow(message);
     expect(() => deleteLink(doc, 0, second)).toThrow(message);
     expect(() => updateLink(doc, 0, first, { bounds: [1, 1, 2, 2] })).toThrow(message);

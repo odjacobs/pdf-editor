@@ -28,7 +28,7 @@ export function ReplaceFields(props: ReplaceFieldsProps) {
   const { total, searching, busy, result, onShowSkipped } = props;
   const one = props.canReplace && !busy;
   const skipped = result?.skipped ?? [];
-  const failed = `${skipped.length.toLocaleString()} could not be replaced`;
+  const failed = `Not replaced: ${skipped.length.toLocaleString()}`;
 
   return (
     <div className="replace-fields">
@@ -59,7 +59,7 @@ export function ReplaceFields(props: ReplaceFieldsProps) {
       <div className="replace-result">
         {/* Always there, so that what appears in it is announced. */}
         <div role="status">
-          {result && `${result.replaced.toLocaleString()} replaced.`}
+          {result && `Replaced: ${result.replaced.toLocaleString()}.`}
           {skipped.length > 0 && <span className="replace-hidden"> {failed}.</span>}
         </div>
         {skipped.length > 0 && (
@@ -73,7 +73,7 @@ export function ReplaceFields(props: ReplaceFieldsProps) {
                   </button>
                 </li>
               ))}
-              {skipped.length > LISTED && <li>And {(skipped.length - LISTED).toLocaleString()} more.</li>}
+              {skipped.length > LISTED && <li>Not shown: {(skipped.length - LISTED).toLocaleString()}</li>}
             </ul>
           </details>
         )}

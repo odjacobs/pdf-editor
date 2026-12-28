@@ -314,7 +314,7 @@ describe("listing", () => {
     const got = pageObjects(d, 0);
     expect(got).toHaveLength(2);
     expect(got.some((o) => o.editable)).toBe(false);
-    expect(() => deleteObject(d, 0, got[0])).toThrow("This object cannot be changed on its own");
+    expect(() => deleteObject(d, 0, got[0])).toThrow("You cannot change this object separately");
     expect(() => pageObjects(d, 3)).toThrow("There is no page 4");
   });
 });
@@ -418,9 +418,9 @@ describe("moving and deleting", () => {
   it("refuses an object listed before the page changed, and a matrix that flattens", () => {
     const d = one(PICTURE + "1 0 0 rg 300 300 100 50 re f\n");
     const [image, box] = pageObjects(d, 0);
-    expect(() => transformObject(d, 0, box, [1, 0, 2, 0, 0, 0])).toThrow("flattened");
+    expect(() => transformObject(d, 0, box, [1, 0, 2, 0, 0, 0])).toThrow("size of the object to zero");
     transformObject(d, 0, image, move(10, 10));
-    const stale = "The page has changed; select the object again.";
+    const stale = "The page changed. Select the object again.";
     expect(() => transformObject(d, 0, image, move(10, 10))).toThrow(stale);
     expect(() => deleteObject(d, 0, image)).toThrow(stale);
     expect(() => replaceImage(d, 0, image, plain(BLUE))).toThrow(stale);
@@ -498,7 +498,7 @@ describe("pictures", () => {
     replaceImage(d, 0, now, plain(GREEN, "jpeg"));
     expectColor(render(d), 122, 167, GREEN);
     expect(() => replaceImage(d, 0, pageObjects(d, 0)[1], bytesOf("GIF89a"))).toThrow("PNG or JPEG");
-    expect(() => replaceImage(d, 0, pageObjects(d, 0)[0], plain(RED))).toThrow("not a picture");
+    expect(() => replaceImage(d, 0, pageObjects(d, 0)[0], plain(RED))).toThrow("not an image");
     check(d);
   });
 
@@ -551,9 +551,9 @@ describe("pictures", () => {
     expectColor(render(d), 260, 150, GREEN);
     check(d);
 
-    expect(() => cropImage(d, 0, now, { left: 0.6, top: 0, right: 0.4, bottom: 0 })).toThrow("leaves nothing");
-    expect(() => cropImage(d, 0, now, { left: -0.1, top: 0, right: 0, bottom: 0 })).toThrow("from 0 up to 1");
-    expect(() => cropImage(d, 0, pageObjects(d, 0)[1], { left: 0.1, top: 0, right: 0, bottom: 0 })).toThrow("not a picture");
+    expect(() => cropImage(d, 0, now, { left: 0.6, top: 0, right: 0.4, bottom: 0 })).toThrow("removes the full image");
+    expect(() => cropImage(d, 0, now, { left: -0.1, top: 0, right: 0, bottom: 0 })).toThrow("from 0 to less than 1");
+    expect(() => cropImage(d, 0, pageObjects(d, 0)[1], { left: 0.1, top: 0, right: 0, bottom: 0 })).toThrow("not an image");
   });
 
   it("crops by the page's edges a picture placed a quarter turn round", () => {
@@ -601,7 +601,7 @@ describe("pictures", () => {
 
   it("refuses to crop a tilted picture", () => {
     const d = one("q 70 70 -35 35 300 300 cm /Im Do Q\n");
-    expect(() => cropImage(d, 0, pageObjects(d, 0)[0], { left: 0.1, top: 0, right: 0, bottom: 0 })).toThrow("tilted picture cannot be cropped");
+    expect(() => cropImage(d, 0, pageObjects(d, 0)[0], { left: 0.1, top: 0, right: 0, bottom: 0 })).toThrow("cannot crop a tilted image");
   });
 
   for (const rotate of [0, 90]) {
@@ -639,7 +639,7 @@ describe("pictures", () => {
     d.findPage(0).delete("Contents");
     expect(pageObjects(d, 0)).toEqual([]);
     expect(() => addImage(d, 0, bytesOf("nothing"), [10, 10, 30, 30])).toThrow("PNG or JPEG");
-    expect(() => addImage(d, 0, plain(RED), [10, 10, 10, 30])).toThrow("width and height");
+    expect(() => addImage(d, 0, plain(RED), [10, 10, 10, 30])).toThrow("a width and a height");
     addImage(d, 0, plain(RED), [10, 10, 30, 30]);
     const picture = render(d);
     expectBoxDrawn(picture, [10, 10, 30, 30], (x, y) => expectColor(picture, x, y, RED));
@@ -659,7 +659,7 @@ describe("pictures", () => {
     const small = pixelsOf(objectPicture(d, 0, inline));
     expect([small.width, small.height]).toEqual([2, 2]);
     expect(small.data.slice(0, 12)).toEqual([255, 0, 0, 0, 255, 0, 0, 0, 255, 255, 255, 0]);
-    expect(() => objectPicture(d, 0, box)).toThrow("not a picture");
+    expect(() => objectPicture(d, 0, box)).toThrow("not an image");
 
     // With transparency: what was put in comes out.
     replaceImage(d, 0, image, quarters(128).asPNG().slice());

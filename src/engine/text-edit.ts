@@ -1107,11 +1107,11 @@ export function createTextEditor(mupdf: Lib) {
     removeText(page, bands.map((b) => b.quad));
     const after = readLines(page);
     if (after.some((l) => l.centers.some((c) => bands.some((b) => b.contains(c))))) {
-      throw new Error("This text is drawn in a way that cannot be edited");
+      throw new Error("You cannot change this text, because of the way that the page draws it.");
     }
     const others = before.filter((l) => !targets.includes(l)).map((l) => l.text);
     if (others.length !== after.length || others.some((t, i) => t !== after[i].text)) {
-      throw new Error("This text cannot be edited without damaging other text on the page");
+      throw new Error("The program cannot change this text without damage to other text on the page.");
     }
     return after;
   }
@@ -1123,7 +1123,7 @@ export function createTextEditor(mupdf: Lib) {
   function replaceLine(d: MuPDF.PDFDocument, page: MuPDF.PDFPage, line: TextLine, parts: TextPart[]) {
     const before = readLines(page);
     const current = before.find((l) => matches(l, line));
-    if (!current) throw new Error("That text has changed; try again");
+    if (!current) throw new Error("That text changed. Try again.");
     const cleaned = clean(parts);
     const replacement = cleaned.map((p) => p.text).join("");
 
@@ -1152,7 +1152,7 @@ export function createTextEditor(mupdf: Lib) {
   function replaceParagraph(d: MuPDF.PDFDocument, page: MuPDF.PDFPage, paragraph: TextParagraph, parts: TextPart[]) {
     const before = readLines(page);
     const current = buildParagraphs(before).find((p) => matches(p, paragraph));
-    if (!current) throw new Error("That text has changed; try again");
+    if (!current) throw new Error("That text changed. Try again.");
     const cleaned = clean(parts);
 
     const entries = pageFontEntries(page);
@@ -1192,11 +1192,11 @@ export function createTextEditor(mupdf: Lib) {
         ([x, y]) => x < x0 || x > x1 || y < y0 || y > y1,
       );
       if ((taken || offPage) && extra <= 0) {
-        throw new Error("At this size the text needs more room than there is below the paragraph");
+        throw new Error("At this size, there is not sufficient space below the paragraph for the text.");
       }
       if (taken || offPage) {
         throw new Error(
-          `The new text needs ${extra} more line${extra > 1 ? "s" : ""} than the paragraph has, and there is no room below it`,
+          `The new text is ${extra} line${extra > 1 ? "s" : ""} longer than the paragraph. There is no space below the paragraph.`,
         );
       }
     }
@@ -1246,11 +1246,11 @@ export function createTextEditor(mupdf: Lib) {
    * an undo step.
    */
   function addText(d: MuPDF.PDFDocument, page: MuPDF.PDFPage, box: TextBox, text: string, style: TextStyle) {
-    if (!(style.size > 0)) throw new Error("Text needs a size above zero");
+    if (!(style.size > 0)) throw new Error("The text size must be larger than zero.");
     const align = box.align ?? "left";
     const boxWidth = box.width;
-    if (boxWidth !== null && !(boxWidth > 0)) throw new Error("A text box needs a width above zero");
-    if (boxWidth === null && align !== "left") throw new Error("Text can only be centred or set to the right in a box with a width");
+    if (boxWidth !== null && !(boxWidth > 0)) throw new Error("The width of a text box must be larger than zero.");
+    if (boxWidth === null && align !== "left") throw new Error("You can center text or align it right only in a box with a width.");
 
     const all: Item[] = [];
     const missing = new Set<string>();
@@ -1293,8 +1293,8 @@ export function createTextEditor(mupdf: Lib) {
   ) {
     const before = readLines(page);
     const current = buildParagraphs(before).find((p) => matches(p, paragraph));
-    if (!current) throw new Error("That text has changed; try again");
-    if (box.width !== undefined && !(box.width > 0)) throw new Error("A text box needs a width above zero");
+    if (!current) throw new Error("That text changed. Try again.");
+    if (box.width !== undefined && !(box.width > 0)) throw new Error("The width of a text box must be larger than zero.");
 
     const entries = pageFontEntries(page);
     const originals = current.runs.map((run) => originalFace(d, entries, run));
@@ -1322,7 +1322,7 @@ export function createTextEditor(mupdf: Lib) {
     }
     const left = current.left + shift[0];
     const width = box.width - (current.left - corner);
-    if (!(width > 0)) throw new Error("A text box needs a width above zero");
+    if (!(width > 0)) throw new Error("The width of a text box must be larger than zero.");
     const items = resolve(d, current.runs, clean(current.runs.map((run, i) => ({ text: run.text, run: i }))), originals);
     const lines = wrapBreaking(items, (i) => (i === 0 ? width - indent : width));
     // Lines that were justified stay so when the paragraph is only moved.
@@ -1340,7 +1340,7 @@ export function createTextEditor(mupdf: Lib) {
     const wanted = page.getObject().asIndirect();
     const count = d.countPages();
     for (let i = 0; i < count; i++) if (d.findPage(i).asIndirect() === wanted) return i;
-    throw new Error("The page is not in the document");
+    throw new Error("The page is not in the document.");
   }
 
   const unbroken = (text: string) => squash(text.replace(/\u{ad}/gu, ""));
@@ -1404,18 +1404,18 @@ export function createTextEditor(mupdf: Lib) {
     const cannot = (error: unknown): string => {
       const message = error instanceof Error ? error.message : String(error);
       if (!message.startsWith(MISSING_GLYPHS)) throw error;
-      return `No font available has the characters: ${message.slice(MISSING_GLYPHS.length)}`;
+      return `No available font has these characters: ${message.slice(MISSING_GLYPHS.length)}`;
     };
     let taken = 0;
     for (const hit of hits) {
       if (taken >= limit) break;
       if (hit.quads.length !== 1) {
-        result.skipped.push({ match: hit.match, reason: "runs over the end of a line" });
+        result.skipped.push({ match: hit.match, reason: "The match continues on the next line." });
         continue;
       }
       const place_ = locate(before, hit.quads[0], hit.match);
       if (!place_) {
-        result.skipped.push({ match: hit.match, reason: "is in text that cannot be edited" });
+        result.skipped.push({ match: hit.match, reason: "The match is in text that you cannot change." });
         continue;
       }
       const { line, first, last, chars } = place_;

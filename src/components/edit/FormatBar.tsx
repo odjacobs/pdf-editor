@@ -48,7 +48,7 @@ export function FormatBar({ value, mixed, onChange, disabled }: FormatBarProps) 
         if (!(e.target instanceof HTMLInputElement)) e.preventDefault();
       }}
     >
-      <div className="format-group" role="group" aria-label="Font family" title="Text can be set in Sans, Serif or Mono">
+      <div className="format-group" role="group" aria-label="Font family" title="Select the Sans, Serif, or Mono font">
         {FAMILIES.map((f) => (
           <button
             key={f.value}
@@ -134,7 +134,7 @@ function CustomColor({ color, disabled, onColor }: { color: Rgb | null; disabled
       type="color"
       className={color ? "format-custom" : "format-custom format-mixed"}
       defaultValue={shown}
-      title={color ? "Custom color" : "Custom color (the selection has several)"}
+      title={color ? "Custom color" : "Custom color. The selection has more than one color."}
       aria-label="Custom color"
       disabled={disabled}
     />

@@ -115,10 +115,10 @@ test("found text is replaced one at a time and all at once", async ({ page }) =>
   await page.getByLabel("Replace with").fill("depot");
   await page.getByPlaceholder("Find in document").press("Enter");
   await page.getByRole("button", { name: "Replace", exact: true }).click();
-  await expect(page.getByText("1 replaced.")).toBeVisible();
+  await expect(page.getByText("Replaced: 1.")).toBeVisible();
   await expect(page.locator(".search-status")).toHaveText("5 results on 5 pages");
   await page.getByRole("button", { name: /^Replace all/ }).click();
-  await expect(page.getByText("5 replaced.")).toBeVisible();
+  await expect(page.getByText("Replaced: 5.")).toBeVisible();
   await expect(page.locator(".search-status")).toHaveText("No results");
   expect(await found(page, "depot handbook")).toBe("6 results on 6 pages");
   // Each of the two runs is one step back.
@@ -199,7 +199,7 @@ const picture = async (page: Page, width: number, height: number) =>
     ),
     "base64",
   );
-const objects = (page: Page) => first(page).locator("button[aria-label='Drawing'], button[aria-label^='Picture'], button[aria-label='Group']");
+const objects = (page: Page) => first(page).locator("button[aria-label='Drawing'], button[aria-label^='Image'], button[aria-label='Group']");
 
 test("a drawing is moved and deleted", async ({ page }) => {
   const errors = await open(page);
@@ -227,21 +227,21 @@ test("a picture is added, resized, cropped and replaced", async ({ page }) => {
   const [chooser] = await Promise.all([page.waitForEvent("filechooser"), tool(page, "Pictures and drawings", "Add picture")]);
   await chooser.setFiles({ name: "blue.png", mimeType: "image/png", buffer: await picture(page, 300, 180) });
   // 300 by 180 pixels at 96 to the inch, in the middle of the page.
-  const added = first(page).getByRole("button", { name: "Picture, 225 by 135 points" });
+  const added = first(page).getByRole("button", { name: "Image, 225 by 135 points" });
   await expect(added).toBeVisible();
   await page.mouse.click(...(await at(page, 0.5, 0.5)));
   await page.keyboard.press("Alt+Shift+ArrowRight");
-  await expect(first(page).getByRole("button", { name: "Picture, 235 by 135 points" })).toBeVisible();
+  await expect(first(page).getByRole("button", { name: "Image, 235 by 135 points" })).toBeVisible();
 
   await page.getByRole("button", { name: /^Crop/ }).click();
-  const left = page.getByRole("slider", { name: "Crop left edge, percent cut off" });
+  const left = page.getByRole("slider", { name: "Crop left edge, percent removed" });
   await left.focus();
   for (let i = 0; i < 20; i++) await page.keyboard.press("ArrowRight");
   const cut = Number(await left.getAttribute("aria-valuenow"));
   expect(cut).toBeGreaterThan(0);
   await page.keyboard.press("Enter");
   // Narrower by what was cut, and no shorter.
-  const width = async () => Number((await first(page).locator("button[aria-label^='Picture']").getAttribute("aria-label"))?.match(/, (\d+) by 135 points/)?.[1]);
+  const width = async () => Number((await first(page).locator("button[aria-label^='Image']").getAttribute("aria-label"))?.match(/, (\d+) by 135 points/)?.[1]);
   await expect.poll(width).toBeLessThan(235 * (1 - (cut - 1) / 100));
   expect(await width()).toBeGreaterThan(235 * (1 - (cut + 1) / 100));
 
