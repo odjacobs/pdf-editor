@@ -61,15 +61,15 @@ export function PicturePicker({
   return (
     <div className="organize-picker">
       <Button
-        label={picture ? "Choose another picture…" : "Choose picture…"}
+        label={picture ? "Select a different image…" : "Select image…"}
         onClick={() => {
           setError("");
           onPick()
             .then((chosen) => chosen && onChange(chosen))
-            .catch((err) => setError(`The picture could not be opened: ${err instanceof Error ? err.message : String(err)}`));
+            .catch((err) => setError(`The program cannot open the image: ${err instanceof Error ? err.message : String(err)}`));
         }}
       />
-      <span>{picture ? picture.name : "No picture chosen yet."}</span>
+      <span>{picture ? picture.name : "No image is selected."}</span>
       {error && (
         <p className="organize-error" role="alert">
           {error}

@@ -50,7 +50,7 @@ export function ResizeDialog({ pages, current, onDone }: ResizeDialogProps) {
   const sideError = (value: number) =>
     value >= MIN_SIDE && value <= MAX_SIDE
       ? undefined
-      : `Enter a length from ${describeSize({ width: MIN_SIDE, height: MAX_SIDE }, unit).replace(" × ", " to ")}`;
+      : `Type a length from ${describeSize({ width: MIN_SIDE, height: MAX_SIDE }, unit).replace(" × ", " to ")}.`;
   const valid = !!ranges && !sideError(size.width) && !sideError(size.height);
 
   return (
@@ -63,7 +63,7 @@ export function ResizeDialog({ pages, current, onDone }: ResizeDialogProps) {
       onCancel={() => onDone(null)}
     >
       <p>
-        Page {current + 1} is now {describeSize(now, unit)}.
+        The size of page {current + 1} is {describeSize(now, unit)}.
       </p>
       <div className="organize-pair">
         <Selector
@@ -112,7 +112,7 @@ export function ResizeDialog({ pages, current, onDone }: ResizeDialogProps) {
           <p>{describeSize(size, unit)}</p>
         </>
       )}
-      <CheckboxInput label="Scale the contents to fit" value={scaleContent} onChange={setScaleContent} />
+      <CheckboxInput label="Scale the content to fit" value={scaleContent} onChange={setScaleContent} />
       <PageRangeField value={choice} onChange={setChoice} pageCount={pages.length} current={current} />
     </Frame>
   );

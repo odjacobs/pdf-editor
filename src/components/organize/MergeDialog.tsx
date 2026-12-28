@@ -41,7 +41,7 @@ export function MergeDialog({ files, onAdd, onRemove, onMove, onDone }: MergeDia
   const move = (from: number, to: number) => {
     if (to < 0 || to >= files.length || to === from) return;
     refocus.current = to;
-    setSaid(`${files[from].name} moved to position ${to + 1} of ${files.length}`);
+    setSaid(`${files[from].name} is now at position ${to + 1} of ${files.length}`);
     onMove(from, to);
   };
 
@@ -67,7 +67,7 @@ export function MergeDialog({ files, onAdd, onRemove, onMove, onDone }: MergeDia
       extra={<Button label="Add files…" onClick={onAdd} />}
     >
       <p id="organize-merge-help">
-        The files are combined from top to bottom. Drag a file to move it, or select it and press {shortcut("Alt+Up")} or {shortcut("Alt+Down")}.
+        The program combines the files from top to bottom. To move a file, drag it. You can also select the file and press {shortcut("Alt+Up")} or {shortcut("Alt+Down")}.
       </p>
       {files.length > 0 && (
         <ol ref={list} className="organize-files" aria-label="Files to combine" aria-describedby="organize-merge-help">
@@ -102,7 +102,7 @@ export function MergeDialog({ files, onAdd, onRemove, onMove, onDone }: MergeDia
                 {f.name}
               </span>
               <span className="organize-file-info">
-                {f.pages === null ? "Counting pages…" : `${f.pages} ${f.pages === 1 ? "page" : "pages"}`},{" "}
+                {f.pages === null ? "Page count in progress" : `${f.pages} ${f.pages === 1 ? "page" : "pages"}`},{" "}
                 {formatSize(f.size)}
               </span>
               <Button label={`Remove ${f.name}`} size="sm" onClick={() => onRemove(i)}>
@@ -116,7 +116,7 @@ export function MergeDialog({ files, onAdd, onRemove, onMove, onDone }: MergeDia
         {files.length} {files.length === 1 ? "file" : "files"}, {uncounted ? "at least " : ""}
         {pages} {pages === 1 ? "page" : "pages"}, {formatSize(size)}
       </p>
-      {files.length < 2 && <p className="organize-error">Add at least two files to combine them.</p>}
+      {files.length < 2 && <p className="organize-error">Add two or more files.</p>}
       <CheckboxInput label="Add bookmarks for each file" value={bookmarks} onChange={setBookmarks} />
       <span className="organize-hidden" aria-live="polite">
         {said}

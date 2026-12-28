@@ -52,7 +52,7 @@ export function BlankPageDialog({ pages, current, onDone }: BlankPageDialogProps
     >
       <div className="organize-pair">
         <Selector
-          label="Where"
+          label="Position"
           options={[
             { value: "before", label: "Before page" },
             { value: "after", label: "After page" },
@@ -64,14 +64,14 @@ export function BlankPageDialog({ pages, current, onDone }: BlankPageDialogProps
           label={`Page (1 to ${pages.length})`}
           value={page}
           onChange={setPage}
-          status={number ? undefined : { type: "error", message: `Enter 1 to ${pages.length}` }}
+          status={number ? undefined : { type: "error", message: `Type a number from 1 to ${pages.length}.` }}
         />
       </div>
       <TextInput
         label="Number of blank pages"
         value={count}
         onChange={setCount}
-        status={howMany ? undefined : { type: "error", message: "Enter 1 to 999" }}
+        status={howMany ? undefined : { type: "error", message: "Type a number from 1 to 999." }}
       />
       <div className="organize-pair">
         <Selector

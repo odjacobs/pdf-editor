@@ -30,7 +30,7 @@ export function BackgroundDialog({ engine, pages, current, initial, onPickImage,
   const [kind, setKind] = useState<"color" | "image">(was && "image" in was ? "image" : "color");
   const [color, setColor] = useState<Rgb>(was && "color" in was ? was.color : PAPER_COLORS[0].rgb);
   const [picture, setPicture] = useState<Picture | null>(
-    was && "image" in was ? { name: "Current picture", bytes: was.image } : null,
+    was && "image" in was ? { name: "Current image", bytes: was.image } : null,
   );
   const [opacity, setOpacity] = useState(initial?.opacity ?? 1);
   const [percent, setPercent] = useState(String(Math.round((initial?.scale ?? 1) * 100)));
@@ -68,25 +68,25 @@ export function BackgroundDialog({ engine, pages, current, initial, onPickImage,
       <div className="organize-split">
         <div className="organize-fields">
           <RadioList
-            label="Background of"
+            label="Background type"
             orientation="horizontal"
             value={kind}
             onChange={(value) => setKind(value as "color" | "image")}
           >
             <RadioListItem label="Color" value="color" />
-            <RadioListItem label="Picture" value="image" />
+            <RadioListItem label="Image" value="image" />
           </RadioList>
           {kind === "color" ? (
             <Swatches label="Background color" colors={PAPER_COLORS} value={color} onChange={setColor} />
           ) : (
             <>
               <PicturePicker picture={picture} onPick={onPickImage} onChange={setPicture} />
-              {!picture && <p className="organize-error">Choose a picture to use.</p>}
+              {!picture && <p className="organize-error">Select an image.</p>}
               <TextInput
-                label="Width (% of the page's width)"
+                label="Width (% of the page width)"
                 value={percent}
                 onChange={setPercent}
-                status={shareOk ? undefined : { type: "error", message: "Enter 1 to 500" }}
+                status={shareOk ? undefined : { type: "error", message: "Type a number from 1 to 500." }}
               />
             </>
           )}
@@ -113,7 +113,7 @@ export function BackgroundDialog({ engine, pages, current, initial, onPickImage,
           </PagePicture>
           <figcaption>
             Preview of page {shown + 1}.
-            {initial && " The picture already includes the background the page has now."}
+            {initial && " The preview includes the current background of the page."}
           </figcaption>
         </figure>
       </div>

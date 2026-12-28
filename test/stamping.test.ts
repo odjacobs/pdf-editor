@@ -529,16 +529,16 @@ describe("refusing what cannot be done", () => {
     ["a character outside WinAnsi", (d) => setHeaderFooter(d, header({ slots: { headerLeft: "ok Ω" } })), /character "Ω" \(U\+03A9\)/],
     ["such a character on a later page", (d) => setHeaderFooter(d, header({ range: all(2), slots: { headerLeft: "<<file>>" }, fileName: "日.pdf" })), /"日"/],
     ["such a character in a watermark", (d) => setWatermark(d, mark({ content: { text: "a\tb", font: "sans", size: 9, color: [0, 0, 0] } })), /U\+0009/],
-    ["a range past the end", (d) => setWatermark(d, mark({ range: all(3) })), /within pages 1 to 2/],
+    ["a range past the end", (d) => setWatermark(d, mark({ range: all(3) })), /must be in pages 1 to 2/],
     ["a range with no pages", (d) => setBackground(d, backdrop({ range: { from: 0, to: 0, subset: "even" } })), /no even pages/],
     ["opacity above 1", (d) => setWatermark(d, mark({ opacity: 2 })), /Opacity/],
     ["a size of 0", (d) => setHeaderFooter(d, header({ size: 0 })), /text size/],
-    ["no text", (d) => setHeaderFooter(d, header({ slots: { headerLeft: "" } })), /Type some text/],
-    ["a blank watermark", (d) => setWatermark(d, mark({ content: { text: " ", font: "sans", size: 9, color: [0, 0, 0] } })), /Type some text/],
+    ["no text", (d) => setHeaderFooter(d, header({ slots: { headerLeft: "" } })), /Type text for the header or footer/],
+    ["a blank watermark", (d) => setWatermark(d, mark({ content: { text: " ", font: "sans", size: 9, color: [0, 0, 0] } })), /Type text for the watermark/],
     ["Bates text with no numbering", (d) => setHeaderFooter(d, header({ slots: { headerLeft: "<<bates>>" } })), /Bates/],
     ["a scale of 0", (d) => setBackground(d, backdrop({ content: { image: png() }, scale: 0 })), /scale/],
     ["a picture that is not one", (d) => setWatermark(d, mark({ content: { image: new Uint8Array([1, 2, 3]) } })), /PNG or JPEG/],
-    ["a damaged picture", (d) => setBackground(d, backdrop({ content: { image: png().slice(0, 30) } })), /could not be read/],
+    ["a damaged picture", (d) => setBackground(d, backdrop({ content: { image: png().slice(0, 30) } })), /cannot read the image/],
   ];
 
   it.each(bad)("%s, changing nothing", (_, run, message) => {

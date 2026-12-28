@@ -94,13 +94,13 @@ export function useOrganize({ engine, dialogs, doc, run, setError, applyInfo, cu
   const replace = async () => {
     if (!doc) return;
     const [first, count] = [targets[0], targets.length];
-    if (targets.some((page, i) => page !== first + i)) return setError("To replace pages, select pages that are next to each other");
+    if (targets.some((page, i) => page !== first + i)) return setError("To replace pages, select adjacent pages.");
     const file = await pickPdf();
     if (!file) return;
     const pages = count === 1 ? `page ${first + 1}` : `pages ${first + 1} to ${first + count}`;
     const choice = await dialogs.choose({
       title: "Replace pages",
-      message: `Replace ${pages} with the first ${plural(count, "page")} of ${file.name}? Bookmarks, links and comments on ${count === 1 ? "that page" : "those pages"} stay.`,
+      message: `Replace ${pages} with the first ${plural(count, "page")} of ${file.name}? The bookmarks, links and comments on ${count === 1 ? "that page" : "those pages"} do not change.`,
       buttons: [
         { id: "replace", label: "Replace", kind: "primary" },
         { id: "cancel", label: "Cancel" },
@@ -167,8 +167,8 @@ export function useOrganize({ engine, dialogs, doc, run, setError, applyInfo, cu
       const parts = await engine.call("splitPlan", by);
       for (const part of parts) await writeInFolder(folder, `${part.name}.pdf`, await engine.call("extractPart", part));
       await dialogs.choose({
-        title: "Document split",
-        message: `${plural(parts.length, "file")} saved in ${folderName(folder)}. The open document is unchanged.`,
+        title: "Split complete",
+        message: `The program saved ${plural(parts.length, "file")} in ${folderName(folder)}. The open document did not change.`,
         buttons: [{ id: "ok", label: "OK", kind: "primary" }],
       });
     }, true);
@@ -193,7 +193,7 @@ export function useOrganize({ engine, dialogs, doc, run, setError, applyInfo, cu
             onAdd={() => void addToMerge()}
             onRemove={(index) =>
               merging[index].file === "open"
-                ? setError("The open document stays in the list: the other files are added to it")
+                ? setError("You cannot remove the open document from the list. The program adds the other files to it.")
                 : setMerging((list) => list.filter((_, i) => i !== index))
             }
             onMove={(from, to) =>
