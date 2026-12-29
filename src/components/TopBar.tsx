@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { Divider } from "@astryxdesign/core/Divider";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
@@ -325,6 +325,39 @@ export function TopBar({
     ],
   },
   ];
+  // The menus drawn in the window act as one menu bar. While one menu is open, the pointer opens each
+  // other menu that it moves across. Each menu gets the room below the bar, so no menu covers the bar.
+  const [openMenu, setOpenMenu] = useState<string | null>(null);
+  const [menuRoom, setMenuRoom] = useState(300);
+  const triggers = useRef(new Map<string, HTMLElement>());
+  useLayoutEffect(() => {
+    const measure = () => {
+      const first = triggers.current.values().next().value;
+      if (first) setMenuRoom(Math.max(160, Math.floor(window.innerHeight - first.getBoundingClientRect().bottom - 28)));
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  });
+  useEffect(() => {
+    if (openMenu === null) return;
+    const onMove = (e: PointerEvent) => {
+      for (const [label, el] of triggers.current) {
+        if (label === openMenu) continue;
+        const r = el.getBoundingClientRect();
+        if (e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom) {
+          setOpenMenu(label);
+          // The pointer opened this menu, so no row shows as the selected row. The keyboard stays in the menu.
+          const menu = el.getAttribute("aria-controls");
+          window.setTimeout(() => menu && document.getElementById(menu)?.focus({ preventScroll: true }), 60);
+          return;
+        }
+      }
+    };
+    document.addEventListener("pointermove", onMove, true);
+    return () => document.removeEventListener("pointermove", onMove, true);
+  }, [openMenu]);
+
   // The window in front owns the system's menu bar, where there is one.
   useEffect(() => {
     if (active) showInMenuBar(menus);
@@ -342,7 +375,23 @@ export function TopBar({
             {!hasMenuBar && (
               <>
                 {menus.map((menu) => (
-                  <DropdownMenu key={menu.label} button={{ label: menu.label, variant: "ghost" }} hasChevron={false} menuWidth={menu.width} menuMaxHeight={Math.max(300, window.innerHeight - 64)} items={menu.items.map(row)} />
+                  <DropdownMenu
+                    key={menu.label}
+                    button={{
+                      label: menu.label,
+                      variant: "ghost",
+                      ref: (el: HTMLElement | null) => {
+                        if (el) triggers.current.set(menu.label, el);
+                        else triggers.current.delete(menu.label);
+                      },
+                    }}
+                    hasChevron={false}
+                    menuWidth={menu.width}
+                    menuMaxHeight={menuRoom}
+                    isMenuOpen={openMenu === menu.label}
+                    onOpenChange={(isOpen) => setOpenMenu((now) => (isOpen ? menu.label : now === menu.label ? null : now))}
+                    items={menu.items.map(row)}
+                  />
                 ))}
                 <Divider orientation="vertical" variant="strong" />
               </>
