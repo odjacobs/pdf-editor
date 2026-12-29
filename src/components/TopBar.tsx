@@ -18,6 +18,8 @@ import { hasMenuBar, showInMenuBar, type AppMenu, type MenuEntry } from "../plat
 const key = (keys: string, onApple?: string) => <span className="menu-key">{shortcut(keys, onApple)}</span>;
 
 interface Props {
+  /** A message for the user. It shows across the top of the page area, below the bar, and moves nothing. */
+  message?: React.ReactNode;
   /** Whether this is the document in front: the one whose menus a system menu bar shows. */
   active: boolean;
   doc: OpenDoc | null;
@@ -84,6 +86,7 @@ const row = (entry: MenuEntry) =>
 
 /** The bar across the top: the File and Edit menus, zoom, page number, rotation and status. */
 export function TopBar({
+  message,
   active,
   doc,
   busy,
@@ -217,7 +220,7 @@ export function TopBar({
       { type: "divider" },
       { label: "Insert blank pages…", isDisabled: !doc || busy, onClick: () => void organize("blank") },
       { label: "Replace pages…", description: "With pages from another PDF", isDisabled: !doc || busy, onClick: () => void organize("replace") },
-      { label: "Sort pages by number…", description: "By the page number printed on each page", isDisabled: !doc || busy, onClick: () => void organize("collate") },
+      { label: "Collate pages…", description: "By the page number printed on each page", isDisabled: !doc || busy, onClick: () => void organize("collate") },
       { label: "Crop…", isDisabled: !doc || busy, onClick: () => void organize("crop") },
       { label: "Change page size…", isDisabled: !doc || busy, onClick: () => void organize("resize") },
       { label: "Number pages…", description: "The page numbers that the user sees, for example i, ii, iii", isDisabled: !doc || busy, onClick: () => void organize("labels") },
@@ -365,6 +368,7 @@ export function TopBar({
 
   return (
     <div className="bars">
+      {message && <div className="bar-message">{message}</div>}
       <Toolbar
         label="Document"
         size="sm"

@@ -60,7 +60,7 @@ const typed = (page: Page) => dialog(page).locator("tbody input").evaluateAll((a
 
 async function start(page: Page) {
   await page.getByRole("toolbar", { name: "Document" }).getByRole("button", { name: "Pages", exact: true }).click();
-  await page.getByRole("menuitem", { name: /Sort pages by number/ }).click();
+  await page.getByRole("menuitem", { name: /Collate pages/ }).click();
   await expect(dialog(page).locator("canvas").first()).toBeVisible();
 }
 

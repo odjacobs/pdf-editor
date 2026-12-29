@@ -680,11 +680,11 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
         variant="section"
         contentPadding={0}
         mobileNav={false}
-        banner={
-          error ? <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} /> : notice ? <Banner status="info" title={notice} isDismissable onDismiss={() => setNotice(null)} /> : undefined
-        }
         topNav={
           <TopBar
+            message={
+              error ? <Banner status="error" title={error} isDismissable onDismiss={() => setError(null)} /> : notice ? <Banner status="info" title={notice} isDismissable onDismiss={() => setNotice(null)} /> : undefined
+            }
             active={active}
             doc={doc}
             busy={busy}
