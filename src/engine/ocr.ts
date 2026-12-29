@@ -61,11 +61,16 @@ export function ocrPlan(doc: Doc, pages: number[]): OcrPlan {
 /** A page drawn in grays for the reader, without its comments and fields. */
 export function ocrInput(doc: Doc, index: number, dpi: number): OcrInput {
   if (!(dpi >= 72 && dpi <= 1200)) throw new Error("The resolution must be between 72 and 1200 pixels per inch.");
+  return grayPage(doc, index, dpi, MOST_PIXELS);
+}
+
+/** A page drawn in grays, without its comments and fields, at `dpi` or at less when that is more than `most` pixels. */
+export function grayPage(doc: Doc, index: number, dpi: number, most: number): OcrInput {
   const page = doc.loadPage(index);
   try {
     const bounds = page.getBounds();
     const inches = ((bounds[2] - bounds[0]) / 72) * ((bounds[3] - bounds[1]) / 72);
-    const used = Math.min(dpi, Math.floor(Math.sqrt(MOST_PIXELS / Math.max(inches, 0.01))));
+    const used = Math.max(1, Math.min(dpi, Math.floor(Math.sqrt(most / Math.max(inches, 0.01)))));
     const pixmap = page.toPixmap(mupdf.Matrix.scale(used / 72, used / 72), mupdf.ColorSpace.DeviceGray, false, false);
     try {
       const [width, height, stride] = [pixmap.getWidth(), pixmap.getHeight(), pixmap.getStride()];

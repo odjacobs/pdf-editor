@@ -819,18 +819,25 @@ export function cropPages(doc: Doc, pages: number[], margins: Margins): void {
 /** A number as written in a content stream. */
 const num = (n: number) => String(+n.toFixed(5));
 
+/** A transformation as a content stream writes it: x' = a*x + c*y + e, y' = b*x + d*y + f. */
+type Matrix = [a: number, b: number, c: number, d: number, e: number, f: number];
+
 /**
- * Draw the page's content moved and scaled, and clipped to what was visible, so
- * that cropped-away material does not come back on the new sheet.
+ * Draw the page's content moved and scaled (or, with a matrix, turned), and
+ * clipped to what was visible, so that cropped-away material does not come
+ * back on the new sheet.
  */
-function wrapContent(doc: Doc, page: Obj, clip: Box, { s, tx, ty }: Scaling) {
+function wrapContent(doc: Doc, page: Obj, clip: Box, move: Scaling | Matrix) {
   const contents = page.get("Contents");
   if (contents.isNull()) return;
   const streams = contents.isArray() ? Array.from({ length: contents.length }, (_, i) => contents.get(i)) : [contents];
   const [x0, y0, x1, y1] = clip;
-  const place = `q ${num(s)} 0 0 ${num(s)} ${num(tx)} ${num(ty)} cm ${num(x0)} ${num(y0)} ${num(x1 - x0)} ${num(y1 - y0)} re W n`;
+  const matrix: Matrix = Array.isArray(move) ? move : [move.s, 0, 0, move.s, move.tx, move.ty];
+  const place = `q ${matrix.map(num).join(" ")} cm ${num(x0)} ${num(y0)} ${num(x1 - x0)} ${num(y1 - y0)} re W n`;
   const resources = page.getInheritable("Resources");
-  if (s !== 1 && !get(resources, "Pattern").isNull()) {
+  // More than a move: a change of size or of angle.
+  const shaped = matrix[0] !== 1 || matrix[1] !== 0 || matrix[2] !== 0 || matrix[3] !== 1;
+  if (shaped && !get(resources, "Pattern").isNull()) {
     // Patterns are placed relative to the stream they are used in, not the
     // current transformation: only a form XObject scales them with the rest.
     const text = streams.map((stream) => (stream.isStream() ? stream.readStream().asUint8Array().slice() : new Uint8Array()));
@@ -961,6 +968,146 @@ export function resizePages(
     for (const key of ["BleedBox", "TrimBox", "ArtBox"]) page.delete(key);
   }
   if (moved.size) moveDestinations(doc, moved);
+}
+
+// ---------------------------------------------------------------------------
+// Straightening
+// ---------------------------------------------------------------------------
+
+const corners = ([x0, y0, x1, y1]: Box): [number, number][] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+const around = (points: [number, number][]): Box => [
+  Math.min(...points.map((p) => p[0])),
+  Math.min(...points.map((p) => p[1])),
+  Math.max(...points.map((p) => p[0])),
+  Math.max(...points.map((p) => p[1])),
+];
+const through = ([a, b, c, d, e, f]: Matrix, [x, y]: [number, number]): [number, number] => [a * x + c * y + e, b * x + d * y + f];
+/** First `m`, then `n`. */
+const joined = (m: Matrix, n: Matrix): Matrix => [
+  m[0] * n[0] + m[1] * n[2],
+  m[0] * n[1] + m[1] * n[3],
+  m[2] * n[0] + m[3] * n[2],
+  m[2] * n[1] + m[3] * n[3],
+  m[4] * n[0] + m[5] * n[2] + n[4],
+  m[4] * n[1] + m[5] * n[3] + n[5],
+];
+const matrixOf = (value: Obj): Matrix => (value.isArray() && value.length >= 6 ? (numbers(value).slice(0, 6) as Matrix) : [1, 0, 0, 1, 0, 0]);
+
+/** The appearance an annotation shows now: its normal one, in the state it is in. */
+function shownAppearance(annot: Obj): Obj | null {
+  const normal = get(annot.get("AP"), "N");
+  if (normal.isStream()) return normal;
+  if (!normal.isDictionary()) return null;
+  const state = annot.get("AS");
+  const named = state.isName() ? normal.get(state.asName()) : null;
+  if (named?.isStream()) return named;
+  let first: Obj | null = null;
+  normal.forEach((value) => {
+    if (!first && value.isStream()) first = value;
+  });
+  return first;
+}
+
+/**
+ * Turn an annotation with the page content, where `turn` is the turn of the
+ * page and `spin` the same turn about the origin. Points (of a highlight, a
+ * line, a drawing) turn one by one. The appearance turns through its matrix,
+ * and the rectangle becomes the box around the turned appearance, which is how
+ * a reader fits one to the other (ISO 32000-1, 12.5.5). With no appearance,
+ * the rectangle keeps its size and its center follows the turn.
+ * `copies` holds the appearances already turned in this run, by object number.
+ */
+function turnAnnotation(doc: Doc, annot: Obj, turn: Matrix, spin: Matrix, copies: Map<string, Obj>) {
+  const points = (list: Obj) => {
+    const array = doc.newArray();
+    for (let i = 0; i + 1 < list.length; i += 2) for (const v of through(turn, [list.get(i).asNumber(), list.get(i + 1).asNumber()])) array.push(+v.toFixed(4));
+    return array;
+  };
+  for (const key of ["QuadPoints", "Vertices", "L", "CL"]) if (annot.get(key).isArray()) annot.put(key, points(annot.get(key)));
+  const ink = annot.get("InkList");
+  if (ink.isArray()) {
+    const strokes = doc.newArray();
+    for (let i = 0; i < ink.length; i++) strokes.push(ink.get(i).isArray() ? points(ink.get(i)) : ink.get(i));
+    annot.put("InkList", strokes);
+  }
+
+  const rect = boxOf(annot, "Rect") ?? (annot.get("Rect").isArray() && annot.get("Rect").length >= 4 ? (numbers(annot.get("Rect")).slice(0, 4) as Box) : null);
+  const shownNow = shownAppearance(annot);
+  if (rect) {
+    let box: Box;
+    const form = shownNow && boxOf(shownNow, "BBox");
+    if (form) {
+      // Where the appearance is drawn now: its box through its matrix, fitted to the rectangle.
+      const drawn = corners(form).map((p) => through(matrixOf(shownNow.get("Matrix")), p));
+      const [bx0, by0, bx1, by1] = around(drawn);
+      const [sx, sy] = [bx1 > bx0 ? (rect[2] - rect[0]) / (bx1 - bx0) : 1, by1 > by0 ? (rect[3] - rect[1]) / (by1 - by0) : 1];
+      box = around(drawn.map(([x, y]) => through(turn, [rect[0] + (x - bx0) * sx, rect[1] + (y - by0) * sy])));
+    } else {
+      const [cx, cy] = through(turn, [(rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2]);
+      const [w, h] = [rect[2] - rect[0], rect[3] - rect[1]];
+      box = [cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2];
+    }
+    annot.put("Rect", box.map((v) => +v.toFixed(4)));
+  }
+
+  /** A copy of an appearance with the turn in its matrix: another annotation, on a page that does not turn, can show the same one. */
+  const turned = (stream: Obj): Obj => {
+    const key = stream.isIndirect() ? `${stream.asIndirect()} ${spin.join(" ")}` : "";
+    const made = copies.get(key);
+    if (made) return made;
+    const dict = doc.newDictionary();
+    stream.forEach((value, name) => name !== "Length" && dict.put(String(name), value));
+    dict.put("Matrix", joined(matrixOf(stream.get("Matrix")), spin).map((v) => +v.toFixed(6)));
+    const copy = doc.addRawStream(stream.readRawStream(), dict);
+    if (key) copies.set(key, copy);
+    return copy;
+  };
+  const appearances = annot.get("AP");
+  if (!appearances.isDictionary()) return;
+  const next = doc.newDictionary();
+  appearances.forEach((value, name) => {
+    if (value.isStream()) return next.put(String(name), turned(value));
+    if (!value.isDictionary()) return next.put(String(name), value);
+    const states = doc.newDictionary();
+    value.forEach((state, stateName) => states.put(String(stateName), state.isStream() ? turned(state) : state));
+    next.put(String(name), states);
+  });
+  annot.put("AP", next);
+}
+
+/**
+ * Remove the tilt of scanned pages: turn all that is on each page about the
+ * middle of what is visible, counterclockwise by the page's tilt as the reader
+ * sees it. Only a transformation is written around the content: no image is
+ * decoded or compressed again, and text that cannot be seen turns with the
+ * image it belongs to. The sheet stays as it is, so the corners of the turned
+ * content leave the sheet and blank wedges come in. Comments and form fields
+ * turn with the content.
+ */
+export function straightenPages(doc: Doc, tilts: { page: number; degrees: number }[]): void {
+  const targets = checkPages(doc, tilts.map((t) => t.page));
+  if (targets.length !== tilts.length) throw new Error("The list must name each page one time.");
+  if (tilts.some((t) => !Number.isFinite(t.degrees) || Math.abs(t.degrees) > 45)) throw new Error("The angle must be from -45 to 45 degrees.");
+  const annotsDone = new Set<number>();
+  const copies = new Map<string, Obj>();
+  for (const { page: index, degrees } of tilts) {
+    if (!degrees) continue;
+    const page = doc.findPage(index);
+    const [x0, y0, x1, y1] = frameOf(page).visible;
+    const [cx, cy] = [(x0 + x1) / 2, (y0 + y1) / 2];
+    // Counterclockwise is the same way in the page's own space and on the screen, whatever /Rotate says: a rotation does not mirror.
+    const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)];
+    const spin: Matrix = [cos, sin, -sin, cos, 0, 0];
+    const turn: Matrix = [cos, sin, -sin, cos, cx - cos * cx + sin * cy, cy - sin * cx - cos * cy];
+    wrapContent(doc, page, [x0, y0, x1, y1], turn);
+    const list = page.get("Annots");
+    for (let i = 0; i < list.length; i++) {
+      const annot = list.get(i);
+      if (!annot.isDictionary() || (annot.isIndirect() && annotsDone.has(annot.asIndirect()))) continue;
+      if (annot.isIndirect()) annotsDone.add(annot.asIndirect());
+      turnAnnotation(doc, annot, turn, spin, copies);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------

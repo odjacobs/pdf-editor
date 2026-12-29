@@ -9,6 +9,7 @@ export * from "./PageLabelsDialog";
 export * from "./PageRangeField";
 export * from "./ResizeDialog";
 export * from "./SplitDialog";
+export * from "./StraightenDialog";
 export * from "./WatermarkDialog";
 export * from "./helpers";
 export type { Picture } from "./stamps";

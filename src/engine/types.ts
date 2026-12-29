@@ -7,6 +7,7 @@ import type { Background, HeaderFooter, LabelRange, Margins, PageBoxes, PageSize
 import type { RandomAccess } from "./revisions";
 import type { OcrInput } from "./convert-types";
 import type { PageArea } from "./collate";
+import type { PageTilt, Tilt } from "./deskew";
 import type { PageHits, SearchOptions } from "./search";
 
 export type { AttachmentInfo, DocumentProperties, LayerInfo, OutlineNode, PageHits, PageLink, SearchOptions };
@@ -343,6 +344,13 @@ export interface EngineApi extends Converting, Advanced {
   movePages(indices: number[], to: number): DocInfo;
   /** Put all pages in a new order: `order` names, for each place, the page that goes there. */
   orderPages(order: number[]): DocInfo;
+  /** The tilt of a page, measured on an image of it; null when the page shows no clear angle. The document does not change. */
+  measureTilt(page: number): Tilt | null;
+  /**
+   * Remove the tilt of pages: turn what is on each one counterclockwise by its tilt
+   * (degrees clockwise as the reader sees the page). One undo step. No image is compressed again.
+   */
+  straightenPages(tilts: PageTilt[]): DocInfo;
   /** The words of a page's own text whose centers are inside an area of the page. */
   pageAreaText(page: number, area: PageArea): string;
   /** An image of an area of a page only, for the reader of characters. */

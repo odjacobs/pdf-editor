@@ -102,4 +102,10 @@
 .collate-table td { vertical-align: middle; }
 .collate-area-image { display: block; background: #fff; box-shadow: 0 0 0 1px var(--border); }
 .collate-number { width: 7em; padding: 4px 6px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--border); border-radius: 6px; }
+/* Straightening pages */
+.straighten-list { max-height: min(400px, 44vh); }
+.straighten-list tr { cursor: pointer; }
+.straighten-shown td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.straighten-sheet { box-shadow: 0 0 0 1px var(--border); }
+.straighten-turn { transform-origin: center; }
 .collate-ask { padding: 0; font: inherit; color: var(--color-text-error); text-decoration: underline; background: none; border: 0; cursor: pointer; }
