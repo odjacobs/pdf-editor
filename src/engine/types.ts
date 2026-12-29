@@ -5,6 +5,8 @@ import type { HiddenItem, HiddenKind, NewRedactMark, PreparedSignature, RedactHi
 import type { BookmarkPatch, BookmarkPath, EditableLink, ImageCrop, LinkTarget, Matrix, PageObject, ReplaceResult, TextBox } from "./edit-types";
 import type { Background, HeaderFooter, LabelRange, Margins, PageBoxes, PageSize, SplitBy, SplitPart, Stamped, Watermark } from "./organize-types";
 import type { RandomAccess } from "./revisions";
+import type { OcrInput } from "./convert-types";
+import type { PageArea } from "./collate";
 import type { PageHits, SearchOptions } from "./search";
 
 export type { AttachmentInfo, DocumentProperties, LayerInfo, OutlineNode, PageHits, PageLink, SearchOptions };
@@ -339,6 +341,12 @@ export interface EngineApi extends Converting, Advanced {
    * page `to` in the current numbering (so `to` = page count means the end).
    */
   movePages(indices: number[], to: number): DocInfo;
+  /** Put all pages in a new order: `order` names, for each place, the page that goes there. */
+  orderPages(order: number[]): DocInfo;
+  /** The words of a page's own text whose centers are inside an area of the page. */
+  pageAreaText(page: number, area: PageArea): string;
+  /** An image of an area of a page only, for the reader of characters. */
+  areaImage(page: number, area: PageArea, dpi: number): OcrInput;
   /**
    * Insert every page of another PDF before page `at`, with its comments, links and form
    * fields. With `bookmarks`, its bookmarks come too, under one named `bookmarks.name` when given.

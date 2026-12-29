@@ -82,3 +82,21 @@
 .organize-positions button { width: 26px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 4px; background: none; cursor: pointer; }
 .organize-positions button[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
 .organize-positions button:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+
+/* Putting pages in order by page number */
+.collate-mark { touch-action: none; cursor: crosshair; user-select: none; }
+.collate-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.collate-mark .organize-page { box-shadow: 0 0 0 1px var(--border); }
+.collate-rectangle { position: absolute; box-sizing: border-box; border: 2px solid #1a73e8; background: #1a73e833; pointer-events: none; }
+.collate-stepper { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.collate-question { margin: 0; }
+.collate-answers { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+.collate-form, .collate-review { display: flex; flex-direction: column; gap: 12px; }
+.collate-summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.collate-summary p { margin: 0; }
+.collate-list { max-height: min(460px, 48vh); overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.collate-table th { position: sticky; top: 0; z-index: 1; background: var(--color-background-surface, Canvas); }
+.collate-table td { vertical-align: middle; }
+.collate-area-image { display: block; background: #fff; box-shadow: 0 0 0 1px var(--border); }
+.collate-number { width: 7em; padding: 4px 6px; font: inherit; color: inherit; background: transparent; border: 1px solid var(--border); border-radius: 6px; }
+.collate-ask { padding: 0; font: inherit; color: var(--color-text-error); text-decoration: underline; background: none; border: 0; cursor: pointer; }
