@@ -5,7 +5,9 @@
 import type * as MuPDF from "mupdf";
 import type { OptimizeOptions, SpaceUsed } from "./convert-types";
 import type { HiddenKind } from "./protect-types";
+import { encodeJbig2 } from "./jbig2";
 import * as sanitize from "./sanitize";
+import { grayOf, scanKind } from "./scan-kind";
 import { APP, readContent, tokens } from "./stamping";
 import { deflateRaw } from "./zip";
 
@@ -236,6 +238,90 @@ function replace(doc: Doc, into: Obj, from: Obj, keep: Record<string, Obj | null
   into.writeRawStream(data);
 }
 
+/** Fewer pixels to the inch than this and letters in black and white look rough: such scans are stored in gray. */
+const BLACK_FROM_DPI = 190;
+
+/**
+ * Store a scanned page for what it holds. Black on white goes into JBIG2 at
+ * its full size; shades of gray go into a gray JPEG, brought down as asked.
+ * Returns null for what is not a scan, or not of a kind this can write: that
+ * is for `shrink` to deal with.
+ */
+function storeScan(doc: Doc, ref: Obj, dpi: number, options: OptimizeOptions): boolean | null {
+  const [width, height] = [numberOf(ref.get("Width")), numberOf(ref.get("Height"))];
+  if (numberOf(ref.get("BitsPerComponent"), 8) !== 8 || filtersOf(ref).includes("JPXDecode")) return null;
+  if (["Mask", "SMask", "Decode"].some((key) => !ref.get(key).isNull()) || (ref.get("ImageMask").isBoolean() && ref.get("ImageMask").asBoolean())) return null;
+  const values = plainSpace(ref.get("ColorSpace"));
+  if (values !== 1 && values !== 3) return null;
+  // A scan is of a sheet of paper: four inches each way at least.
+  if (dpi < 100 || width < dpi * 4 || height < dpi * 4) return null;
+
+  let image: MuPDF.Image | null = null;
+  let pixmap: MuPDF.Pixmap | null = null;
+  let small: MuPDF.Pixmap | null = null;
+  try {
+    image = doc.loadImage(ref);
+    if (image.getNumberOfComponents() !== values) return null;
+    pixmap = image.toPixmap();
+    if (pixmap.getWidth() !== width || pixmap.getHeight() !== height || pixmap.getNumberOfComponents() !== values) return null;
+    const gray = grayOf({ data: pixmap.getPixels(), width, height, stride: pixmap.getStride(), values });
+    const found = scanKind({ data: pixmap.getPixels(), width, height, stride: pixmap.getStride(), values }, gray, dpi);
+    if (found.kind === "other") return null;
+
+    const dict = doc.newDictionary();
+    dict.put("Type", doc.newName("XObject"));
+    dict.put("Subtype", doc.newName("Image"));
+    dict.put("ColorSpace", doc.newName("DeviceGray"));
+    let data: Uint8Array;
+    if (found.kind === "black" && dpi >= BLACK_FROM_DPI) {
+      for (let i = 0; i < gray.length; i++) gray[i] = gray[i] < found.threshold ? 1 : 0;
+      data = encodeJbig2(gray, width, height);
+      dict.put("Width", width);
+      dict.put("Height", height);
+      dict.put("BitsPerComponent", 1);
+      dict.put("Filter", doc.newName("JBIG2Decode"));
+    } else {
+      const white = found.kind === "gray" ? found.white : 248;
+      const down = options.downsample && dpi > options.downsample.above ? options.downsample.to / dpi : 1;
+      const [w, h] = [Math.max(1, Math.round(width * down)), Math.max(1, Math.round(height * down))];
+      const sheet = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, [0, 0, width, height], false);
+      try {
+        // Bare paper is made white, so that its grain takes no room.
+        const [to, stride] = [sheet.getPixels(), sheet.getStride()];
+        for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) to[y * stride + x] = gray[y * width + x] >= white ? 255 : gray[y * width + x];
+        if (down < 1) {
+          const whole = new mupdf.Image(sheet);
+          try {
+            small = resized(whole, w, h);
+          } finally {
+            whole.destroy();
+          }
+        }
+        data = (small ?? sheet).asJPEG(Math.max(1, Math.min(100, Math.round(options.jpegQuality ?? 75))), false).slice();
+      } finally {
+        sheet.destroy();
+      }
+      dict.put("Width", w);
+      dict.put("Height", h);
+      dict.put("BitsPerComponent", 8);
+      dict.put("Filter", doc.newName("DCTDecode"));
+    }
+    // Storing a scan anew always wears it a little: only a real saving is worth that.
+    if (data.length > rawLength(ref) * 0.9) return null;
+    // What says which layer or tag the picture belongs to stays with it.
+    for (const key of ["OC", "StructParent", "Metadata"]) if (!ref.get(key).isNull()) dict.put(key, ref.get(key));
+    ref.writeObject(dict);
+    ref.writeRawStream(data);
+    return true;
+  } catch {
+    return null;
+  } finally {
+    small?.destroy();
+    pixmap?.destroy();
+    image?.destroy();
+  }
+}
+
 /** Bring one picture down, if it is one of a kind that can be and comes out smaller. */
 export function shrink(doc: Doc, ref: Obj, dpi: number, options: OptimizeOptions): boolean {
   const dict = ref;
@@ -412,8 +498,8 @@ export function optimize(doc: Doc, options: OptimizeOptions): { bytes: Uint8Arra
   if (options.discard) discard(doc, options.discard);
 
   let images = 0;
-  if (options.downsample || options.jpegQuality !== undefined || options.bitonalTo) {
-    for (const { ref, dpi } of placedPictures(doc).values()) if (shrink(doc, ref, dpi, options)) images++;
+  if (options.downsample || options.jpegQuality !== undefined || options.bitonalTo || options.scans) {
+    for (const { ref, dpi } of placedPictures(doc).values()) if ((options.scans ? storeScan(doc, ref, dpi, options) : null) ?? shrink(doc, ref, dpi, options)) images++;
   }
 
   let fonts = 0;

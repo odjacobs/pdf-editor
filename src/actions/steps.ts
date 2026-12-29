@@ -559,6 +559,8 @@ export const STEPS: StepKind[] = [
     group: "Create and convert",
     fields: [
       { key: "pictures", label: "Images", kind: "choice", initial: "screen", options: options({ keep: "Do not change", print: "Quality for print", screen: "Quality for screen", small: "Smallest readable size" }) },
+      // Off unless asked for, so that actions saved before it was here do what they did.
+      { key: "scans", label: "Store scanned text in black and white", kind: "check", initial: false, when: (s) => s.pictures !== "keep" },
       { key: "fonts", label: "Keep only the used characters of fonts", kind: "check", initial: true },
       { key: "unused", label: "Remove unused data", kind: "check", initial: true },
       { key: "extras", label: "Remove thumbnails and private data of other programs", kind: "check", initial: true },
@@ -571,6 +573,7 @@ export const STEPS: StepKind[] = [
     async run(engine, s, context) {
       const result = await engine.call("optimize", {
         ...PICTURES[str(s, "pictures")],
+        scans: yes(s, "scans") && str(s, "pictures") !== "keep",
         subsetFonts: yes(s, "fonts"),
         removeUnused: yes(s, "unused"),
         discard: { thumbnails: yes(s, "extras"), privateData: yes(s, "extras"), alternateImages: yes(s, "extras"), metadata: yes(s, "metadata"), bookmarks: yes(s, "bookmarks"), attachments: yes(s, "attachments") },

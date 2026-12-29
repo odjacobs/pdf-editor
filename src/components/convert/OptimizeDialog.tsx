@@ -77,6 +77,7 @@ function Table({ before, after }: { before: SpaceUsed; after?: SpaceUsed }) {
 
 function Optimize({ space, onOptimize, working, result, onSave, onClose }: OptimizeDialogProps) {
   const [pictures, setPictures] = useState<Pictures>("screen");
+  const [scans, setScans] = useState(true);
   const [fonts, setFonts] = useState(true);
   const [unused, setUnused] = useState(true);
   const [extras, setExtras] = useState(true);
@@ -118,6 +119,7 @@ function Optimize({ space, onOptimize, working, result, onSave, onClose }: Optim
   const submit = () =>
     onOptimize({
       ...(pictures === "keep" ? {} : PICTURES[pictures]),
+      scans: scans && pictures !== "keep",
       subsetFonts: fonts,
       removeUnused: unused,
       discard: { thumbnails: extras, privateData: extras, alternateImages: extras, metadata, bookmarks, attachments },
@@ -139,6 +141,13 @@ function Optimize({ space, onOptimize, working, result, onSave, onClose }: Optim
         onChange={(value) => setPictures(value as Pictures)}
       />
       <div className="convert-columns">
+        <CheckboxInput
+          label="Store scanned text in black and white"
+          description="The text stays sharp. Pages with color stay in color. Pages with gray areas stay in gray."
+          value={scans && pictures !== "keep"}
+          isDisabled={pictures === "keep"}
+          onChange={setScans}
+        />
         <CheckboxInput label="Remove unused characters from fonts" value={fonts} onChange={setFonts} />
         <CheckboxInput label="Remove unused data" description="Also keep only one copy of duplicate data" value={unused} onChange={setUnused} />
         <CheckboxInput label="Remove page thumbnails and private data of other programs" value={extras} onChange={setExtras} />

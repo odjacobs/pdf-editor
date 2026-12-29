@@ -174,6 +174,46 @@ test("makes a PDF of a picture, reads its text, and makes it smaller", async ({ 
   expect(errors).toEqual([]);
 });
 
+test("stores a scan of print in black and white, unless told not to", async ({ page }) => {
+  test.setTimeout(120_000);
+  const mupdf = await import("mupdf");
+  // Only the print of a page: black words on white paper, as a JPEG in color, as scanners write it.
+  const source = new mupdf.PDFDocument();
+  const font = source.addSimpleFont(new mupdf.Font("Helvetica"), "Latin");
+  const [resources, fonts] = [source.newDictionary(), source.newDictionary()];
+  fonts.put("F1", font);
+  resources.put("Font", fonts);
+  const words = Array.from({ length: 30 }, (_, i) => `(${i + 1}. Every pallet is counted twice, and the count is signed.) Tj 0 -18 Td`).join(" ");
+  source.insertPage(-1, source.addPage([0, 0, 612, 792], 0, resources, `BT /F1 12 Tf 72 692 Td ${words} ET`));
+  const pixmap = source.loadPage(0).toPixmap(mupdf.Matrix.scale(200 / 72, 200 / 72), mupdf.ColorSpace.DeviceRGB, false, true);
+  pixmap.setResolution(200, 200);
+  const errors = await prepare(page);
+  await page.goto("/");
+  await menu(page, /^Create PDF from images…/);
+  const [chooser] = await Promise.all([page.waitForEvent("filechooser"), dialog(page).getByRole("button", { name: "Select images…" }).click()]);
+  await chooser.setFiles([{ name: "count.jpg", mimeType: "image/jpeg", buffer: Buffer.from(pixmap.asJPEG(90, false)) }]);
+  await dialog(page).getByRole("button", { name: "Create", exact: true }).click();
+  await shows(page, 1);
+
+  for (const scans of [true, false]) {
+    await menu(page, /^Decrease file size…/);
+    await expect(dialog(page).getByRole("table")).toContainText("Images");
+    const box = dialog(page).getByRole("checkbox", { name: /^Store scanned text in black and white/ });
+    await expect(box).toBeChecked();
+    if (!scans) await box.uncheck();
+    await dialog(page).getByRole("combobox", { name: "Images" }).click();
+    await page.getByRole("option", { name: /Smallest readable/ }).click();
+    await dialog(page).getByRole("button", { name: "Decrease", exact: true }).click();
+    await expect(dialog(page).locator("p[role=status]")).toContainText("The program decreased the size of 1 image.", { timeout: 60_000 });
+    const smaller = await downloaded(page, () => dialog(page).getByRole("button", { name: "Save as…" }).click());
+    const picture = mupdf.Document.openDocument(smaller.bytes, "application/pdf").asPDF()!.findPage(0).get("Resources", "XObject").get("Im0");
+    expect(picture.get("Filter").asName()).toBe(scans ? "JBIG2Decode" : "DCTDecode");
+    expect(picture.get("Width").asNumber()).toBe(scans ? 1700 : 816);
+    if (await dialog(page).count()) await dialog(page).getByRole("button", { name: "Close" }).click();
+  }
+  expect(errors).toEqual([]);
+});
+
 test("checks a document against PDF/A, says what stands in the way, and saves a copy that meets it", async ({ page }) => {
   const errors = await open(page, "tier1.pdf", 6);
   await menu(page, /^Save as PDF\/A or PDF\/X…/);

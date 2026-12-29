@@ -51,7 +51,7 @@ export const BUILT_IN: Action[] = [
     newStep("watermark"),
     newStep("headerFooter", { footerLeft: "Draft <<date>>", footerRight: "Page <<n>> of <<N>>" }),
   ]),
-  builtIn("searchable", "Find text in scans", "Find the text in scanned pages and decrease the file size.", " (searchable)", [newStep("ocr"), newStep("optimize")]),
+  builtIn("searchable", "Find text in scans", "Find the text in scanned pages and decrease the file size.", " (searchable)", [newStep("ocr"), newStep("optimize", { scans: true })]),
 ];
 
 /** What is wrong with an action, in words; null when it can be run. */

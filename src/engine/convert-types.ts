@@ -219,6 +219,12 @@ export interface OptimizeOptions {
   jpegQuality?: number;
   /** Bring black-and-white pictures down too, to this many pixels per inch. */
   bitonalTo?: number;
+  /**
+   * Store scanned pages for what they hold: black print on white paper in
+   * black and white at its full detail, and pages with shades of gray in
+   * gray. Pages with color on them are treated as any other picture.
+   */
+  scans?: boolean;
   /** Keep of each font only the characters the document uses. */
   subsetFonts?: boolean;
   /** Take out what nothing refers to, and store one copy of what is there twice. */
