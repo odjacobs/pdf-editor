@@ -54,7 +54,7 @@ async function showComments(page: Page) {
 const status = (page: Page) => page.locator(".comments-status");
 const cards = (page: Page) => page.locator(".comments-panel [aria-label*=' on page ']");
 const setName = async (page: Page, name: string) => {
-  await menu(page, "Comment", /Your name/);
+  await menu(page, "Edit", /Preferences/);
   await page.getByRole("dialog").getByRole("textbox").fill(name);
   await page.getByRole("button", { name: "OK" }).click();
 };
@@ -310,4 +310,27 @@ test("a comment picked in the list is shown and selected on its page", async ({ 
   await page.getByRole("button", { name: "Color and thickness" }).click();
   await expect(thickness).toContainText("2 pt");
   expect(errors).toEqual([]);
+});
+
+test("the Preferences window keeps the name and the choices, and the reload keys do nothing", async ({ page }) => {
+  await page.goto("/");
+  await page.waitForSelector(".bars");
+  await menu(page, "Edit", /Preferences/);
+  const window_ = page.getByRole("dialog");
+  await window_.getByRole("textbox", { name: "Your name" }).fill("Ada");
+  const play = window_.getByRole("checkbox", { name: "Play clips automatically" });
+  const before = await play.isChecked();
+  await play.click();
+  await page.getByRole("button", { name: "OK" }).click();
+  await expect(window_).toBeHidden();
+  await page.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
+  await page.keyboard.press("Control+r");
+  await page.keyboard.press("F5");
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => (window as unknown as { kept?: boolean }).kept)).toBe(true);
+  await menu(page, "Edit", /Preferences/);
+  await expect(window_.getByRole("textbox", { name: "Your name" })).toHaveValue("Ada");
+  expect(await window_.getByRole("checkbox", { name: "Play clips automatically" }).isChecked()).toBe(!before);
+  await window_.screenshot({ path: "bench/.out/preferences.png" });
+  await page.getByRole("button", { name: "Cancel" }).click();
 });

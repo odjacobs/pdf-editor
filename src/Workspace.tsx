@@ -60,6 +60,7 @@ import type { Feature, FeatureArgs } from "./app/feature";
 import { useOrganize } from "./app/useOrganize";
 import { reason } from "./app/reason";
 import { DropdownMenu } from "@astryxdesign/core/DropdownMenu";
+import { PreferencesDialog } from "./components/PreferencesDialog";
 import { chooseSaveTarget, onFileDropped, openPath, folderNextTo, pickPdf, readFile, saveNextTo, writePdf, type OpenedFile } from "./platform/files";
 import { isDeleteKey } from "./platform/keys";
 
@@ -299,6 +300,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
   const [layerRevision, setLayerRevision] = useState(0);
   const drawRevision = (doc?.revision ?? 0) + layerRevision;
   const [showProperties, setShowProperties] = useState(false);
+  const [showPreferences, setShowPreferences] = useState(false);
   const [printing, setPrinting] = useState(false);
   const search = useSearch(engine, pageCount, doc?.revision ?? 0);
   const content = useContentEdit({ engine, doc, run, applyInfo, current, selection, search });
@@ -655,6 +657,9 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
           onClose={() => setPrinting(false)}
         />
       )}
+      {showPreferences && (
+        <PreferencesDialog author={review.author} onAuthor={review.setAuthorName} settings={features.flatMap((feature) => feature.settings ?? [])} onClose={() => setShowPreferences(false)} />
+      )}
       {showProperties && doc && (
         <PropertiesDialog
           engine={engine}
@@ -717,6 +722,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
             protect={protect.open}
             convert={convert.open}
             tools={tools}
+            preferences={() => setShowPreferences(true)}
             sign={(kind) => (kind === "panel" ? setPanel("signatures") : certs.open(kind))}
             showComments={showComments}
           />

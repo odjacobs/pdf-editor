@@ -267,6 +267,7 @@ export function usePortfolio({ engine, dialogs, doc, busy, run, applyInfo, selec
     ) : null;
 
   return {
+    settings: [{ group: "Portfolios", label: "Open the first document automatically", description: "When you open a portfolio, the program opens its first PDF in a new tab.", value: openFirst, onChange: chooseOpenFirst }],
     menu: [
       { label: "Create a portfolio…", isDisabled: busy, onClick: () => setShown({ kind: "create" }) },
       info?.isPortfolio

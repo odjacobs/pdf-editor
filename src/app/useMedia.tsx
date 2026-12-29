@@ -187,6 +187,7 @@ export function useMedia({ engine, dialogs, doc, busy, run, applyInfo, current, 
   };
 
   return {
+    settings: [{ group: "Video and sound", label: "Play clips automatically", description: "A clip that is set to start with its page starts when you go to the page.", value: autoPlay, onChange: (on) => on !== autoPlay && toggleAutoPlay() }],
     menu: [
       { label: "Add video…", padded: true, isDisabled: !doc || busy, onClick: () => setShown({ kind: "add", content: "video" }) },
       { label: "Add sound…", padded: true, isDisabled: !doc || busy, onClick: () => setShown({ kind: "add", content: "audio" }) },

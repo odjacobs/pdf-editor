@@ -39,7 +39,19 @@ export interface FeatureArgs {
   active: boolean;
 }
 
+/** A choice in the Preferences window: on or off. The program keeps it for the next time. */
+export interface Setting {
+  /** The heading that the choice is under. */
+  group: string;
+  label: string;
+  description?: string;
+  value: boolean;
+  onChange: (on: boolean) => void;
+}
+
 export interface Feature {
+  /** Choices for the Preferences window. */
+  settings?: Setting[];
   /** Rows for the Tools menu; the workspace puts a line between one feature's rows and the next's. */
   menu: MenuEntry[];
   /** Dialogs, and anything else drawn over the window. */

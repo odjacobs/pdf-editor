@@ -73,7 +73,9 @@ export function useReview({ engine, dialogs, doc, run, setError, applyInfo, sele
       label: "Your name",
       initial: author,
     });
-    if (name === null) return;
+    if (name !== null) setAuthorName(name);
+  };
+  const setAuthorName = (name: string) => {
     const trimmed = name.trim().slice(0, 100);
     setAuthor(trimmed);
     try {
@@ -194,5 +196,5 @@ export function useReview({ engine, dialogs, doc, run, setError, applyInfo, sele
     else setError(`“${typed.slice(0, 40)}” is not a scale. Type a number and a unit, for example 10 ft.`);
   };
 
-  return { author, askAuthor, source, saveSummary, exportComments, importComments, attachAt, scale, setScale, askScale };
+  return { author, askAuthor, setAuthorName, source, saveSummary, exportComments, importComments, attachAt, scale, setScale, askScale };
 }

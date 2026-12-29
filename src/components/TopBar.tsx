@@ -62,6 +62,8 @@ interface Props {
   /** Do one of the things in the Protect menu. */
   protect: (kind: ProtectKind) => unknown;
   convert: (kind: ConvertKind) => unknown;
+  /** Show the Preferences window. */
+  preferences: () => unknown;
   /** The rows of the Tools menu, which the Tier 8 features give. */
   tools: MenuEntry[];
   /** Sign with a certificate (at a place dragged out, or with nothing shown), or show the signatures there are. */
@@ -86,6 +88,7 @@ const row = (entry: MenuEntry) =>
 
 /** The bar across the top: the File and Edit menus, zoom, page number, rotation and status. */
 export function TopBar({
+  preferences,
   message,
   active,
   doc,
@@ -150,19 +153,6 @@ export function TopBar({
         onClick: () => void save(false, true),
       },
       { type: "divider" },
-      {
-        label: "Insert pages…",
-        description: "From another PDF",
-        isDisabled: !doc || busy,
-        onClick: () => setPageDialog("insert"),
-      },
-      {
-        label: "Extract pages…",
-        description: "Save as a new PDF",
-        isDisabled: !doc || busy,
-        onClick: () => setPageDialog("extract"),
-      },
-      { type: "divider" },
       { label: "Export…", description: "As Word, Excel, PowerPoint, images or text", isDisabled: !doc || busy, onClick: () => void convert("export") },
       { label: "Create PDF from images…", isDisabled: busy, onClick: () => void convert("fromPictures") },
       { label: "Recognize text…", description: "Find the text in scanned pages", isDisabled: !doc || busy, onClick: () => void convert("ocr") },
@@ -209,6 +199,8 @@ export function TopBar({
         isDisabled: !deleteTarget,
         onClick: () => void confirmDelete(),
       },
+      { type: "divider" },
+      { label: "Preferences…", onClick: () => void preferences() },
     ],
   },
   {
@@ -217,7 +209,9 @@ export function TopBar({
     items: [
       { label: "Combine files…", description: "Add other PDFs to this document", isDisabled: !doc || busy, onClick: () => void organize("merge") },
       { label: "Split…", description: "Into several files", isDisabled: !doc || busy, onClick: () => void organize("split") },
+      { label: "Extract pages…", description: "Save as a new PDF", isDisabled: !doc || busy, onClick: () => setPageDialog("extract") },
       { type: "divider" },
+      { label: "Insert pages…", description: "From another PDF", isDisabled: !doc || busy, onClick: () => setPageDialog("insert") },
       { label: "Insert blank pages…", isDisabled: !doc || busy, onClick: () => void organize("blank") },
       { label: "Replace pages…", description: "With pages from another PDF", isDisabled: !doc || busy, onClick: () => void organize("replace") },
       { label: "Collate pages…", description: "By the page number printed on each page", isDisabled: !doc || busy, onClick: () => void organize("collate") },
@@ -265,11 +259,6 @@ export function TopBar({
     width: 300,
     items: [
       { label: "Show comments", padded: true, isDisabled: !doc, onClick: () => void showComments() },
-      {
-        label: "Your name…", padded: true,
-        description: review.author ? `Your comments show the name “${review.author}”` : "Your comments do not show a name",
-        onClick: () => void review.askAuthor(),
-      },
       { type: "divider" },
       { label: "Import comments…", padded: true, description: "From an XFDF or FDF file", isDisabled: !doc || busy, onClick: () => void review.importComments() },
       { label: "Export comments as XFDF…", padded: true, isDisabled: !doc || busy, onClick: () => void review.exportComments("xfdf") },
@@ -298,7 +287,7 @@ export function TopBar({
       { label: "Actual size", ticked: fit === "none" && Math.abs(zoom - 1) < 0.001, keys: "Ctrl+1", isDisabled: !doc, onClick: () => view.changeZoom(1) },
       { type: "divider" },
       {
-        label: "Scroll through pages",
+        label: "Continuous scroll",
         ticked: pageLayout.continuous,
         isDisabled: !doc,
         onClick: () => view.changeLayout({ ...pageLayout, continuous: true }),

@@ -283,6 +283,7 @@ export function useScripts({ engine, dialogs, doc, busy, run, applyInfo, current
   return {
     triggers,
     fields: doc && enabled ? fields : undefined,
+    settings: [{ group: "Document scripts", label: "Run document scripts", description: "Scripts in a document can calculate fields and check values.", value: enabled, onChange: turnOn }],
     menu: [
       {
         label: "Document scripts…",
