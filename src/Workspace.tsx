@@ -46,7 +46,7 @@ import { SearchPanel } from "./components/search/SearchPanel";
 import { useSearch } from "./components/search/useSearch";
 import { CommentsPanel } from "./components/comments/CommentsPanel";
 import { useComments } from "./components/comments/useComments";
-import { useReview } from "./app/useReview";
+import { SCALES, useReview } from "./app/useReview";
 import { useConvert } from "./app/useConvert";
 import { useCompare } from "./app/useCompare";
 import { useAccessibility } from "./app/useAccessibility";
@@ -658,7 +658,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
         />
       )}
       {showPreferences && (
-        <PreferencesDialog author={review.author} onAuthor={review.setAuthorName} settings={features.flatMap((feature) => feature.settings ?? [])} onClose={() => setShowPreferences(false)} />
+        <PreferencesDialog author={review.author} onAuthor={review.setAuthorName} settings={features.flatMap((feature) => feature.settings ?? [])} unit={review.unit} units={SCALES.map((s) => ({ label: s.label, value: s.scale.unit }))} onUnit={review.setUnit} onClose={() => setShowPreferences(false)} />
       )}
       {showProperties && doc && (
         <PropertiesDialog

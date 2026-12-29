@@ -40,7 +40,7 @@ export function ConsoleDialog({ lines, code, onCode, onRun, onClear, enabled, on
           ))}
         </div>
         <CodeEditor label="Code to run" rows={6} value={code} onChange={onCode} onRun={onRun} />
-        {!enabled && <p>To run code here, turn on Run document scripts in the Tools menu.</p>}
+        {!enabled && <p>To run code here, turn on Run document scripts in the Preferences window (Edit menu).</p>}
         <div className="modal-buttons">
           <span className="push-right">
             <Button label="Clear output" onClick={onClear} />

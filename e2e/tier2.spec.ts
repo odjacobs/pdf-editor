@@ -321,6 +321,7 @@ test("the Preferences window keeps the name and the choices, and the reload keys
   const play = window_.getByRole("checkbox", { name: "Play clips automatically" });
   const before = await play.isChecked();
   await play.click();
+  await window_.getByRole("radio", { name: "Millimeters on the page" }).check();
   await page.getByRole("button", { name: "OK" }).click();
   await expect(window_).toBeHidden();
   await page.evaluate(() => ((window as unknown as { kept: boolean }).kept = true));
@@ -331,6 +332,7 @@ test("the Preferences window keeps the name and the choices, and the reload keys
   await menu(page, "Edit", /Preferences/);
   await expect(window_.getByRole("textbox", { name: "Your name" })).toHaveValue("Ada");
   expect(await window_.getByRole("checkbox", { name: "Play clips automatically" }).isChecked()).toBe(!before);
+  await expect(window_.getByRole("radio", { name: "Millimeters on the page" })).toBeChecked();
   await window_.screenshot({ path: "bench/.out/preferences.png" });
   await page.getByRole("button", { name: "Cancel" }).click();
 });

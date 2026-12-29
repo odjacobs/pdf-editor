@@ -294,7 +294,6 @@ export function useScripts({ engine, dialogs, doc, busy, run, applyInfo, current
         },
       },
       { label: "JavaScript console…", isDisabled: !doc || busy, onClick: () => setShown("console") },
-      { label: "Run document scripts", ticked: enabled, onClick: () => turnOn(!enabled) },
     ],
     element: (
       <>

@@ -74,6 +74,13 @@ const tool = async (page: Page, name: RegExp) => {
   await page.getByRole("toolbar", { name: "Document" }).getByRole("button", { name: "Tools", exact: true }).click();
   await page.getByRole("menuitem", { name }).or(page.getByRole("menuitemcheckbox", { name })).click();
 };
+/** Change the choice in the Preferences window. */
+const autoPlay = async (page: Page) => {
+  await page.getByRole("toolbar", { name: "Document" }).getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("menuitem", { name: /Preferences/ }).click();
+  await page.getByRole("dialog").getByRole("checkbox", { name: "Play clips automatically" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "OK" }).click();
+};
 const dialog = (page: Page) => page.getByRole("dialog");
 const time = (page: Page, selector: string) => page.locator(selector).evaluate((m: HTMLMediaElement) => m.currentTime);
 
@@ -197,12 +204,12 @@ test("starts by itself only when asked to, stops when left, asks before fetching
   await expect(page.getByText("Flash content. The file keeps it, but the program cannot play it.")).toBeVisible();
   await expect(page.locator("audio.media-element")).toHaveCount(0);
 
-  await tool(page, /Play clips automatically/);
+  await autoPlay(page);
   await expect.poll(() => time(page, "audio.media-element")).toBeGreaterThan(0.2);
   // Far enough that the first page is no longer near the screen.
   await page.locator(".viewer").evaluate((v) => (v.scrollTop = v.scrollHeight));
   await expect(page.locator("audio.media-element")).toHaveCount(0);
-  await tool(page, /Play clips automatically/);
+  await autoPlay(page);
   await page.locator(".viewer").evaluate((v) => (v.scrollTop = 0));
   await expect(page.getByRole("button", { name: "Play tone.wav" })).toBeVisible();
   await expect(page.locator("audio.media-element")).toHaveCount(0);

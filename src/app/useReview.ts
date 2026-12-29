@@ -10,6 +10,7 @@ import type { AnnotInfo, AnnotSpec, DocInfo, MeasureScale, PageComments, Point }
 import { chooseSaveTarget, pickAnyFile, writePdf } from "../platform/files";
 
 const AUTHOR_KEY = "pdf-editor.author";
+const UNIT_KEY = "pdf-editor.unit";
 /** Files larger than this are not attached without asking: the whole file goes into the PDF. */
 const BIG_ATTACHMENT = 50 * 1024 * 1024;
 const POINTS_PER_INCH = 72;
@@ -182,7 +183,28 @@ export function useReview({ engine, dialogs, doc, run, setError, applyInfo, sele
 
   // ---- Measuring ------------------------------------------------------------
 
-  const [scale, setScale] = useState<MeasureScale>(DEFAULT_SCALE);
+  // The unit is a preference, which the program keeps. A scale for a drawing lasts while the document is open.
+  const [unit, setUnitNow] = useState(() => {
+    try {
+      const kept = localStorage.getItem(UNIT_KEY);
+      return SCALES.some((s) => s.scale.unit === kept) ? kept! : DEFAULT_SCALE.unit;
+    } catch {
+      return DEFAULT_SCALE.unit;
+    }
+  });
+  const unitScale = SCALES.find((s) => s.scale.unit === unit)!.scale;
+  const [drawingScale, setDrawingScale] = useState<MeasureScale | null>(null);
+  const scale = drawingScale ?? unitScale;
+  const setScale = setDrawingScale;
+  const setUnit = (next: string) => {
+    if (!SCALES.some((s) => s.scale.unit === next)) return;
+    setUnitNow(next);
+    try {
+      localStorage.setItem(UNIT_KEY, next);
+    } catch {
+      // Kept for this run only.
+    }
+  };
   const askScale = async () => {
     const typed = await dialogs.askText({
       title: "Measurement scale",
@@ -196,5 +218,5 @@ export function useReview({ engine, dialogs, doc, run, setError, applyInfo, sele
     else setError(`“${typed.slice(0, 40)}” is not a scale. Type a number and a unit, for example 10 ft.`);
   };
 
-  return { author, askAuthor, setAuthorName, source, saveSummary, exportComments, importComments, attachAt, scale, setScale, askScale };
+  return { author, askAuthor, setAuthorName, source, saveSummary, exportComments, importComments, attachAt, scale, askScale, unit, setUnit, hasDrawingScale: drawingScale !== null, clearScale: () => setDrawingScale(null) };
 }

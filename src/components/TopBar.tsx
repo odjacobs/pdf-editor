@@ -6,7 +6,7 @@ import type { OrganizeKind } from "../app/useOrganize";
 import type { FormKind } from "../app/useForms";
 import type { ConvertKind } from "../app/useConvert";
 import type { ProtectKind } from "../app/useProtect";
-import { SCALES, type useReview } from "../app/useReview";
+import type { useReview } from "../app/useReview";
 import { Toolbar } from "@astryxdesign/core/Toolbar";
 import type { OpenDoc } from "../app/useDocument";
 import type { RecentFile } from "../platform/recent";
@@ -265,17 +265,13 @@ export function TopBar({
       { label: "Export comments as FDF…", padded: true, isDisabled: !doc || busy, onClick: () => void review.exportComments("fdf") },
       { label: "Save a summary of comments…", padded: true, isDisabled: !doc || busy, onClick: () => void review.saveSummary() },
       { type: "divider" },
-      ...SCALES.map(({ label, scale }) => ({
-        label: `Measure in: ${label.toLowerCase()}`,
-        ticked: review.scale.unit === scale.unit && Math.abs(review.scale.pointsPerUnit - scale.pointsPerUnit) < 1e-9,
-        onClick: () => review.setScale(scale),
-      })),
       {
         label: "Measure to a scale…",
-        ticked: !SCALES.some(({ scale }) => review.scale.unit === scale.unit && Math.abs(review.scale.pointsPerUnit - scale.pointsPerUnit) < 1e-9),
-        description: "For drawings: the length that one inch on the page shows",
+        padded: true,
+        description: review.hasDrawingScale ? `One inch on the page shows ${+(72 / review.scale.pointsPerUnit).toFixed(4)} ${review.scale.unit}` : "For drawings: the length that one inch on the page shows",
         onClick: () => void review.askScale(),
       },
+      { label: "Stop the measurement scale", padded: true, description: "Measure lengths on the page again", isDisabled: !review.hasDrawingScale, onClick: () => review.clearScale() },
     ],
   },
   {

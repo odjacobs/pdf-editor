@@ -192,7 +192,6 @@ export function useMedia({ engine, dialogs, doc, busy, run, applyInfo, current, 
       { label: "Add video…", padded: true, isDisabled: !doc || busy, onClick: () => setShown({ kind: "add", content: "video" }) },
       { label: "Add sound…", padded: true, isDisabled: !doc || busy, onClick: () => setShown({ kind: "add", content: "audio" }) },
       { label: "Show media", padded: true, isDisabled: !doc, onClick: () => showPanel("media") },
-      { label: "Play clips automatically", ticked: autoPlay, onClick: toggleAutoPlay },
     ],
     element: (
       <>
