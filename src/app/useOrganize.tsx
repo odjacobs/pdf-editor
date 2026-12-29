@@ -1,11 +1,13 @@
 import { useRef, useState, type ReactNode } from "react";
 import { reason } from "./reason";
+import { readPageNumbers } from "./readPageNumbers";
 import type { ApplyInfo } from "./usePageTools";
 import { withPassword, type OpenDoc, type useDocument } from "./useDocument";
 import type { Dialogs } from "../components/Dialog";
 import {
   BackgroundDialog,
   BlankPageDialog,
+  CollateDialog,
   CropDialog,
   HeaderFooterDialog,
   inRange,
@@ -14,13 +16,14 @@ import {
   ResizeDialog,
   SplitDialog,
   WatermarkDialog,
+  type CollateResult,
 } from "../components/organize";
 import type { EngineClient } from "../engine/client";
 import type { DocInfo, LabelRange, OutlineNode, PageBoxes, PageRange, SplitBy, SplitPart, Stamped } from "../engine/types";
 import { chooseFolder, folderName, pickAnyFile, pickPdf, readAll, writeInFolder, type OpenedFile } from "../platform/files";
 
 /** The things the Pages menu can open. */
-export type OrganizeKind = "merge" | "split" | "replace" | "blank" | "crop" | "resize" | "labels" | "headerFooter" | "watermark" | "background";
+export type OrganizeKind = "merge" | "split" | "replace" | "blank" | "crop" | "resize" | "labels" | "headerFooter" | "watermark" | "background" | "collate";
 
 /** A file in the list to combine: another PDF, or the document that is open. */
 interface MergeEntry {
@@ -32,7 +35,7 @@ interface MergeEntry {
 
 /** The dialog on show, with what it needed read from the document first. */
 type Shown =
-  | { kind: "merge" | "blank" | "resize" }
+  | { kind: "merge" | "blank" | "resize" | "collate" }
   | { kind: "split"; levels: number }
   | { kind: "crop"; boxes: PageBoxes }
   | { kind: "labels"; ranges: LabelRange[] }
@@ -44,6 +47,7 @@ interface Args {
   doc: OpenDoc | null;
   run: ReturnType<typeof useDocument>["run"];
   setError: (error: string) => void;
+  setNotice: (notice: string) => void;
   applyInfo: ApplyInfo;
   current: number;
   /** Pages the page tools act on: those selected, or the current one. */
@@ -61,7 +65,7 @@ const plural = (n: number, one: string, many = one + "s") => `${n.toLocaleString
  * (header and footer, watermark, background). Holds the dialog on show and
  * carries out what it comes back with.
  */
-export function useOrganize({ engine, dialogs, doc, run, setError, applyInfo, current, targets }: Args) {
+export function useOrganize({ engine, dialogs, doc, run, setError, setNotice, applyInfo, current, targets }: Args) {
   const [shown, setShown] = useState<Shown | null>(null);
   const [merging, setMerging] = useState<MergeEntry[]>([]);
   const [plan, setPlan] = useState<SplitPart[] | null>(null);
@@ -174,6 +178,19 @@ export function useOrganize({ engine, dialogs, doc, run, setError, applyInfo, cu
     }, true);
   };
 
+  // ---- Putting pages in order -----------------------------------------------
+
+  const collate = ({ order, pages, answered, unnumbered }: CollateResult) => {
+    setShown(null);
+    return run(async () => {
+      applyInfo(await engine.call("orderPages", order), { scrollTo: 0 });
+      const said = [`The program put ${plural(pages, "page")} in order.`];
+      if (answered) said.push(`You gave the number for ${plural(answered, "page")}.`);
+      if (unnumbered) said.push(`${plural(unnumbered, "page")} ${unnumbered === 1 ? "has" : "have"} no number.`);
+      setNotice(said.join(" "));
+    }, true);
+  };
+
   // ---- The dialog on show ---------------------------------------------------
 
   const pickImage = async () => {
@@ -224,6 +241,16 @@ export function useOrganize({ engine, dialogs, doc, run, setError, applyInfo, cu
           <BlankPageDialog
             {...common}
             onDone={(r) => (r ? void apply(() => engine.call("insertBlankPages", r.at, r.count, r.size), { scrollTo: r.at }) : close())}
+          />
+        );
+        break;
+      case "collate":
+        element = (
+          <CollateDialog
+            {...common}
+            engine={engine}
+            read={(pages, area, mirror, progress, signal) => readPageNumbers(engine, pages, area, mirror, progress, signal)}
+            onDone={(r) => (r ? void collate(r) : close())}
           />
         );
         break;

@@ -231,7 +231,7 @@ export function Workspace({ engine, active, shell, initial, startUrl, ref }: Pro
     signature,
   });
   /** Combining, splitting, cropping and numbering pages, and what goes on every page. */
-  const organize = useOrganize({ engine, dialogs, doc, run, setError, applyInfo, current, targets });
+  const organize = useOrganize({ engine, dialogs, doc, run, setError, setNotice, applyInfo, current, targets });
   /** Whose comments these are, the list of them, and exchanging them. */
   const review = useReview({ engine, dialogs, doc, run, setError, applyInfo, selection, selectedAnnot, setSelectedAnnot, annotate });
 

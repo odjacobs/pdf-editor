@@ -12,6 +12,7 @@
 import type * as MuPDF from "mupdf";
 import type { OcrInput, OcrPage, OcrPlan } from "./convert-types";
 import { isolation, viewOf } from "./stamping";
+import type { PageArea } from "./collate";
 
 let mupdf: typeof MuPDF;
 export function useMupdf(module: typeof MuPDF): void {
@@ -75,6 +76,94 @@ export function ocrInput(doc: Doc, index: number, dpi: number): OcrInput {
     } finally {
       pixmap.destroy();
     }
+  } finally {
+    page.destroy();
+  }
+}
+
+// ---- One area of a page -------------------------------------------------------
+
+/** The most pixels an area is drawn with: an area is small, and a large one is drawn less finely. */
+const MOST_AREA_PIXELS = 4_000_000;
+/** Points drawn around an area, so that characters on its edge are whole. */
+const PAD = 4;
+
+/** The pixels to draw for an area of a page of this size (in points), and the resolution that keeps them within the limit. */
+export function areaPixels(width: number, height: number, area: PageArea, dpi: number): { box: [number, number, number, number]; dpi: number } {
+  const left = Math.max(0, area[0] * width - PAD);
+  const top = Math.max(0, area[1] * height - PAD);
+  const right = Math.min(width, area[2] * width + PAD);
+  const bottom = Math.min(height, area[3] * height + PAD);
+  const inches = (Math.max(right - left, 1) / 72) * (Math.max(bottom - top, 1) / 72);
+  const used = Math.min(dpi, Math.floor(Math.sqrt(MOST_AREA_PIXELS / inches)));
+  const k = used / 72;
+  const x = Math.floor(left * k);
+  const y = Math.floor(top * k);
+  return { box: [x, y, Math.max(x + 1, Math.ceil(right * k)), Math.max(y + 1, Math.ceil(bottom * k))], dpi: used };
+}
+
+/** An area of a page drawn in grays, without its comments and fields. Only the area is drawn. */
+export function areaImage(doc: Doc, index: number, area: PageArea, dpi: number): OcrInput {
+  if (!(dpi >= 72 && dpi <= 1200)) throw new Error("The resolution must be between 72 and 1200 pixels per inch.");
+  const page = doc.loadPage(index);
+  try {
+    const [x0, y0, x1, y1] = page.getBounds();
+    const { box, dpi: used } = areaPixels(x1 - x0, y1 - y0, area, dpi);
+    const scale = used / 72;
+    const pixmap = new mupdf.Pixmap(mupdf.ColorSpace.DeviceGray, box, false);
+    try {
+      pixmap.clear(255);
+      const device = new mupdf.DrawDevice(mupdf.Matrix.identity, pixmap);
+      try {
+        page.runPageContents(device, [scale, 0, 0, scale, -x0 * scale, -y0 * scale]);
+        device.close();
+      } finally {
+        device.destroy();
+      }
+      const [width, height, stride] = [pixmap.getWidth(), pixmap.getHeight(), pixmap.getStride()];
+      const from = pixmap.getPixels();
+      const pixels = new Uint8Array(width * height);
+      for (let y = 0; y < height; y++) pixels.set(from.subarray(y * stride, y * stride + width), y * width);
+      return { page: index, pixels, width, height, dpi: used };
+    } finally {
+      pixmap.destroy();
+    }
+  } finally {
+    page.destroy();
+  }
+}
+
+/** The words of the page's own text whose centers are inside the area, in the order of the text. */
+export function areaText(doc: Doc, index: number, area: PageArea): string {
+  const page = doc.loadPage(index);
+  try {
+    const [x0, y0, x1, y1] = page.getBounds();
+    const [left, top, right, bottom] = [x0 + area[0] * (x1 - x0), y0 + area[1] * (y1 - y0), x0 + area[2] * (x1 - x0), y0 + area[3] * (y1 - y0)];
+    const words: string[] = [];
+    let word = "";
+    let box = [Infinity, Infinity, -Infinity, -Infinity];
+    const take = () => {
+      const [x, y] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+      if (word && x >= left && x <= right && y >= top && y <= bottom) words.push(word);
+      word = "";
+      box = [Infinity, Infinity, -Infinity, -Infinity];
+    };
+    const text = page.toStructuredText("preserve-whitespace");
+    try {
+      text.walk({
+        onChar: (c, _origin, _font, _size, quad) => {
+          if (!c.trim()) return take();
+          word += c;
+          for (let i = 0; i < 8; i += 2) {
+            box = [Math.min(box[0], quad[i]), Math.min(box[1], quad[i + 1]), Math.max(box[2], quad[i]), Math.max(box[3], quad[i + 1])];
+          }
+        },
+        endLine: take,
+      });
+    } finally {
+      text.destroy();
+    }
+    return words.join(" ");
   } finally {
     page.destroy();
   }

@@ -1,6 +1,7 @@
 /** The dialogs of the organize pages tier. Each reports the user's choice and changes nothing itself. */
 export * from "./BackgroundDialog";
 export * from "./BlankPageDialog";
+export * from "./CollateDialog";
 export * from "./CropDialog";
 export * from "./HeaderFooterDialog";
 export * from "./MergeDialog";
