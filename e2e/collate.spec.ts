@@ -211,3 +211,29 @@ test("reading can be canceled", async ({ page }) => {
   await expect(dialog(page)).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test("a page can be made larger, and the larger page shows the page number area", async ({ page }) => {
+  const sheets = [{ body: 2, number: "2" }, { body: 9, number: null }, { body: 1, number: "1" }];
+  const errors = await open(page, textPdf(sheets), 3);
+  await start(page);
+  const view = dialog(page).locator(".collate-zoom-view");
+  const size = () => view.evaluate((el) => ({ box: el.clientWidth, page: el.scrollWidth, top: el.scrollTop, most: el.scrollHeight - el.clientHeight }));
+  expect((await size()).page).toBeLessThanOrEqual((await size()).box + 1);
+  await button(page, "Zoom in").click();
+  await button(page, "Zoom in").click();
+  await expect(dialog(page).locator(".collate-zoom")).toContainText("200%");
+  const large = await size();
+  expect(large.page).toBeGreaterThan(large.box * 1.9);
+  // The area is at the bottom of the page, so the box shows the bottom.
+  expect(large.top).toBeGreaterThan(large.most * 0.95);
+  await shot(page, "5-zoom-mark");
+  // The same size stays for the page that the program asks about.
+  await button(page, "Read page numbers").click();
+  await expect(dialog(page)).toContainText("The program found no page number.");
+  await expect(dialog(page).locator(".collate-zoom")).toContainText("200%");
+  expect((await size()).top).toBeGreaterThan((await size()).most * 0.8);
+  await button(page, "Zoom out").click();
+  await button(page, "Zoom out").click();
+  await expect(button(page, "Zoom out")).toBeDisabled();
+  expect(errors).toEqual([]);
+});

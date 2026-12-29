@@ -88,6 +88,9 @@
 .collate-mark:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .collate-mark .organize-page { box-shadow: 0 0 0 1px var(--border); }
 .collate-rectangle { position: absolute; box-sizing: border-box; border: 2px solid #1a73e8; background: #1a73e833; pointer-events: none; }
+.collate-zoom-view { overflow: auto; flex: none; box-shadow: 0 0 0 1px var(--border); }
+.collate-zoom { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.collate-zoom span { min-width: 3.5em; text-align: center; }
 .collate-stepper { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .collate-question { margin: 0; }
 .collate-answers { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }

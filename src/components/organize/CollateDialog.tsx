@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { Button } from "@astryxdesign/core/Button";
 import { CheckboxInput } from "@astryxdesign/core/CheckboxInput";
 import { Dialog, DialogHeader } from "@astryxdesign/core/Dialog";
@@ -51,7 +51,7 @@ export interface CollateDialogProps {
   onDone: (result: CollateResult | null) => void;
 }
 
-const TITLE = "Sort pages by page number";
+const TITLE = "Collate pages";
 /** Where page numbers usually are: the middle of the bottom edge. */
 const START: PageArea = [0.3, 0.9, 0.7, 1];
 
@@ -76,6 +76,8 @@ export function CollateDialog({ engine, pages, current, read, onDone }: CollateD
   const [placement, setPlacement] = useState<Unnumbered>("follow");
   const [failure, setFailure] = useState<string | null>(null);
   const [inOrder, setInOrder] = useState(false);
+  /** How much larger than its box a page shows. All pages of the window use the same value. */
+  const [zoom, setZoom] = useState(1);
   const reading = useRef<AbortController | null>(null);
   useEffect(() => () => reading.current?.abort(), []);
 
@@ -112,7 +114,12 @@ export function CollateDialog({ engine, pages, current, read, onDone }: CollateD
 
   const identify = (page?: number) => {
     const queue = needingAnswer(entries);
-    if (queue.length) setStage({ kind: "identify", queue, at: Math.max(0, page === undefined ? 0 : queue.indexOf(page)) });
+    if (queue.length)
+      setStage({
+        kind: "identify",
+        queue,
+        at: Math.max(0, page === undefined ? 0 : queue.indexOf(page)),
+      });
   };
 
   const submit = () => {
@@ -136,7 +143,7 @@ export function CollateDialog({ engine, pages, current, read, onDone }: CollateD
           <>
             <p>Drag a rectangle over the place where the page number is printed. The program reads this area on each page. This occurs on this computer.</p>
             <div className="organize-split">
-              <Marker engine={engine} pages={pages} index={looking} area={area} mirror={mirror} onArea={setArea} onLook={setLooking} />
+              <Marker engine={engine} pages={pages} index={looking} area={area} mirror={mirror} zoom={zoom} onZoom={setZoom} onArea={setArea} onLook={setLooking} />
               <div className="organize-fields">
                 <CheckboxInput label="Facing pages: mirror the area on even pages" value={mirror} onChange={setMirror} />
                 <PageRangeField value={choice} onChange={setChoice} pageCount={pages.length} current={current} />
@@ -169,6 +176,9 @@ export function CollateDialog({ engine, pages, current, read, onDone }: CollateD
             entries={entries}
             queue={stage.queue}
             at={stage.at}
+            focus={areaAt(area, stage.queue[stage.at], mirror)}
+            zoom={zoom}
+            onZoom={setZoom}
             onChange={change}
             onGo={(at) => setStage({ ...stage, at })}
             onList={() => setStage({ kind: "review" })}
@@ -200,6 +210,93 @@ export function CollateDialog({ engine, pages, current, read, onDone }: CollateD
   );
 }
 
+// ---- A page that the user can enlarge ---------------------------------------------
+
+const ZOOMS = [1, 1.5, 2, 3, 4, 6];
+
+interface ZoomViewProps {
+  /** The size of the box, in CSS pixels. At 100% the page fills it. */
+  width: number;
+  height: number;
+  zoom: number;
+  onZoom: (zoom: number) => void;
+  /** The part of the page to show when the page becomes larger than the box. */
+  focus: PageArea;
+  children: ReactNode;
+}
+
+/** A box that shows a page. The page can be larger than the box, and then the box scrolls. */
+function ZoomView({ width, height, zoom, onZoom, focus, children }: ZoomViewProps) {
+  const box = useRef<HTMLDivElement>(null);
+  /** The point of the page at the center of the box, as fractions of the page. Null: show the focus area. */
+  const center = useRef<{ x: number; y: number } | null>(null);
+  /** Where the program last put the view. */
+  const placed = useRef({ left: 0, top: 0 });
+  const [left, top, right, bottom] = focus;
+
+  const change = (next: number) => {
+    const el = box.current;
+    // The view stays on the focus area until the user moves it.
+    const moved = el != null && (Math.abs(el.scrollLeft - placed.current.left) > 1 || Math.abs(el.scrollTop - placed.current.top) > 1);
+    center.current =
+      el && zoom > 1 && moved
+        ? {
+            x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth,
+            y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight,
+          }
+        : null;
+    onZoom(next);
+  };
+  const step = (by: number) => {
+    const at = ZOOMS.reduce((best, z, i) => (Math.abs(z - zoom) < Math.abs(ZOOMS[best] - zoom) ? i : best), 0);
+    change(ZOOMS[Math.min(ZOOMS.length - 1, Math.max(0, at + by))]);
+  };
+  const stepNow = useRef(step);
+  stepNow.current = step;
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const to = center.current ?? {
+      x: (left + right) / 2,
+      y: (top + bottom) / 2,
+    };
+    el.scrollLeft = to.x * el.scrollWidth - el.clientWidth / 2;
+    el.scrollTop = to.y * el.scrollHeight - el.clientHeight / 2;
+    placed.current = { left: el.scrollLeft, top: el.scrollTop };
+  }, [zoom, left, top, right, bottom]);
+
+  // Ctrl and the wheel change the size. React's wheel listener cannot stop the zoom of the whole window.
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const wheel = (e: WheelEvent) => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      stepNow.current(e.deltaY < 0 ? 1 : -1);
+    };
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
+
+  return (
+    <>
+      <div ref={box} className="collate-zoom-view" style={{ width, height }}>
+        {children}
+      </div>
+      <div className="collate-zoom" role="group" aria-label="Page size">
+        <Button size="sm" label="Zoom out" isDisabled={zoom <= ZOOMS[0]} onClick={() => step(-1)}>
+          −
+        </Button>
+        <span role="status">{Math.round(zoom * 100)}%</span>
+        <Button size="sm" label="Zoom in" isDisabled={zoom >= ZOOMS[ZOOMS.length - 1]} onClick={() => step(1)}>
+          +
+        </Button>
+      </div>
+    </>
+  );
+}
+
 // ---- Marking the area -----------------------------------------------------------
 
 interface MarkerProps {
@@ -208,6 +305,8 @@ interface MarkerProps {
   index: number;
   area: PageArea;
   mirror: boolean;
+  zoom: number;
+  onZoom: (zoom: number) => void;
   onArea: (area: PageArea) => void;
   onLook: (index: number) => void;
 }
@@ -215,7 +314,7 @@ interface MarkerProps {
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
 /** A page with the rectangle on it, and the means to look at other pages. */
-function Marker({ engine, pages, index, area, mirror, onArea, onLook }: MarkerProps) {
+function Marker({ engine, pages, index, area, mirror, zoom, onZoom, onArea, onLook }: MarkerProps) {
   const page = pages[index];
   const scale = fitScale(page, 360, 420);
   const from = useRef<{ x: number; y: number } | null>(null);
@@ -225,7 +324,10 @@ function Marker({ engine, pages, index, area, mirror, onArea, onLook }: MarkerPr
 
   const place = (e: PointerEvent<HTMLElement>) => {
     const box = e.currentTarget.getBoundingClientRect();
-    return { x: clamp((e.clientX - box.left) / box.width), y: clamp((e.clientY - box.top) / box.height) };
+    return {
+      x: clamp((e.clientX - box.left) / box.width),
+      y: clamp((e.clientY - box.top) / box.height),
+    };
   };
   const drag = (e: PointerEvent<HTMLElement>) => {
     const start = from.current;
@@ -249,30 +351,37 @@ function Marker({ engine, pages, index, area, mirror, onArea, onLook }: MarkerPr
 
   return (
     <div className="organize-stage">
-      <div
-        className="collate-mark"
-        tabIndex={0}
-        role="group"
-        aria-label="Page number area. Press the arrow keys to move it. Hold Shift to change its size."
-        onKeyDown={keys}
-        onPointerDown={(e) => {
-          if (e.button !== 0) return;
-          e.preventDefault();
-          e.currentTarget.setPointerCapture(e.pointerId);
-          e.currentTarget.focus();
-          from.current = place(e);
-        }}
-        onPointerMove={drag}
-        onPointerUp={() => (from.current = null)}
-        onPointerCancel={() => (from.current = null)}
-      >
-        <PagePicture engine={engine} index={index} page={page} scale={scale}>
-          <span
-            className="collate-rectangle"
-            style={{ left: `${shown[0] * 100}%`, top: `${shown[1] * 100}%`, width: `${(shown[2] - shown[0]) * 100}%`, height: `${(shown[3] - shown[1]) * 100}%` }}
-          />
-        </PagePicture>
-      </div>
+      <ZoomView width={page.width * scale} height={page.height * scale} zoom={zoom} onZoom={onZoom} focus={shown}>
+        <div
+          className="collate-mark"
+          tabIndex={0}
+          role="group"
+          aria-label="Page number area. Press the arrow keys to move it. Hold Shift to change its size."
+          onKeyDown={keys}
+          onPointerDown={(e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.currentTarget.setPointerCapture(e.pointerId);
+            e.currentTarget.focus();
+            from.current = place(e);
+          }}
+          onPointerMove={drag}
+          onPointerUp={() => (from.current = null)}
+          onPointerCancel={() => (from.current = null)}
+        >
+          <PagePicture engine={engine} index={index} page={page} scale={scale * zoom}>
+            <span
+              className="collate-rectangle"
+              style={{
+                left: `${shown[0] * 100}%`,
+                top: `${shown[1] * 100}%`,
+                width: `${(shown[2] - shown[0]) * 100}%`,
+                height: `${(shown[3] - shown[1]) * 100}%`,
+              }}
+            />
+          </PagePicture>
+        </div>
+      </ZoomView>
       <div className="collate-stepper">
         <Button size="sm" label="Previous page" isDisabled={index === 0} onClick={() => onLook(index - 1)} />
         <span>
@@ -292,6 +401,10 @@ interface IdentifyProps {
   entries: CollateEntry[];
   queue: number[];
   at: number;
+  /** Where the page number is on this page. An enlarged page shows this part first. */
+  focus: PageArea;
+  zoom: number;
+  onZoom: (zoom: number) => void;
   onChange: (page: number, patch: Partial<CollateEntry>) => void;
   onGo: (at: number) => void;
   onList: () => void;
@@ -299,7 +412,7 @@ interface IdentifyProps {
 }
 
 /** One page the program could not place, shown whole, with the question about it. */
-function Identify({ engine, pages, entries, queue, at, onChange, onGo, onList, onCancel }: IdentifyProps) {
+function Identify({ engine, pages, entries, queue, at, focus, zoom, onZoom, onChange, onGo, onList, onCancel }: IdentifyProps) {
   const page = queue[at];
   const entry = entries.find((e) => e.page === page)!;
   const number = numberFor(entry);
@@ -339,6 +452,7 @@ function Identify({ engine, pages, entries, queue, at, onChange, onGo, onList, o
           ? `Page at position ${page + 1}. Its page number is ${number.shown}.`
           : `Page at position ${page + 1}. The program found no page number.`;
   const size = pages[page];
+  const fit = fitScale(size, 400, 500);
 
   return (
     <form
@@ -351,7 +465,9 @@ function Identify({ engine, pages, entries, queue, at, onChange, onGo, onList, o
     >
       <div className="organize-split">
         <div className="organize-stage">
-          <PagePicture engine={engine} index={page} page={size} scale={fitScale(size, 400, 500)} />
+          <ZoomView width={size.width * fit} height={size.height * fit} zoom={zoom} onZoom={onZoom} focus={focus}>
+            <PagePicture engine={engine} index={page} page={size} scale={fit * zoom} />
+          </ZoomView>
         </div>
         <div className="organize-fields">
           <div className="collate-stepper">
@@ -371,7 +487,14 @@ function Identify({ engine, pages, entries, queue, at, onChange, onGo, onList, o
               setText(value);
               setWrong(false);
             }}
-            status={wrong ? { type: "error", message: "Type a page number, for example 12 or iv." } : undefined}
+            status={
+              wrong
+                ? {
+                    type: "error",
+                    message: "Type a page number, for example 12 or iv.",
+                  }
+                : undefined
+            }
           />
           <div className="collate-answers">
             <Button type="submit" variant="primary" label="Use this number" />
@@ -464,7 +587,13 @@ function Review({ engine, pages, entries, area, mirror, placement, onPlacement, 
                       aria-label={`Page number at position ${entry.page + 1}`}
                       autoComplete="off"
                       value={entry.unnumbered ? "" : (entry.typed ?? entry.found?.shown ?? "")}
-                      onChange={(e) => onChange(entry.page, { typed: e.target.value, confirmed: true, unnumbered: false })}
+                      onChange={(e) =>
+                        onChange(entry.page, {
+                          typed: e.target.value,
+                          confirmed: true,
+                          unnumbered: false,
+                        })
+                      }
                     />
                   </td>
                   <td>
