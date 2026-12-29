@@ -184,7 +184,7 @@ export function useOrganize({ engine, dialogs, doc, run, setError, setNotice, ap
     setShown(null);
     return run(async () => {
       applyInfo(await engine.call("orderPages", order), { scrollTo: 0 });
-      const said = [`The program put ${plural(pages, "page")} in order.`];
+      const said = [`The program sorted ${plural(pages, "page")}.`];
       if (answered) said.push(`You gave the number for ${plural(answered, "page")}.`);
       if (unnumbered) said.push(`${plural(unnumbered, "page")} ${unnumbered === 1 ? "has" : "have"} no number.`);
       setNotice(said.join(" "));

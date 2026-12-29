@@ -51,7 +51,7 @@ export interface CollateDialogProps {
   onDone: (result: CollateResult | null) => void;
 }
 
-const TITLE = "Put pages in order";
+const TITLE = "Sort pages by page number";
 /** Where page numbers usually are: the middle of the bottom edge. */
 const START: PageArea = [0.3, 0.9, 0.7, 1];
 
@@ -134,7 +134,7 @@ export function CollateDialog({ engine, pages, current, read, onDone }: CollateD
         <DialogHeader title={TITLE} />
         {stage.kind === "mark" && (
           <>
-            <p>Drag a rectangle over the place where the page number is printed. The program sends no data.</p>
+            <p>Drag a rectangle over the place where the page number is printed. The program reads this area on each page. This occurs on this computer.</p>
             <div className="organize-split">
               <Marker engine={engine} pages={pages} index={looking} area={area} mirror={mirror} onArea={setArea} onLook={setLooking} />
               <div className="organize-fields">
@@ -491,7 +491,7 @@ function Review({ engine, pages, entries, area, mirror, placement, onPlacement, 
         <span className="push-right">
           <Button label="Change the area" onClick={onBack} />
         </span>
-        <Button type="submit" variant="primary" label="Put in order" isDisabled={!canOrder(entries)} />
+        <Button type="submit" variant="primary" label="Sort pages" isDisabled={!canOrder(entries)} />
         <Button label="Cancel" onClick={onCancel} />
       </div>
     </form>

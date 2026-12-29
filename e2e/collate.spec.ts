@@ -60,7 +60,7 @@ const typed = (page: Page) => dialog(page).locator("tbody input").evaluateAll((a
 
 async function start(page: Page) {
   await page.getByRole("toolbar", { name: "Document" }).getByRole("button", { name: "Pages", exact: true }).click();
-  await page.getByRole("menuitem", { name: /Put pages in order/ }).click();
+  await page.getByRole("menuitem", { name: /Sort pages by number/ }).click();
   await expect(dialog(page).locator("canvas").first()).toBeVisible();
 }
 
@@ -97,21 +97,21 @@ test("pages with text numbers are put in order, and undo restores them", async (
   expect(await typed(page)).toEqual(["3", "1", "6", "2", "5", "4"]);
   await expect(dialog(page)).toContainText("6 pages.");
   await shot(page, "3-review");
-  await button(page, "Put in order").click();
+  await button(page, "Sort pages").click();
   await expect(dialog(page)).toBeHidden();
-  await expect(page.getByText("The program put 6 pages in order.")).toBeVisible();
+  await expect(page.getByText("The program sorted 6 pages.")).toBeVisible();
   await undo(page);
   expect(await bodies(page)).toEqual([3, 1, 6, 2, 5, 4]);
 
   await start(page);
   await button(page, "Read page numbers").click();
-  await button(page, "Put in order").click();
+  await button(page, "Sort pages").click();
   await expect(dialog(page)).toBeHidden();
   expect(await bodies(page)).toEqual([1, 2, 3, 4, 5, 6]);
 
   await start(page);
   await button(page, "Read page numbers").click();
-  await button(page, "Put in order").click();
+  await button(page, "Sort pages").click();
   await expect(dialog(page)).toContainText("The pages are already in order.");
   expect(errors).toEqual([]);
 });
@@ -127,8 +127,8 @@ test("numbers in images of pages are read by character recognition", async ({ pa
   expect(await typed(page)).toEqual(["4", "11", "1", "6", "2", "3"]);
   await expect(dialog(page)).toContainText("Missing numbers: 5, 7–10.");
   await shot(page, "3-review-images");
-  await button(page, "Put in order").click();
-  await expect(page.getByText("The program put 6 pages in order.")).toBeVisible();
+  await button(page, "Sort pages").click();
+  await expect(page.getByText("The program sorted 6 pages.")).toBeVisible();
   // The saved pages are images: read them again to see their order.
   await start(page);
   await button(page, "Read page numbers").click();
@@ -143,8 +143,8 @@ test("a correction typed in a row changes the result", async ({ page }) => {
   await button(page, "Read page numbers").click();
   await dialog(page).getByLabel("Page number at position 1").fill("9");
   await expect(dialog(page)).toContainText("Missing numbers: 2, 4–8.");
-  await button(page, "Put in order").click();
-  await expect(page.getByText("The program put 3 pages in order. You gave the number for 1 page.")).toBeVisible();
+  await button(page, "Sort pages").click();
+  await expect(page.getByText("The program sorted 3 pages. You gave the number for 1 page.")).toBeVisible();
   expect(await bodies(page)).toEqual([1, 3, 2]);
   expect(errors).toEqual([]);
 });
@@ -170,14 +170,14 @@ test("the program asks about a page with no number, and about a duplicate", asyn
   await dialog(page).getByLabel("Page number", { exact: true }).fill("5");
   await dialog(page).getByLabel("Page number", { exact: true }).press("Enter");
   await expect(dialog(page)).toContainText("1 page needs an answer.");
-  await expect(button(page, "Put in order")).toBeDisabled();
+  await expect(button(page, "Sort pages")).toBeDisabled();
   await shot(page, "3-review-open");
 
   await dialog(page).getByRole("button", { name: "Position 2 needs an answer" }).click();
   await dialog(page).getByLabel("Page number", { exact: true }).fill("2");
   await button(page, "Use this number").click();
-  await button(page, "Put in order").click();
-  await expect(page.getByText("The program put 5 pages in order. You gave the number for 3 pages.")).toBeVisible();
+  await button(page, "Sort pages").click();
+  await expect(page.getByText("The program sorted 5 pages. You gave the number for 3 pages.")).toBeVisible();
   expect(await bodies(page)).toEqual([1, 2, 3, 4, 5]);
   expect(errors).toEqual([]);
 });
@@ -192,8 +192,8 @@ test("a page said to have no number stays behind the page before it, or moves to
     await expect(dialog(page)).toContainText("1 page has no number.");
     await dialog(page).getByRole("radio", { name: choice }).check();
     await shot(page, "3-review-no-number");
-    await button(page, "Put in order").click();
-    await expect(page.getByText("The program put 3 pages in order. 1 page has no number.")).toBeVisible();
+    await button(page, "Sort pages").click();
+    await expect(page.getByText("The program sorted 3 pages. 1 page has no number.")).toBeVisible();
     expect(await bodies(page)).toEqual(order);
     await undo(page);
     await expect.poll(() => bodies(page)).toEqual([2, 9, 1]);

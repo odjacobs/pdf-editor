@@ -217,7 +217,7 @@ export function TopBar({
       { type: "divider" },
       { label: "Insert blank pages…", isDisabled: !doc || busy, onClick: () => void organize("blank") },
       { label: "Replace pages…", description: "With pages from another PDF", isDisabled: !doc || busy, onClick: () => void organize("replace") },
-      { label: "Put pages in order…", description: "By the page number printed on each page", isDisabled: !doc || busy, onClick: () => void organize("collate") },
+      { label: "Sort pages by number…", description: "By the page number printed on each page", isDisabled: !doc || busy, onClick: () => void organize("collate") },
       { label: "Crop…", isDisabled: !doc || busy, onClick: () => void organize("crop") },
       { label: "Change page size…", isDisabled: !doc || busy, onClick: () => void organize("resize") },
       { label: "Number pages…", description: "The page numbers that the user sees, for example i, ii, iii", isDisabled: !doc || busy, onClick: () => void organize("labels") },

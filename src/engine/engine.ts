@@ -263,7 +263,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     // Comments are added under the name of their kind ("Add Highlight").
     if (/annotation|reply|comments/i.test(name) || /^Add [A-Z]/.test(name)) return "comments";
     if (/form field|tab order|calculation order|^Flatten$/.test(name)) return "form-design";
-    if (/^(Rotate|Delete|Move|Insert|Insert blank|Replace|Crop|Resize|Number) pages$|^Put pages in order$/.test(name)) return "pages";
+    if (/^(Rotate|Delete|Move|Insert|Insert blank|Replace|Crop|Resize|Number) pages$|^Sort pages$/.test(name)) return "pages";
     if (name === "Sign") return "sign";
     return "content";
   }
@@ -971,7 +971,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     },
 
     orderPages(order) {
-      return edit("Put pages in order", (d) => {
+      return edit("Sort pages", (d) => {
         const count = d.countPages();
         if (order.length !== count || new Set(order).size !== count || !order.every((i) => Number.isInteger(i) && i >= 0 && i < count)) {
           throw new Error("The new order must name each page one time");
