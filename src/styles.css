@@ -333,6 +333,9 @@ select.annot-editor.field { padding: 0 2px; }
 .flyout.column .astryx-toggle-button { justify-content: flex-start; }
 
 /* Keyboard shortcuts in the File and Edit menus. */
+/* A menu of the menu bar opens clear of the bar, not across its lower edge: the bar keeps its line, and a click
+   on a menu's name is not also a click on the menu's first row. */
+.bars .bar [data-layer-anchored][popover]:has([role="menu"]) { margin-block-start: 12px !important; }
 .menu-key { color: var(--muted); font-size: var(--font-size-xs, 11px); white-space: nowrap; }
 
 /* Fields side by side in a dialog. */
