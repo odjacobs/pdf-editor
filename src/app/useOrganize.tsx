@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import { reason } from "./reason";
+import { measureTilts } from "./measureTilts";
 import { readPageNumbers } from "./readPageNumbers";
 import type { ApplyInfo } from "./usePageTools";
 import { withPassword, type OpenDoc, type useDocument } from "./useDocument";
@@ -15,15 +16,17 @@ import {
   PageLabelsDialog,
   ResizeDialog,
   SplitDialog,
+  StraightenDialog,
   WatermarkDialog,
   type CollateResult,
+  type StraightenResult,
 } from "../components/organize";
 import type { EngineClient } from "../engine/client";
 import type { DocInfo, LabelRange, OutlineNode, PageBoxes, PageRange, SplitBy, SplitPart, Stamped } from "../engine/types";
 import { chooseFolder, folderName, pickAnyFile, pickPdf, readAll, writeInFolder, type OpenedFile } from "../platform/files";
 
 /** The things the Pages menu can open. */
-export type OrganizeKind = "merge" | "split" | "replace" | "blank" | "crop" | "resize" | "labels" | "headerFooter" | "watermark" | "background" | "collate";
+export type OrganizeKind = "merge" | "split" | "replace" | "blank" | "crop" | "resize" | "labels" | "headerFooter" | "watermark" | "background" | "collate" | "straighten";
 
 /** A file in the list to combine: another PDF, or the document that is open. */
 interface MergeEntry {
@@ -35,7 +38,7 @@ interface MergeEntry {
 
 /** The dialog on show, with what it needed read from the document first. */
 type Shown =
-  | { kind: "merge" | "blank" | "resize" | "collate" }
+  | { kind: "merge" | "blank" | "resize" | "collate" | "straighten" }
   | { kind: "split"; levels: number }
   | { kind: "crop"; boxes: PageBoxes }
   | { kind: "labels"; ranges: LabelRange[] }
@@ -191,6 +194,20 @@ export function useOrganize({ engine, dialogs, doc, run, setError, setNotice, ap
     }, true);
   };
 
+  // ---- Straightening pages ---------------------------------------------------
+
+  const straighten = ({ tilts, straight, unclear }: StraightenResult) => {
+    setShown(null);
+    return run(async () => {
+      applyInfo(await engine.call("straightenPages", tilts), { keepAnnotation: true });
+      const said = [`The program straightened ${plural(tilts.length, "page")}.`];
+      if (straight) said.push(`${plural(straight, "page")} ${straight === 1 ? "was" : "were"} already straight.`);
+      if (unclear) said.push(`${plural(unclear, "page")} ${unclear === 1 ? "has" : "have"} no clear angle.`);
+      if (straight || unclear) said.push(`The program did not change ${straight + unclear === 1 ? "this page" : "these pages"}.`);
+      setNotice(said.join(" "));
+    }, true);
+  };
+
   // ---- The dialog on show ---------------------------------------------------
 
   const pickImage = async () => {
@@ -251,6 +268,16 @@ export function useOrganize({ engine, dialogs, doc, run, setError, setNotice, ap
             engine={engine}
             read={(pages, area, mirror, progress, signal) => readPageNumbers(engine, pages, area, mirror, progress, signal)}
             onDone={(r) => (r ? void collate(r) : close())}
+          />
+        );
+        break;
+      case "straighten":
+        element = (
+          <StraightenDialog
+            {...common}
+            engine={engine}
+            measure={(pages, progress, signal) => measureTilts(engine, pages, progress, signal)}
+            onDone={(r) => (r ? void straighten(r) : close())}
           />
         );
         break;

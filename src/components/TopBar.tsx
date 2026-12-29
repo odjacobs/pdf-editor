@@ -221,6 +221,7 @@ export function TopBar({
       { label: "Insert blank pages…", isDisabled: !doc || busy, onClick: () => void organize("blank") },
       { label: "Replace pages…", description: "With pages from another PDF", isDisabled: !doc || busy, onClick: () => void organize("replace") },
       { label: "Collate pages…", description: "By the page number printed on each page", isDisabled: !doc || busy, onClick: () => void organize("collate") },
+      { label: "Straighten pages…", description: "Remove the tilt of scanned pages", isDisabled: !doc || busy, onClick: () => void organize("straighten") },
       { label: "Crop…", isDisabled: !doc || busy, onClick: () => void organize("crop") },
       { label: "Change page size…", isDisabled: !doc || busy, onClick: () => void organize("resize") },
       { label: "Number pages…", description: "The page numbers that the user sees, for example i, ii, iii", isDisabled: !doc || busy, onClick: () => void organize("labels") },

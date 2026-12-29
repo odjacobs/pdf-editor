@@ -16,6 +16,7 @@ import {
 } from "./markup";
 import { links, outline, properties } from "./navigation";
 import * as organize from "./organize";
+import { measureTilt, MOST_TILT_PIXELS, TILT_PPI } from "./deskew";
 import * as stamping from "./stamping";
 import * as navEdit from "./nav-edit";
 import * as objects from "./objects";
@@ -263,7 +264,7 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
     // Comments are added under the name of their kind ("Add Highlight").
     if (/annotation|reply|comments/i.test(name) || /^Add [A-Z]/.test(name)) return "comments";
     if (/form field|tab order|calculation order|^Flatten$/.test(name)) return "form-design";
-    if (/^(Rotate|Delete|Move|Insert|Insert blank|Replace|Crop|Resize|Number) pages$|^Sort pages$/.test(name)) return "pages";
+    if (/^(Rotate|Delete|Move|Insert|Insert blank|Replace|Crop|Resize|Number|Straighten) pages$|^Sort pages$/.test(name)) return "pages";
     if (name === "Sign") return "sign";
     return "content";
   }
@@ -978,6 +979,16 @@ export function createEngine(mupdf: typeof MuPDF): EngineApi {
         }
         d.rearrangePages(order);
       });
+    },
+
+    measureTilt(page) {
+      const d = requireDoc();
+      return measureTilt(ocr.grayPage(d, checkIndices([page], d.countPages())[0], TILT_PPI, MOST_TILT_PIXELS));
+    },
+
+    straightenPages(tilts) {
+      // The sheets stay as they are: only what is on them turns.
+      return edit("Straighten pages", (d) => organize.straightenPages(d, tilts), false);
     },
 
     insertPdf(bytes, at, password, bookmarks) {
